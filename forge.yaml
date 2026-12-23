@@ -1,0 +1,57 @@
+name: vib
+
+artifactStorePath: .forge/artifact-store.yaml
+
+build:
+  - name: format-code
+    src: .
+    engine: forge://generic-builder
+    spec:
+      command: cargo
+      args: ["fmt", "-p", "vib-core", "-p", "vib-app", "-p", "vib-ls"]
+
+  - name: vib
+    src: .
+    engine: forge://generic-builder
+    spec:
+      command: cargo
+      args: ["build", "--release", "-p", "vib-app"]
+
+  - name: vib-ls
+    src: .
+    engine: forge://generic-builder
+    spec:
+      command: cargo
+      args: ["build", "--release", "-p", "vib-ls"]
+
+test:
+  - name: lint
+    runner: forge://generic-test-runner
+    spec:
+      command: cargo
+      args: ["clippy", "-p", "vib-core", "-p", "vib-app", "-p", "vib-ls", "--all-targets", "--", "-D", "warnings"]
+
+  - name: format-check
+    runner: forge://generic-test-runner
+    spec:
+      command: cargo
+      args: ["fmt", "-p", "vib-core", "-p", "vib-app", "-p", "vib-ls", "--", "--check"]
+
+  - name: no-comment
+    runner: forge://no-comment-lint
+    spec:
+      languages: [rust]
+
+  - name: unit
+    runner: forge://generic-test-runner
+    spec:
+      command: cargo
+      args: ["test", "-p", "vib-core", "-p", "vib-app", "-p", "vib-ls"]
+
+engines:
+  - alias: no-comment-lint
+    engine: ../forge-dev-codegen/cmd/no-comment-lint
+
+factory:
+  crate: vib-app
+  cargoMembers: vib/core, vib/ls

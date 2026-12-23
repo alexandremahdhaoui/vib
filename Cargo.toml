@@ -1,0 +1,18 @@
+[package]
+name = "vib-app"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Adapters, drivers and the vib binary."
+publish = false
+
+[dependencies]
+clap.workspace = true
+
+[lib]
+path = "app/src/lib.rs"
+
+[[bin]]
+name = "vib"
+path = "app/src/bin/vib.rs"
+test = false

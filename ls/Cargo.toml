@@ -1,0 +1,15 @@
+[package]
+name = "vib-ls"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Adapters, drivers and the vib-ls binary."
+publish = false
+
+[dependencies]
+clap.workspace = true
+
+[[bin]]
+name = "vib-ls"
+path = "src/bin/vib-ls.rs"
+test = false
