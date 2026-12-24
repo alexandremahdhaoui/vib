@@ -41,7 +41,6 @@ test:
 
   - name: forge-lint
     runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/forge-lint
-    spec: {}
 
   - name: goldenpath
     runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/goldenpath-lint
@@ -50,13 +49,9 @@ test:
 
   - name: layers
     runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/layer-check
-    spec: {}
 
   - name: unit
     runner: forge://generic-test-runner
     spec:
       command: cargo
       args: ["test", "-p", "vib"]
-
-factory:
-  crate: vib

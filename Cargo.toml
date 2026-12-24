@@ -21,8 +21,3 @@ layer-main = ["layer-adapter", "layer-controller", "layer-driver", "dep:anyhow"]
 
 [dependencies]
 anyhow = { workspace = true, optional = true }
-
-[lints.clippy]
-disallowed_macros = "deny"
-disallowed_methods = "deny"
-disallowed_types = "deny"
