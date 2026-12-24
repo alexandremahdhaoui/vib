@@ -1,18 +1,28 @@
 [package]
-name = "vib-app"
+name = "vib"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
-description = "Adapters, drivers and the vib binary."
+description = "Manage a shell and editor setup from one git repository."
 publish = false
-
-[dependencies]
-clap.workspace = true
-
-[lib]
-path = "app/src/lib.rs"
 
 [[bin]]
 name = "vib"
-path = "app/src/bin/vib.rs"
-test = false
+path = "src/bin/zz_generated_vib.rs"
+
+[features]
+default = ["layer-main"]
+layer-port = []
+layer-controller-port = []
+layer-controller = ["layer-port", "layer-controller-port"]
+layer-adapter = ["layer-port"]
+layer-driver = ["layer-controller-port"]
+layer-main = ["layer-adapter", "layer-controller", "layer-driver", "dep:anyhow"]
+
+[dependencies]
+anyhow = { workspace = true, optional = true }
+
+[lints.clippy]
+disallowed_macros = "deny"
+disallowed_methods = "deny"
+disallowed_types = "deny"

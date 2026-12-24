@@ -3,55 +3,60 @@ name: vib
 artifactStorePath: .forge/artifact-store.yaml
 
 build:
+  - name: generate
+    src: .
+    engine: forge://forge-dev
+
   - name: format-code
     src: .
     engine: forge://generic-builder
     spec:
       command: cargo
-      args: ["fmt", "-p", "vib-core", "-p", "vib-app", "-p", "vib-ls"]
+      args: ["fmt", "-p", "vib"]
 
   - name: vib
     src: .
     engine: forge://generic-builder
     spec:
       command: cargo
-      args: ["build", "--release", "-p", "vib-app"]
-
-  - name: vib-ls
-    src: .
-    engine: forge://generic-builder
-    spec:
-      command: cargo
-      args: ["build", "--release", "-p", "vib-ls"]
+      args: ["build", "--release", "-p", "vib"]
 
 test:
   - name: lint
     runner: forge://generic-test-runner
     spec:
       command: cargo
-      args: ["clippy", "-p", "vib-core", "-p", "vib-app", "-p", "vib-ls", "--all-targets", "--", "-D", "warnings"]
+      args: ["clippy", "-p", "vib", "--all-targets", "--", "-D", "warnings"]
 
   - name: format-check
     runner: forge://generic-test-runner
     spec:
       command: cargo
-      args: ["fmt", "-p", "vib-core", "-p", "vib-app", "-p", "vib-ls", "--", "--check"]
+      args: ["fmt", "-p", "vib", "--", "--check"]
 
   - name: no-comment
-    runner: forge://no-comment-lint
+    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/no-comment-lint
     spec:
       languages: [rust]
+
+  - name: forge-lint
+    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/forge-lint
+    spec: {}
+
+  - name: goldenpath
+    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/goldenpath-lint
+    spec:
+      layout: rust
+
+  - name: layers
+    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/layer-check
+    spec: {}
 
   - name: unit
     runner: forge://generic-test-runner
     spec:
       command: cargo
-      args: ["test", "-p", "vib-core", "-p", "vib-app", "-p", "vib-ls"]
-
-engines:
-  - alias: no-comment-lint
-    engine: ../forge-dev-codegen/cmd/no-comment-lint
+      args: ["test", "-p", "vib"]
 
 factory:
-  crate: vib-app
-  cargoMembers: vib/core, vib/ls
+  crate: vib
