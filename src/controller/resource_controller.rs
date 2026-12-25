@@ -456,14 +456,14 @@ mod tests {
             ),
             (
                 vec![profile("laptop", vec![reference("git", Some("team"))])],
-                "the namespace \"team\" in all.yaml is not read, vib reads only the own namespace and vib-system, so leave the key namespace out",
+                "the namespace \"team\" in all.yaml is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace",
             ),
             (
                 vec![
                     profile("laptop", vec![reference("git", None)]),
                     set("git", reference("fish", Some("team")), &[], &[]),
                 ],
-                "the namespace \"team\" in all.yaml is not read, vib reads only the own namespace and vib-system, so leave the key namespace out",
+                "the namespace \"team\" in all.yaml is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace",
             ),
         ] {
             assert_eq!(rendered(resources, "profile", "laptop"), Err(message.to_string()));

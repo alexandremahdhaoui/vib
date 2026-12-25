@@ -69,7 +69,7 @@ impl ControllerError {
     ) -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
-            message: format!("the namespace \"{}\" in {} is not read, vib reads only the own namespace and vib-system, so leave the key namespace out", escaped(&namespace), escaped(&path)),
+            message: format!("the namespace \"{}\" in {} is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace", escaped(&namespace), escaped(&path)),
         })
     }
 

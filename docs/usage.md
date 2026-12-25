@@ -16,6 +16,10 @@ A namespace is one git repository in `~/.local/share/vib`, and its files stand i
 the directory `resources`. `vib render` and `vib grep` need the name of the
 namespace, for example with `--namespace private` or with `VIB_NAMESPACE`.
 
+One run of `vib` reads one repository and the built-in resolvers. A profile that
+names a set of another namespace is refused. Copy the set into your repository, or
+choose the other namespace with `--namespace`.
+
 ## Resolvers
 
 A resolver is a template that turns a name and a value into shell text. The
