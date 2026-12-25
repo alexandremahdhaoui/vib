@@ -732,13 +732,110 @@ render_refuses_a_repository_without_a_profile:
     exit: 1
     stderr: |
       vib: loading the configuration: reading config file "{homeDir}/.config/vib/config.yaml": line 2 column 5: missing field `profile`
-       --> <input>:2:5
-        |
-      1 | repositories:
-      2 |   - namespace: private
-        |     ^ missing field `profile`
-      3 |     address: git@github.com:you/your-setup.git
-        |
+config_with_an_unknown_key_beside_an_address_never_prints_the_password:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: https://user:invented-password@example.com/setup.git
+          profil: laptop
+  run:
+    - render
+  expect:
+    exit: 1
+    stderr: |
+      vib: loading the configuration: reading config file "{homeDir}/.config/vib/config.yaml": line 4 column 5: unknown field `profil`, expected one of `address`, `namespace`, `profile`
+config_with_an_address_in_place_of_the_list_never_prints_the_password:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories: https://user:invented-password@example.com/setup.git
+  run:
+    - render
+  expect:
+    exit: 1
+    stderr: |
+      vib: loading the configuration: reading config file "{homeDir}/.config/vib/config.yaml": line 1 column 15: expected sequence start
+config_with_an_unquoted_number_as_namespace_is_refused:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: 5
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+  run:
+    - render
+  expect:
+    exit: 1
+    stderr: |
+      vib: loading the configuration: reading config file "{homeDir}/.config/vib/config.yaml": line 2 column 16: expected a string but found 5, add quotes: "5"
+render_refuses_a_repository_that_does_not_exist_on_the_disk:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+  run:
+    - render
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: reading the repository of namespace "private": the directory {dataDir}/private/resources does not exist, add the directory and start the command again
+get_refuses_a_repository_that_does_not_exist_on_the_disk:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+  run:
+    - get
+    - profile
+  expect:
+    exit: 1
+    stderr: |
+      vib: running get: reading the repository of namespace "private": the directory {dataDir}/private/resources does not exist, add the directory and start the command again
+grep_refuses_a_repository_that_does_not_exist_on_the_disk:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+  run:
+    - grep
+    - laptop
+  expect:
+    exit: 1
+    stderr: |
+      vib: running grep: reading the repository of namespace "private": the directory {dataDir}/private/resources does not exist, add the directory and start the command again
+grep_with_another_namespace_works_beside_a_repository_that_does_not_exist:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+        - namespace: team-a
+          address: git@github.com:team/setup.git
+          profile: linux
+    dataDir/team-a/resources/linux.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: linux
+      spec:
+        refs: []
+  run:
+    - --namespace=team-a
+    - grep
+    - "name: linux"
+  expect:
+    stdout: |
+      team-a/resources/linux.yaml:4:  name: linux
 render_alias_plain_value:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -2610,7 +2707,7 @@ render_unknown_field_in_set:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid resource files:
+      vib: running render: reading the repository of namespace "private": invalid resource files:
       {dataDir}/private/resources/expressionset.sample.yaml:6:3: the key "keyvalue" is unknown, the keys are arbitraryKeys, keyValues, resolverRef, write keyValues
 render_resolver_ref_without_namespace:
   files:
@@ -2698,7 +2795,7 @@ render_unquoted_words_in_store:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid resource files:
+      vib: running render: reading the repository of namespace "private": invalid resource files:
       {dataDir}/private/resources/expressionset.sample.yaml:7:16: the value on is true in YAML 1.1 and a text in YAML 1.2, write true to keep the old meaning or "on" for a text
       {dataDir}/private/resources/expressionset.sample.yaml:8:17: the value off is false in YAML 1.1 and a text in YAML 1.2, write false to keep the old meaning or "off" for a text
       {dataDir}/private/resources/expressionset.sample.yaml:9:17: the value yes is true in YAML 1.1 and a text in YAML 1.2, write true to keep the old meaning or "yes" for a text
@@ -2741,7 +2838,7 @@ render_unquoted_numbers_in_store:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid resource files:
+      vib: running render: reading the repository of namespace "private": invalid resource files:
       {dataDir}/private/resources/expressionset.sample.yaml:7:13: the value 8080 is no string, write a text, in quotes when it looks like a number
       {dataDir}/private/resources/expressionset.sample.yaml:8:16: the value 1.10 is no string, write a text, in quotes when it looks like a number
       {dataDir}/private/resources/expressionset.sample.yaml:9:18: the value 0644 is no string, write a text, in quotes when it looks like a number
@@ -3082,7 +3179,7 @@ render_profile_with_old_field_set_refs:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid resource files:
+      vib: running render: reading the repository of namespace "private": invalid resource files:
       {dataDir}/private/resources/profile.laptop.yaml:5:1: the key "refs" is missing, add refs
       {dataDir}/private/resources/profile.laptop.yaml:6:3: the key "setRefs" is unknown, the keys are refs
 render_profile_refs_as_plain_text:
@@ -3142,7 +3239,7 @@ render_profile_refs_as_plain_text:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid resource files:
+      vib: running render: reading the repository of namespace "private": invalid resource files:
       {dataDir}/private/resources/profile.laptop.yaml:7:7: the value git is no object, write keys with values
 render_profile_with_broken_neighbour:
   files:
@@ -3189,7 +3286,7 @@ render_profile_with_broken_neighbour:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid resource files:
+      vib: running render: reading the repository of namespace "private": invalid resource files:
       {dataDir}/private/resources/expressionset.draft.yaml:6:14: the value later is no array, write a list, each entry starts with a dash
 render_profile_with_backup_file_in_store:
   files:
@@ -3597,7 +3694,7 @@ render_custom_resolver_with_unknown_argument:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid resource files:
+      vib: running render: reading the repository of namespace "private": invalid resource files:
       {dataDir}/private/resources/resolver.custom.yaml:10:9: the value "name" is unknown, the values are key, value
 render_custom_resolver_with_unknown_verb:
   files:
@@ -3671,7 +3768,7 @@ render_custom_resolver_of_type_exec:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid resource files:
+      vib: running render: reading the repository of namespace "private": invalid resource files:
       {dataDir}/private/resources/resolver.custom.yaml:6:9: the type "exec" is unknown, the types are fmt, plain
 render_custom_resolver_of_type_gotemplate:
   files:
@@ -3707,7 +3804,7 @@ render_custom_resolver_of_type_gotemplate:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid resource files:
+      vib: running render: reading the repository of namespace "private": invalid resource files:
       {dataDir}/private/resources/resolver.custom.yaml:6:9: the type "gotemplate" is unknown, the types are fmt, plain
 render_missing_profile:
   files:

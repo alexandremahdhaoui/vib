@@ -35,16 +35,47 @@ pub enum ConfigError {
 
 impl std::fmt::Display for ConfigError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            ConfigError::MissingRequired(k) => write!(f, "resolving {k}"),
-            ConfigError::UnknownFlag(k) => write!(f, "checking flag {k:?}"),
-            ConfigError::Parse(m) => write!(f, "{m}"),
-            ConfigError::File(m) => write!(f, "reading config file {m}"),
-        }
+        let text = match self {
+            ConfigError::MissingRequired(k) => format!("resolving {k}"),
+            ConfigError::UnknownFlag(k) => format!("checking flag {k:?}"),
+            ConfigError::Parse(m) => m.clone(),
+            ConfigError::File(m) => format!("reading config file {m}"),
+        };
+
+        f.write_str(&without_logins(&text))
     }
 }
 
 impl std::error::Error for ConfigError {}
+
+fn without_logins(text: &str) -> String {
+    let mut shown = String::new();
+    let mut rest = text;
+
+    while let Some((before, address)) = rest.split_once("://") {
+        let end = address
+            .find([' ', '\t', '\r', '\n'])
+            .unwrap_or(address.len());
+        let login = address[..end].rfind('@');
+        let start = login.unwrap_or(0);
+        let query = address[start..end]
+            .find(['?', '#'])
+            .map_or(end, |at| start + at);
+
+        shown.push_str(before);
+        shown.push_str(if login.is_some() { "://***" } else { "://" });
+        shown.push_str(&address[start..query]);
+        rest = &address[query..];
+
+        if query < end {
+            shown.push_str("?***");
+            let behind = address[query..end].find(['"', '\'', '\u{60}']);
+            rest = &address[behind.map_or(end, |at| query + at)..];
+        }
+    }
+
+    shown + rest
+}
 
 type Flags = HashMap<String, Vec<String>>;
 
@@ -298,6 +329,31 @@ struct VibFile {
     repositories: Option<Vec<RepositoriesEntry>>,
 }
 
+#[derive(Default, serde::Deserialize)]
+#[serde(default)]
+struct VibFileStrings {
+    #[serde(rename = "dataDir", deserialize_with = "present")]
+    data_dir: Option<String>,
+    #[serde(rename = "defaultNamespace", deserialize_with = "present")]
+    default_namespace: Option<String>,
+    #[serde(rename = "handles", deserialize_with = "present")]
+    handles: Option<String>,
+    #[serde(rename = "kind", deserialize_with = "present")]
+    kind: Option<String>,
+    #[serde(rename = "name", deserialize_with = "present")]
+    name: Option<String>,
+    #[serde(rename = "names", deserialize_with = "present")]
+    names: Option<Vec<String>>,
+    #[serde(rename = "namespace", deserialize_with = "present")]
+    namespace: Option<String>,
+    #[serde(rename = "pattern", deserialize_with = "present")]
+    pattern: Option<String>,
+    #[serde(rename = "projectDir", deserialize_with = "present")]
+    project_dir: Option<String>,
+    #[serde(rename = "repositories", deserialize_with = "present")]
+    repositories: Option<Vec<RepositoriesEntry>>,
+}
+
 impl VibFile {
     #[allow(clippy::disallowed_methods, clippy::single_element_loop)]
     fn read(path: &str, named: bool) -> Result<Self, ConfigError> {
@@ -305,9 +361,7 @@ impl VibFile {
             return Ok(Self::default());
         }
 
-        let refuse = |cause: String| {
-            ConfigError::File(format!("{path:?}: {}", cause.trim_start_matches("error: ")))
-        };
+        let refuse = |cause: String| ConfigError::File(format!("{path:?}: {cause}"));
 
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
@@ -317,9 +371,27 @@ impl VibFile {
             Err(error) => return Err(refuse(error.to_string())),
         };
 
-        let refuse_text = |error: serde_saphyr::Error| refuse(error.to_string());
+        let refuse_text = |error: serde_saphyr::Error| {
+            let place = error.location().map_or_else(String::new, |at| {
+                format!("line {} column {}: ", at.line(), at.column())
+            });
 
-        let options = serde_saphyr::options! { with_snippet: true };
+            let cause = match &error {
+                serde_saphyr::Error::NullIntoString { .. } => "the value is missing".to_string(),
+                serde_saphyr::Error::QuotingRequired { value, .. } => {
+                    format!("expected a string but found {value}, add quotes: \"{value}\"")
+                }
+                _ => serde_saphyr::MessageFormatter::format_message(
+                    &serde_saphyr::UserMessageFormatter,
+                    &error,
+                )
+                .into_owned(),
+            };
+
+            refuse(format!("{place}{cause}"))
+        };
+
+        let options = serde_saphyr::options! { with_snippet: false };
         let entries: HashMap<String, serde::de::IgnoredAny> =
             serde_saphyr::from_str_with_options(&text, options.clone()).map_err(refuse_text)?;
 
@@ -335,6 +407,10 @@ impl VibFile {
         }
 
         let file: Self =
+            serde_saphyr::from_str_with_options(&text, options).map_err(refuse_text)?;
+
+        let options = serde_saphyr::options! { with_snippet: false, no_schema: true };
+        let _: VibFileStrings =
             serde_saphyr::from_str_with_options(&text, options).map_err(refuse_text)?;
 
         if file.data_dir.as_ref().is_some_and(String::is_empty) {

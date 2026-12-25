@@ -97,6 +97,7 @@ impl ResourceController for ResourceControllerImpl {
 
         match kind.as_str() {
             "" if input.name.is_empty() => return self.text_of_the_config(&input),
+            "" => return Err(ControllerError::missing_kind()),
             "expressionset" | "profile" if input.name.is_empty() => {
                 return Err(ControllerError::missing_name(kind));
             }
@@ -148,6 +149,11 @@ impl ResourceControllerImpl {
             .reads
             .read_typed_documents_in_data_dir(ReadTypedDocuments {
                 path: format!("{namespace}/resources"),
+            })
+            .map_err(|cause| {
+                cause.during(format!(
+                    "reading the repository of namespace \"{namespace}\""
+                ))
             })?;
         let mut texts = BTreeMap::new();
 
@@ -567,6 +573,14 @@ mod tests {
         assert_eq!(
             rendered(""),
             team.and_then(|team| mine.map(|mine| format!("{team}\n{mine}")))
+        );
+    }
+
+    #[test]
+    fn a_name_with_an_empty_kind_is_refused() {
+        assert_eq!(
+            rendered(Vec::new(), "", "laptop"),
+            Err(ControllerError::missing_kind().to_string())
         );
     }
 

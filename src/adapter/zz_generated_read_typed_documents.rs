@@ -63,7 +63,7 @@ pub fn read<T: FromNode>(
     let mut wrong = Vec::new();
     let mut names = Vec::new();
     let mut saved = Vec::new();
-    for path in yaml_files_below(&root)? {
+    for path in yaml_files_below(&root, directory)? {
         match document_of(&Place::new(&root, &path)?)? {
             Ok(document) => {
                 names.push(name_of(directory, &first.join(&path))?);
@@ -98,7 +98,7 @@ pub fn read<T: FromNode>(
     Ok(typed)
 }
 
-fn yaml_files_below(root: &Path) -> Result<Vec<PathBuf>, Cause> {
+fn yaml_files_below(root: &Path, may_be_missing: &Path) -> Result<Vec<PathBuf>, Cause> {
     let mut found = Vec::new();
     let mut directories = vec![PathBuf::new()];
     while let Some(directory) = directories.pop() {
@@ -110,8 +110,14 @@ fn yaml_files_below(root: &Path) -> Result<Vec<PathBuf>, Cause> {
             )
         };
         let entries = match std::fs::read_dir(&listed) {
-            Err(error) if error.kind() == ErrorKind::NotFound && listed == root => {
+            Err(error) if error.kind() == ErrorKind::NotFound && listed == may_be_missing => {
                 return Ok(found)
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound && listed == root => {
+                return Err(Cause::new(format!(
+                    "the directory {} does not exist, add the directory and start the command again",
+                    quoted_path(&listed)
+                )));
             }
             Err(error) if error.kind() == ErrorKind::NotFound => {
                 return Err(disappeared(&quoted_path(&listed)))
