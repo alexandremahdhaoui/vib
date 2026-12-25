@@ -67,9 +67,6 @@ controllers:
         spec:
           directory: dataDir
           schema: Resource
-      - kind: readFile
-        spec:
-          directory: dataDir
     methods:
       get:
         input: Query

@@ -13,6 +13,7 @@
 // limitations under the License.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use regex::Regex;
 
@@ -25,7 +26,7 @@ use crate::types::repository::Repository;
 use crate::types::resolver::Resolver;
 use crate::types::resolver_spec::ResolverSpec;
 use crate::types::resource::Resource;
-use crate::types::run::{ReadFile, ReadTypedDocuments, TypedDocument};
+use crate::types::run::{ReadTypedDocuments, TypedDocument};
 use crate::types::search::Search;
 use crate::types::selection::Selection;
 use crate::types::text::Text;
@@ -36,7 +37,7 @@ const KINDS: [&str; 3] = ["expressionset", "profile", "resolver"];
 
 struct Store {
     namespace: String,
-    texts: BTreeMap<String, String>,
+    texts: BTreeMap<String, Arc<str>>,
     documents: Vec<TypedDocument<Resource>>,
 }
 
@@ -156,12 +157,7 @@ impl ResourceControllerImpl {
             }
 
             let path = &document.path;
-            let request = ReadFile { path: path.clone() };
-            let file = self.reads.read_file_in_data_dir(request)?;
-            let content = file.map(|file| file.content).unwrap_or_default();
-            let text = String::from_utf8_lossy(&content).into_owned();
-
-            let mistakes = mistakes_in(&text)
+            let mistakes = mistakes_in(&document.text)
                 .map_err(|reason| ControllerError::invalid_file(format!("{path}: {reason}")))?;
 
             if let Some(mistake) = mistakes.into_iter().next() {
@@ -171,7 +167,7 @@ impl ResourceControllerImpl {
                 )));
             }
 
-            texts.insert(path.clone(), text);
+            texts.insert(path.clone(), document.text.clone());
         }
 
         let store = Store {
@@ -415,8 +411,6 @@ fn form_of_resolver(resolver: &Resolver) -> Form<'_> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use super::*;
     use crate::controller::ResourceControllerPorts;
     use crate::port::resource_reads::MockResourceReads;
@@ -426,7 +420,6 @@ mod tests {
     use crate::types::plain_resolver::PlainResolver;
     use crate::types::profile::Profile;
     use crate::types::profile_spec::ProfileSpec;
-    use crate::types::run::FileContent;
     use crate::types::template::Template;
 
     fn metadata(name: &str) -> Metadata {
@@ -483,26 +476,29 @@ mod tests {
     }
 
     fn vib(resources: Vec<Resource>, text: &'static str) -> ResourceControllerImpl {
+        vib_with_repositories(vec![("private", resources)], text)
+    }
+
+    fn vib_with_repositories(
+        repositories: Vec<(&'static str, Vec<Resource>)>,
+        text: &'static str,
+    ) -> ResourceControllerImpl {
         let mut reads = MockResourceReads::new();
 
-        reads
-            .expect_read_typed_documents_in_data_dir()
-            .withf(|request| request.path == "private/resources")
-            .returning(move |_| {
-                let document = |document: &Resource| TypedDocument {
-                    path: "all.yaml".to_string(),
-                    document: document.clone(),
-                };
+        for (namespace, resources) in repositories {
+            reads
+                .expect_read_typed_documents_in_data_dir()
+                .withf(move |request| request.path == format!("{namespace}/resources"))
+                .returning(move |_| {
+                    let document = |document: &Resource| TypedDocument {
+                        path: "all.yaml".to_string(),
+                        text: text.into(),
+                        document: document.clone(),
+                    };
 
-                Ok(resources.iter().map(document).collect())
-            });
-
-        reads.expect_read_file_in_data_dir().returning(move |_| {
-            Ok(Some(FileContent {
-                mode: 0o644,
-                content: text.as_bytes().to_vec(),
-            }))
-        });
+                    Ok(resources.iter().map(document).collect())
+                });
+        }
 
         ResourceControllerImpl::new(ResourceControllerPorts {
             reads: Arc::new(reads),
@@ -534,6 +530,44 @@ mod tests {
             .render(selection)
             .map(|answer| answer.text)
             .map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn render_prints_the_profile_of_each_repository_in_the_order_of_the_config() {
+        let resources = |value: &str| {
+            vec![
+                set("git", built_in("alias"), &[], &[("g", value)]),
+                profile("laptop", vec![reference("git", None)]),
+            ]
+        };
+        let rendered = |namespace: &str| {
+            let repositories = vec![
+                ("private", resources("mine")),
+                ("team-a", resources("team")),
+            ];
+
+            vib_with_repositories(repositories, "")
+                .render(Selection {
+                    default_namespace: "private".to_string(),
+                    kind: String::new(),
+                    name: String::new(),
+                    namespace: namespace.to_string(),
+                    repositories: vec![
+                        repository("team-a", "laptop"),
+                        repository("private", "laptop"),
+                    ],
+                })
+                .map(|answer| answer.text)
+                .map_err(|error| error.to_string())
+        };
+        let (team, mine) = (rendered("team-a"), rendered("private"));
+
+        assert!(team.as_ref().is_ok_and(|text| text.contains("team")));
+        assert!(mine.as_ref().is_ok_and(|text| text.contains("mine")));
+        assert_eq!(
+            rendered(""),
+            team.and_then(|team| mine.map(|mine| format!("{team}\n{mine}")))
+        );
     }
 
     #[test]

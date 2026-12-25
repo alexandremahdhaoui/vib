@@ -29,7 +29,6 @@ files:
   - src/adapter/zz_generated_json_formatter.rs
   - src/adapter/zz_generated_name_formatter.rs
   - src/adapter/zz_generated_project_directory.rs
-  - src/adapter/zz_generated_read_file.rs
   - src/adapter/zz_generated_read_typed_documents.rs
   - src/adapter/zz_generated_resource_reads_system.rs
   - src/adapter/zz_generated_run_documents.rs
@@ -68,6 +67,7 @@ files:
   - src/types/zz_generated_profile_spec.rs
   - src/types/zz_generated_query.rs
   - src/types/zz_generated_reference.rs
+  - src/types/zz_generated_repository.rs
   - src/types/zz_generated_resolver.rs
   - src/types/zz_generated_resolver_spec.rs
   - src/types/zz_generated_resource.rs
