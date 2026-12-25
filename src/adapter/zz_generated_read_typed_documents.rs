@@ -64,7 +64,7 @@ pub fn read<T: FromNode>(directory: &Path, schema: &str) -> Result<Vec<TypedDocu
         }
     }
     wrong.extend(findings_of(directory, schema, saved.clone())?);
-    refuse(directory, wrong)?;
+    refuse(schema, wrong)?;
     let mut wrong = Vec::new();
     let mut typed = Vec::new();
     for (path, saved) in names.into_iter().zip(saved) {
@@ -83,7 +83,7 @@ pub fn read<T: FromNode>(directory: &Path, schema: &str) -> Result<Vec<TypedDocu
             }
         }
     }
-    refuse(directory, wrong)?;
+    refuse(schema, wrong)?;
     Ok(typed)
 }
 
@@ -207,15 +207,15 @@ fn findings_of(
     })
 }
 
-fn refuse(directory: &Path, mut findings: Vec<Finding>) -> Result<(), Cause> {
+fn refuse(schema: &str, mut findings: Vec<Finding>) -> Result<(), Cause> {
     if findings.is_empty() {
         return Ok(());
     }
     findings.sort();
     let lines: Vec<String> = findings.iter().map(ToString::to_string).collect();
     Err(Cause::new(format!(
-        "correct these places in the YAML files below {} and start the command again\n{}",
-        quoted_path(directory),
+        "invalid {} files:\n{}",
+        schema.to_lowercase(),
         lines.join("\n")
     )))
 }

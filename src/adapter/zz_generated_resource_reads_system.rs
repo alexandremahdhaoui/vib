@@ -16,7 +16,7 @@
 
 use crate::adapter::read_file;
 use crate::adapter::read_typed_documents;
-use crate::port::failure::ReadError;
+use crate::port::failure::Cause;
 use crate::port::resource_reads::ResourceReads;
 use crate::types::resource_ports::ResourceSettings;
 use crate::types::run::{FileContent, ReadFile, TypedDocument};
@@ -34,22 +34,11 @@ impl ResourceReadsSystem {
 impl ResourceReads for ResourceReadsSystem {
     fn read_typed_documents_in_resources_dir(
         &self,
-    ) -> Result<Vec<TypedDocument<crate::types::resource::Resource>>, ReadError> {
-        read_typed_documents::read(&self.settings.resources_dir, "Resource").map_err(|source| {
-            ReadError {
-                function: "read_typed_documents_in_resources_dir".to_string(),
-                source,
-            }
-        })
+    ) -> Result<Vec<TypedDocument<crate::types::resource::Resource>>, Cause> {
+        read_typed_documents::read(&self.settings.resources_dir, "Resource")
     }
 
-    fn read_file_in_resources_dir(
-        &self,
-        request: ReadFile,
-    ) -> Result<Option<FileContent>, ReadError> {
-        read_file::read(&self.settings.resources_dir, &request).map_err(|source| ReadError {
-            function: "read_file_in_resources_dir".to_string(),
-            source,
-        })
+    fn read_file_in_resources_dir(&self, request: ReadFile) -> Result<Option<FileContent>, Cause> {
+        read_file::read(&self.settings.resources_dir, &request)
     }
 }

@@ -28,7 +28,7 @@ components:
           x-general: true
         dataDir:
           default: '{homeDir}/.local/share/vib'
-          description: Directory that holds one git repository for each namespace
+          description: Directory where the repositories are stored
           minLength: 1
           type: string
           x-commands:
@@ -53,8 +53,7 @@ components:
           x-env: HOME
           x-general: true
         kind:
-          description: Kind of the resource in small or capital letters, such as expressionset
-            or profile
+          description: Kind of the resource, for example expressionset or profile
           type: string
           x-argument-of:
           - get
@@ -73,8 +72,7 @@ components:
           x-env: VIB_NAME
         names:
           default: []
-          description: Names of the resources, without a name the command prints every
-            resource of the kind
+          description: Names of the resources to list, or all if you give no name
           items:
             type: string
           type: array
@@ -84,7 +82,7 @@ components:
           - get
           x-env: VIB_NAMES
         namespace:
-          description: Namespace that holds the resources
+          description: Namespace to use
           type: string
           x-commands:
           - get
@@ -111,7 +109,7 @@ components:
           x-env: VIB_PROJECT_DIR
         resourcesDir:
           default: '{dataDir}/{namespace}/resources'
-          description: Directory that holds the resource files of the namespace
+          description: Directory of the resource files
           minLength: 1
           type: string
           x-commands:

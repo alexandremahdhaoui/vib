@@ -76,19 +76,15 @@ pub fn open_function_body(body: &str) -> Option<String> {
         .count();
 
     if trailing % 2 == 1 {
-        return Some(
-            "the command ends with \\, which joins the next line, remove the \\".to_string(),
-        );
+        return Some("the command cannot end with \\, bash would join the next line".to_string());
     }
 
     let command = format!("$({body}\n)");
 
     match length_of_substitution(&command) {
-        Ok(length) if length < command.len() => {
-            Some("the command closes a parenthesis that it never opens".to_string())
-        }
+        Ok(length) if length < command.len() => Some("unexpected )".to_string()),
         Err(reason) if reason == unclosed("$(") => {
-            Some("the command opens a quote or a parenthesis and never closes it".to_string())
+            Some("unclosed quote or parenthesis".to_string())
         }
         _ => None,
     }
@@ -135,7 +131,7 @@ fn length_of_substitution(text: &str) -> Result<usize, String> {
                 open.pop();
             }
             _ if state != Open::Parenthesis => {}
-            '#' if text[..at].ends_with("\\\n") => return Err(unsure("# behind \\ inside $( )")),
+            '#' if text[..at].ends_with("\\\n") => return Err(unsure("# after \\ inside $( )")),
             '#' if text[..at].ends_with([' ', '\t', '\n', ';', '(', ')', '|', '&']) => {
                 if text[..at].contains("$((") {
                     return Err(unsure("# inside $(( ))"));
@@ -176,11 +172,15 @@ fn refuse_a_command_in_braces(text: &str) -> Result<(), String> {
 }
 
 fn unclosed(start: &str) -> String {
-    format!("the value opens {start} and never closes it")
+    match start {
+        "$(" => "missing closing ) for $(".to_string(),
+        "${" => "missing closing } for ${".to_string(),
+        _ => format!("missing closing {start}"),
+    }
 }
 
 fn unsure(part: &str) -> String {
-    format!("the value holds {part}, and vib cannot be sure where the text ends, move the command into a function")
+    format!("{part} is not supported, move the command into a function")
 }
 
 fn closes_the_subscript(text: &str) -> bool {
@@ -200,7 +200,7 @@ fn is_part_of_a_word(letter: char) -> bool {
 
 pub fn filled_template(template: &str, arguments: &[&str]) -> Result<String, String> {
     let mut filled = String::new();
-    let mut places = 0;
+    let mut placeholders = 0;
     let mut letters = template.chars();
 
     while let Some(letter) = letters.next() {
@@ -211,7 +211,7 @@ pub fn filled_template(template: &str, arguments: &[&str]) -> Result<String, Str
 
         let verb = letters
             .next()
-            .ok_or("the template ends with a single %, write %% for a percent sign")?;
+            .ok_or("the template ends with a single %, use %% for a percent sign")?;
 
         if verb == '%' {
             filled.push('%');
@@ -220,12 +220,12 @@ pub fn filled_template(template: &str, arguments: &[&str]) -> Result<String, Str
 
         if !matches!(verb, 's' | 'q' | 'l') {
             return Err(format!(
-                "the template holds %{verb}, write %s for a text, %q for a text in double quotes, %l for a text in single quotes or %% for a percent sign"
+                "unknown placeholder %{verb}, expected %s, %q, %l or %%"
             ));
         }
 
-        let argument = arguments.get(places).copied().unwrap_or_default();
-        places += 1;
+        let argument = arguments.get(placeholders).copied().unwrap_or_default();
+        placeholders += 1;
 
         match verb {
             'q' => filled.push_str(&double_quoted(argument)?),
@@ -234,14 +234,21 @@ pub fn filled_template(template: &str, arguments: &[&str]) -> Result<String, Str
         }
     }
 
-    if places == arguments.len() {
+    if placeholders == arguments.len() {
         Ok(filled)
     } else {
         Err(format!(
-            "the number of places in the template is {places} and the number of entries in fmtArguments is {}, write one entry for each place",
-            arguments.len()
+            "the template has {}, but fmtArguments has {}",
+            counted(placeholders, "placeholder", "placeholders"),
+            counted(arguments.len(), "entry", "entries")
         ))
     }
+}
+
+fn counted(number: usize, one: &str, many: &str) -> String {
+    let word = if number == 1 { one } else { many };
+
+    format!("{number} {word}")
 }
 
 #[cfg(test)]
@@ -323,7 +330,7 @@ mod tests {
             ("$(echo `echo b`)", "a backtick inside $( )"),
             (r"$(echo $'it\'s')", "$' inside $( )"),
             ("$(echo \"${x#'\"'}\")", "' inside \"${ }\""),
-            ("$(echo a\\\n#b\n)", "# behind \\ inside $( )"),
+            ("$(echo a\\\n#b\n)", "# after \\ inside $( )"),
             ("$(echo ${ date; })", "a command inside ${ }"),
             ("${ date; }", "a command inside ${ }"),
             ("${x:-it's}", "' inside ${ }"),
@@ -356,13 +363,34 @@ mod tests {
     #[test]
     fn a_template_with_a_wrong_verb_or_a_wrong_number_of_arguments_is_refused() {
         for (template, arguments, reason) in [
-            ("%s=%d", vec!["a", "b"], "the template holds %d, write %s for a text, %q for a text in double quotes, %l for a text in single quotes or %% for a percent sign"),
-            ("100%", vec![], "the template ends with a single %, write %% for a percent sign"),
-            ("%s=%q", vec!["a"], "the number of places in the template is 2 and the number of entries in fmtArguments is 1, write one entry for each place"),
-            ("%s", vec!["a", "b"], "the number of places in the template is 1 and the number of entries in fmtArguments is 2, write one entry for each place"),
-            ("%q", vec!["$("], "the value opens $( and never closes it"),
+            (
+                "%s=%d",
+                vec!["a", "b"],
+                "unknown placeholder %d, expected %s, %q, %l or %%",
+            ),
+            (
+                "100%",
+                vec![],
+                "the template ends with a single %, use %% for a percent sign",
+            ),
+            (
+                "%s=%q",
+                vec!["a"],
+                "the template has 2 placeholders, but fmtArguments has 1 entry",
+            ),
+            (
+                "%s",
+                vec!["a", "b"],
+                "the template has 1 placeholder, but fmtArguments has 2 entries",
+            ),
+            ("%q", vec!["$("], "missing closing ) for $("),
+            ("%q", vec!["${"], "missing closing } for ${"),
+            ("%q", vec!["`"], "missing closing `"),
         ] {
-            assert_eq!(filled_template(template, &arguments), Err(reason.to_string()));
+            assert_eq!(
+                filled_template(template, &arguments),
+                Err(reason.to_string())
+            );
         }
     }
 }

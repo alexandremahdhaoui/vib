@@ -1,42 +1,42 @@
 # vib
 
-vib keeps your aliases, functions and variables in YAML files and prints them as
-shell text. The files stand in one git repository, so each of your machines can
-load the same shell.
+vib manages your shell aliases, functions and environment variables as YAML files
+in a Git repository, so that all your machines share the same setup.
 
-**vib is a new program in Rust, and vib cannot change a file yet.** You write the
-YAML files yourself, and vib reads, checks and prints them. The release `v1.0.0`
-holds the old program in Go, which stores its files in other directories.
+vib is being rewritten in Rust and does not change files yet. You write the YAML
+files yourself, and vib checks them and prints the shell code. The old version in
+Go is still available as release `v1.0.0`, but it uses a different directory
+layout.
 
 ## Commands
 
-| Command | State | Effect |
+| Command | Status | Description |
 |---|---|---|
-| `render` | works | prints the shell text of a profile or of one set |
-| `get` | works | prints the resources of one kind as a table, as names, as JSON or as YAML |
-| `grep` | works | prints each line of your files that fits a regular expression |
-| `lint` | works | checks your files and prints the file, line and column of each mistake it finds |
-| `lsp` | works | shows the same mistakes inside an editor |
-| `apply` | missing | will store a resource and place its files |
-| `sync` | missing | will commit, fetch and push your repository and update the machine |
-| `edit` | missing | will open the source of a resource and check the file afterwards |
-| `diff` | missing | will show what a sync would change |
-| `setup` | missing | will install vib on a machine and check the config in a terminal screen |
+| `render` | available | Print the shell code of a profile or an expression set |
+| `get` | available | List resources as a table, names, JSON or YAML |
+| `grep` | available | Search your files with a regular expression |
+| `lint` | available | Check your files for errors |
+| `lsp` | available | Show the same errors in your editor |
+| `apply` | planned | Save a resource and install its files |
+| `sync` | planned | Commit, pull and push your repository, then update the machine |
+| `edit` | planned | Open a resource in your editor and check it afterwards |
+| `diff` | planned | Show what `sync` would change |
+| `setup` | planned | Set up vib on a new machine |
 
-## Get the program
+## Installation
 
-**No release and no installer of the Rust program exist yet.** You must build vib
-yourself, and a clone of this repository alone does not build. The versions of all
-crates stand in the repository
+There is no release of the Rust version yet, so you have to build vib from
+source. A clone of this repository is not enough. The workspace files and the
+versions of all dependencies are in
 [devtools-factory](https://github.com/alexandremahdhaoui/devtools-factory), and
-the tool [forge](https://github.com/alexandremahdhaoui/forge) creates the
-workspace from it. The examples below need the finished program `vib` in your
-`PATH`.
+[forge](https://github.com/alexandremahdhaoui/forge) runs the build.
 
-## Try the examples
+The commands below expect `vib` in your `PATH`.
 
-The directory [`examples`](./examples/README.md) holds six resource files. Run
-these commands in the directory of this README.
+## Examples
+
+The [`examples`](./examples/README.md) directory contains six resource files. Run
+these commands in the root directory of this repository.
 
 ```sh
 vib lint examples
@@ -52,7 +52,7 @@ kubectl           ExpressionSet
 kubectl-aliases   ExpressionSet
 ```
 
-`vib lint` prints nothing when the files hold no mistake.
+`vib lint` prints nothing if all files are valid.
 
 ```sh
 vib grep 'git (push|pull)' --namespace=example --resources-dir=examples/resources
@@ -63,19 +63,19 @@ git.yaml:34:    - gp: git pull
 git.yaml:35:    - gP: git push
 ```
 
-## Write your own files
+## Getting started
 
-vib reads three kinds of resources.
+There are three kinds of resources.
 
-| Kind | Content |
+| Kind | Description |
 |---|---|
-| `ExpressionSet` | a list of names with their values, for example aliases |
-| `Profile` | the sets that one type of machine loads |
-| `Resolver` | a template that turns a name and a value into shell text |
+| `ExpressionSet` | A list of names and values, for example aliases |
+| `Profile` | The expression sets for one type of machine |
+| `Resolver` | A template that turns a name and a value into shell code |
 
-Your repository stands in `~/.local/share/vib` below a name that you choose. The
-name is the namespace. This example uses the namespace `private` and writes one
-set and one profile.
+Your repository is a directory in `~/.local/share/vib`. The name of that directory
+is called the namespace. The following example creates an expression set and a
+profile in the namespace `private`.
 
 ```sh
 mkdir -p ~/.local/share/vib/private/resources
@@ -109,7 +109,8 @@ alias gs='git status'
 alias gd='git diff'
 ```
 
-The config file saves you the flag `--namespace`.
+Set the namespace in the config file, so that you do not have to type `--namespace`
+every time.
 
 ```sh
 mkdir -p ~/.config/vib
@@ -122,19 +123,17 @@ alias gs='git status'
 alias gd='git diff'
 ```
 
-Add this line to `~/.bashrc` or `~/.zshrc`. Each new shell then loads the
-profile `laptop`.
+Add this line to `~/.bashrc` or `~/.zshrc` to load the profile in every new shell.
 
 ```sh
 eval "$(vib render profile laptop)"
 ```
 
-## More
+## Documentation
 
-- [Usage guide](./docs/usage.md) explains the resolvers, the namespaces and the
-  files of this crate.
-- [Examples](./examples/README.md) lists the example files.
-- [Schema](./api/resource.v1alpha1.yaml) describes each key of a resource file.
+- [Usage guide](./docs/usage.md) for commands, namespaces and resolvers
+- [Example files](./examples/README.md)
+- [Schema](./api/resource.v1alpha1.yaml) of the resource files
 
-The test `tests/readme_in_bash.rs` runs each command block of this README and
-compares the output.
+The test `tests/readme_in_bash.rs` runs all commands of this README and compares
+their output.

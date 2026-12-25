@@ -31,8 +31,6 @@ use crate::types::text::Text;
 use crate::util::resource_mistakes::{mistakes_in, BUILT_IN_RESOLVERS, SYSTEM_NAMESPACE};
 use crate::util::shell_text::filled_template;
 
-const COMMAND: &str = "the command render";
-const COMMAND_GET: &str = "the command get";
 const KINDS: [&str; 3] = ["expressionset", "profile", "resolver"];
 
 struct Store {
@@ -50,7 +48,7 @@ impl ResourceController for ResourceControllerImpl {
         let kind = input.kind.to_lowercase();
 
         if !KINDS.contains(&kind.as_str()) {
-            return Err(ControllerError::kind_is_unknown(input.kind));
+            return Err(ControllerError::unknown_kind(input.kind));
         }
 
         self.store()?.selected(&kind, &input.names)
@@ -61,7 +59,7 @@ impl ResourceController for ResourceControllerImpl {
             let text = error.to_string();
             let reason = text.lines().last().unwrap_or_default();
 
-            ControllerError::pattern_is_wrong(&input.pattern, reason.trim_start_matches("error: "))
+            ControllerError::invalid_pattern(&input.pattern, reason.trim_start_matches("error: "))
         })?;
 
         let store = self.store()?;
@@ -80,10 +78,10 @@ impl ResourceController for ResourceControllerImpl {
         let kind = input.kind.to_lowercase();
 
         let text = match kind.as_str() {
-            "expressionset" => self.store()?.text_of_set(&input.name, COMMAND)?,
+            "expressionset" => self.store()?.text_of_set(&input.name, None)?,
             "profile" => self.store()?.text_of_profile(&input.name)?,
-            "resolver" => return Err(ControllerError::kind_has_no_shell_text(kind)),
-            _ => return Err(ControllerError::kind_is_unknown(input.kind)),
+            "resolver" => return Err(ControllerError::resolver_has_no_shell_code()),
+            _ => return Err(ControllerError::unknown_kind(input.kind)),
         };
 
         Ok(Text { text })
@@ -100,21 +98,23 @@ impl ResourceControllerImpl {
                 continue;
             }
 
-            let path = document.path.clone();
-            let file = self.reads.read_file_in_resources_dir(ReadFile { path })?;
+            let path = &document.path;
+            let request = ReadFile { path: path.clone() };
+            let file = self.reads.read_file_in_resources_dir(request)?;
             let content = file.map(|file| file.content).unwrap_or_default();
             let text = String::from_utf8_lossy(&content).into_owned();
 
             let mistakes = mistakes_in(&text)
-                .map_err(|reason| ControllerError::resource_is_wrong(&document.path, reason))?;
+                .map_err(|reason| ControllerError::invalid_file(format!("{path}: {reason}")))?;
 
             if let Some(mistake) = mistakes.into_iter().next() {
-                let place = format!("{}:{}:{}", document.path, mistake.line, mistake.column);
-
-                return Err(ControllerError::resource_is_wrong(place, mistake.message));
+                return Err(ControllerError::invalid_file(format!(
+                    "{path}:{}:{}: {}",
+                    mistake.line, mistake.column, mistake.message
+                )));
             }
 
-            texts.insert(document.path.clone(), text);
+            texts.insert(path.clone(), text);
         }
 
         let store = Store { texts, documents };
@@ -132,10 +132,11 @@ impl Store {
             let (kind, name) = identity(&document.document);
 
             if let Some(earlier) = seen.insert((kind, name), &document.path) {
-                let reason =
-                    format!("{earlier} already holds the {kind} {name}, rename one of them");
-
-                return Err(ControllerError::resource_is_wrong(&document.path, reason));
+                return Err(ControllerError::invalid_file(format!(
+                    "{}: {} \"{name}\" is already defined in {earlier}",
+                    document.path,
+                    readable(kind)
+                )));
             }
         }
 
@@ -155,11 +156,7 @@ impl Store {
             .iter()
             .find(|name| !by_name.contains_key(name.as_str()))
         {
-            return Err(ControllerError::resource_is_unknown(
-                kind,
-                missing,
-                COMMAND_GET,
-            ));
+            return Err(not_found(kind, missing, None));
         }
 
         let is_asked = |name: &str| names.is_empty() || names.iter().any(|other| other == name);
@@ -172,7 +169,7 @@ impl Store {
     }
 
     fn text_of_profile(&self, name: &str) -> Result<String, ControllerError> {
-        let (place, profile) = self
+        let (path, profile) = self
             .documents
             .iter()
             .find_map(|document| match &document.document {
@@ -181,27 +178,23 @@ impl Store {
                 }
                 _ => None,
             })
-            .ok_or_else(|| ControllerError::resource_is_unknown("profile", name, COMMAND))?;
+            .ok_or_else(|| not_found("profile", name, None))?;
 
         let mut texts = Vec::new();
 
         for reference in &profile.spec.refs {
             if reference.namespace.is_some() {
-                return Err(ControllerError::resource_is_unknown(
-                    "expressionset",
-                    &reference.name,
-                    place,
-                ));
+                return Err(not_found("expressionset", &reference.name, Some(path)));
             }
 
-            texts.push(self.text_of_set(&reference.name, place)?);
+            texts.push(self.text_of_set(&reference.name, Some(path))?);
         }
 
         Ok(texts.join("\n"))
     }
 
-    fn text_of_set(&self, name: &str, asked_by: &str) -> Result<String, ControllerError> {
-        let (place, set) = self
+    fn text_of_set(&self, name: &str, asked_by: Option<&str>) -> Result<String, ControllerError> {
+        let (path, set) = self
             .documents
             .iter()
             .find_map(|document| match &document.document {
@@ -210,17 +203,14 @@ impl Store {
                 }
                 _ => None,
             })
-            .ok_or_else(|| ControllerError::resource_is_unknown("expressionset", name, asked_by))?;
+            .ok_or_else(|| not_found("expressionset", name, asked_by))?;
 
-        let form = self.form_of(&set.spec.resolver_ref, place)?;
+        let form = self.form_of(&set.spec.resolver_ref, path)?;
 
         let lines: Result<Vec<String>, ControllerError> = entries_of(set)
             .map(|(name, value)| {
                 form.text_of(name, value).map_err(|reason| {
-                    ControllerError::resource_is_wrong(
-                        place,
-                        format!("in the entry {name} {reason}"),
-                    )
+                    ControllerError::invalid_file(format!("{path}: entry \"{name}\": {reason}"))
                 })
             })
             .collect();
@@ -231,7 +221,7 @@ impl Store {
     fn form_of<'a>(
         &'a self,
         reference: &'a Reference,
-        place: &str,
+        path: &str,
     ) -> Result<Form<'a>, ControllerError> {
         let built_in = || {
             BUILT_IN_RESOLVERS
@@ -260,7 +250,7 @@ impl Store {
             Some(_) => None,
         };
 
-        form.ok_or_else(|| ControllerError::resource_is_unknown("resolver", &reference.name, place))
+        form.ok_or_else(|| not_found("resolver", &reference.name, Some(path)))
     }
 }
 
@@ -273,6 +263,24 @@ impl Form<'_> {
             .collect();
 
         filled_template(self.template, &arguments)
+    }
+}
+
+fn not_found(kind: &str, name: &str, asked_by: Option<&str>) -> ControllerError {
+    let kind = readable(kind);
+
+    match asked_by {
+        None => ControllerError::resource_not_found(kind, name),
+        Some(path) => {
+            ControllerError::invalid_file(format!("{path}: cannot find {kind} \"{name}\""))
+        }
+    }
+}
+
+fn readable(kind: &str) -> &str {
+    match kind {
+        "expressionset" => "expression set",
+        _ => kind,
     }
 }
 
@@ -494,28 +502,28 @@ mod tests {
         for (resources, message) in [
             (
                 vec![profile("laptop", vec![reference("git", None)])],
-                "no resource file holds the expressionset \"git\", and all.yaml asks for it",
+                "invalid file all.yaml: cannot find expression set \"git\"",
             ),
             (
                 vec![
                     profile("laptop", vec![reference("git", None)]),
                     set("git", reference("fish", None), &[], &[]),
                 ],
-                "no resource file holds the resolver \"fish\", and all.yaml asks for it",
+                "invalid file all.yaml: cannot find resolver \"fish\"",
             ),
             (
                 vec![
                     profile("laptop", vec![reference("git", Some("team"))]),
                     set("git", built_in("alias"), &[], &[]),
                 ],
-                "no resource file holds the expressionset \"git\", and all.yaml asks for it",
+                "invalid file all.yaml: cannot find expression set \"git\"",
             ),
             (
                 vec![
                     profile("laptop", vec![reference("git", None)]),
                     set("git", reference("alias", Some("team")), &[], &[]),
                 ],
-                "no resource file holds the resolver \"alias\", and all.yaml asks for it",
+                "invalid file all.yaml: cannot find resolver \"alias\"",
             ),
         ] {
             assert_eq!(
@@ -536,7 +544,7 @@ mod tests {
 
         assert_eq!(
             rendered(resources, "expressionset", "shell"),
-            Err("a resource file holds a mistake at all.yaml, in the entry NOW the value opens $( and never closes it".to_string())
+            Err("invalid file all.yaml: entry \"NOW\": missing closing ) for $(".to_string())
         );
     }
 
@@ -545,12 +553,27 @@ mod tests {
         let twice = vec![profile("laptop", vec![]), profile("laptop", vec![])];
 
         for (resources, kind, message) in [
-            (vec![], "resolver", "the kind resolver has no shell text, write expressionset or profile"),
-            (vec![], "Aliases", "the kind \"Aliases\" is unknown, the kinds are expressionset, profile and resolver"),
-            (vec![], "profile", "no resource file holds the profile \"laptop\", and the command render asks for it"),
-            (twice, "profile", "a resource file holds a mistake at all.yaml, all.yaml already holds the profile laptop, rename one of them"),
+            (
+                vec![],
+                "resolver",
+                "cannot render a resolver, only a profile or an expression set",
+            ),
+            (
+                vec![],
+                "Aliases",
+                "unknown kind \"Aliases\", expected expressionset, profile or resolver",
+            ),
+            (vec![], "profile", "cannot find profile \"laptop\""),
+            (
+                twice,
+                "profile",
+                "invalid file all.yaml: profile \"laptop\" is already defined in all.yaml",
+            ),
         ] {
-            assert_eq!(rendered(resources, kind, "laptop"), Err(message.to_string()));
+            assert_eq!(
+                rendered(resources, kind, "laptop"),
+                Err(message.to_string())
+            );
         }
     }
 
@@ -600,18 +623,17 @@ mod tests {
     fn get_refuses_an_unknown_kind_and_each_missing_name_also_beside_a_known_name() {
         assert_eq!(
             names_from_get("aliases", &[]),
-            Err("the kind \"aliases\" is unknown, the kinds are expressionset, profile and resolver".to_string())
+            Err(
+                "unknown kind \"aliases\", expected expressionset, profile or resolver".to_string()
+            )
         );
         assert_eq!(
             names_from_get("expressionset", &["git", "kubernetes"]),
-            Err("no resource file holds the expressionset \"kubernetes\", and the command get asks for it".to_string())
+            Err("cannot find expression set \"kubernetes\"".to_string())
         );
         assert_eq!(
             names_from_get("profile", &["tools"]),
-            Err(
-                "no resource file holds the profile \"tools\", and the command get asks for it"
-                    .to_string()
-            )
+            Err("cannot find profile \"tools\"".to_string())
         );
     }
 
@@ -638,14 +660,16 @@ mod tests {
         assert_eq!(grep("git p.*h$"), Ok(vec![found]));
         assert_eq!(
             grep("git("),
-            Err("the pattern \"git(\" is no regular expression, unclosed group".to_string())
+            Err("invalid regular expression \"git(\", unclosed group".to_string())
         );
 
         assert_eq!(
             vib(vec![profile("laptop", vec![])], text)
-                .grep(Search { pattern: "git".to_string() })
+                .grep(Search {
+                    pattern: "git".to_string()
+                })
                 .map_err(|error| error.to_string()),
-            Err("a resource file holds a mistake at all.yaml:5:13, the profile names the set git twice, remove this entry".to_string())
+            Err("invalid file all.yaml:5:13: expression set \"git\" is listed twice".to_string())
         );
 
         let unreadable = vib(vec![profile("laptop", vec![])], "kind: Profile\n")
@@ -655,9 +679,9 @@ mod tests {
             .map_err(|error| error.to_string());
 
         assert!(
-            unreadable.as_ref().is_err_and(
-                |error| error.starts_with("a resource file holds a mistake at all.yaml, ")
-            ),
+            unreadable
+                .as_ref()
+                .is_err_and(|error| error.starts_with("invalid file all.yaml: ")),
             "{unreadable:?}"
         );
     }

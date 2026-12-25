@@ -15,7 +15,7 @@
 name: vib
 kind: lsp
 version: 0.1.0
-description: The language server of vib. An editor starts the server with the command lsp.
+description: Language server for the resource files of vib
 language: rust
 generator: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/lsp-rust
 openapi:

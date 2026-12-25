@@ -339,15 +339,15 @@ impl VibFile {
 /// Config for the command get of vib.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VibGetConfig {
-    /// Directory that holds one git repository for each namespace
+    /// Directory where the repositories are stored
     pub data_dir: String,
-    /// Kind of the resource in small or capital letters, such as expressionset or profile
+    /// Kind of the resource, for example expressionset or profile
     pub kind: String,
-    /// Names of the resources, without a name the command prints every resource of the kind
+    /// Names of the resources to list, or all if you give no name
     pub names: Vec<String>,
-    /// Namespace that holds the resources
+    /// Namespace to use
     pub namespace: String,
-    /// Directory that holds the resource files of the namespace
+    /// Directory of the resource files
     pub resources_dir: String,
 }
 
@@ -503,13 +503,13 @@ impl VibGetConfig {
 /// Config for the command grep of vib.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VibGrepConfig {
-    /// Directory that holds one git repository for each namespace
+    /// Directory where the repositories are stored
     pub data_dir: String,
-    /// Namespace that holds the resources
+    /// Namespace to use
     pub namespace: String,
     /// Regular expression to search for
     pub pattern: String,
-    /// Directory that holds the resource files of the namespace
+    /// Directory of the resource files
     pub resources_dir: String,
 }
 
@@ -654,15 +654,15 @@ impl VibGrepConfig {
 /// Config for the command render of vib.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VibRenderConfig {
-    /// Directory that holds one git repository for each namespace
+    /// Directory where the repositories are stored
     pub data_dir: String,
-    /// Kind of the resource in small or capital letters, such as expressionset or profile
+    /// Kind of the resource, for example expressionset or profile
     pub kind: String,
     /// Name of the resource
     pub name: String,
-    /// Namespace that holds the resources
+    /// Namespace to use
     pub namespace: String,
-    /// Directory that holds the resource files of the namespace
+    /// Directory of the resource files
     pub resources_dir: String,
 }
 

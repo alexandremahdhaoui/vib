@@ -23,7 +23,7 @@ provides:
       - kind
       - names
       calls: Resource.get
-      description: Print the resources of one kind
+      description: List resources of one kind
       formatting:
         columns:
         - name: NAME
@@ -47,7 +47,7 @@ provides:
     - arguments:
       - pattern
       calls: Resource.grep
-      description: Print every line of the resource files that fits a regular expression
+      description: Search resource files with a regular expression
       input:
       - pattern
       name: grep
@@ -57,7 +57,7 @@ provides:
       - kind
       - name
       calls: Resource.render
-      description: Print the shell text of a profile or of an expression set
+      description: Print the shell code of a profile or an expression set
       input:
       - kind
       - name
@@ -65,20 +65,18 @@ provides:
       parameters:
       - kind
       - name
-    description: Manage a shell and editor setup from one git repository
+    description: Manage your shell configuration in a Git repository
     name: vib
     parameters:
       kind:
-        description: Kind of the resource in small or capital letters, such as expressionset
-          or profile
+        description: Kind of the resource, for example expressionset or profile
         type: string
       name:
         description: Name of the resource
         type: string
       names:
         default: []
-        description: Names of the resources, without a name the command prints every
-          resource of the kind
+        description: Names of the resources to list, or all if you give no name
         items:
           type: string
         type: array

@@ -21,10 +21,10 @@ components:
   schemas:
     Spec:
       type: object
-      description: The empty engine configuration that forge-dev reads from each document. No part of a resource.
+      description: Empty configuration that forge-dev needs in every document. It is not part of a resource.
       properties: {}
     Resource:
-      description: One resource of vib. The key kind picks the schema.
+      description: A vib resource. The value of kind selects the schema.
       oneOf:
         - $ref: "#/components/schemas/ExpressionSet"
         - $ref: "#/components/schemas/Profile"
@@ -59,12 +59,12 @@ components:
           pattern: "^[a-z][a-z0-9]+(-[a-z0-9]+)*$"
         labels:
           type: object
-          description: Free words for people and programs
+          description: Your own labels. vib does not use them.
           additionalProperties:
             type: string
         annotations:
           type: object
-          description: Free notes for people and programs
+          description: Your own annotations. vib does not use them.
           additionalProperties:
             type: string
     Reference:
@@ -74,11 +74,11 @@ components:
       properties:
         name:
           type: string
-          description: Name of the other resource
+          description: Name of the referenced resource
           pattern: "^[a-z][a-z0-9]+(-[a-z0-9]+)*$"
         namespace:
           type: string
-          description: Namespace of the other resource, vib-system for a built-in resolver. Without this key the namespace of the file counts.
+          description: Use vib-system for a built-in resolver. Leave this key out for a resource of your own repository.
           pattern: "^[a-z][a-z0-9]+(-[a-z0-9]+)*$"
     ExpressionSet:
       description: A list of shell expressions, for example aliases
@@ -96,24 +96,24 @@ components:
         - resolverRef
       properties:
         resolverRef:
-          description: Resolver that turns each entry into shell text
+          description: Resolver that turns each entry into shell code
           allOf:
             - $ref: "#/components/schemas/Reference"
         arbitraryKeys:
           type: array
-          description: Entries without a value. They stand before keyValues in the shell text.
+          description: Entries without a value. vib prints them before keyValues.
           items:
             type: string
         keyValues:
           type: array
-          description: Entries with a value, in the order of the shell text
+          description: Entries with a value. vib prints them in this order.
           items:
             type: object
-            description: One name with its value
+            description: A name and its value
             additionalProperties:
               type: string
     Profile:
-      description: The sets of one machine type
+      description: The expression sets for one type of machine
       allOf:
         - $ref: "#/components/schemas/Head"
         - type: object
@@ -129,11 +129,11 @@ components:
       properties:
         refs:
           type: array
-          description: Expression sets in the order of the shell text
+          description: Expression sets of this profile. vib prints them in this order.
           items:
             $ref: "#/components/schemas/Reference"
     Resolver:
-      description: The form of the shell text for one entry
+      description: Defines how an entry becomes shell code
       allOf:
         - $ref: "#/components/schemas/Head"
         - type: object
@@ -159,7 +159,7 @@ components:
       properties:
         type:
           type: string
-          description: Way to build the shell text
+          description: Type of the resolver
         fmt:
           $ref: "#/components/schemas/Template"
     PlainResolver:
@@ -170,10 +170,10 @@ components:
       properties:
         type:
           type: string
-          description: Way to build the shell text
+          description: Type of the resolver
         plain:
           type: boolean
-          description: Prints each key without a change
+          description: Prints each name unchanged and ignores the value
     Template:
       type: object
       required:
@@ -182,11 +182,11 @@ components:
       properties:
         template:
           type: string
-          description: Shell text with %s for a text, %q for a text in double quotes, %l for a text in single quotes and %% for a percent sign
+          description: Template for the shell code. %s inserts a value unchanged, %q in double quotes and %l in single quotes. %% prints a percent sign.
           minLength: 1
         fmtArguments:
           type: array
-          description: What stands in the place of each %s, %q and %l
+          description: One entry for each %s, %q and %l in the template, in the same order
           items:
             type: string
             enum:

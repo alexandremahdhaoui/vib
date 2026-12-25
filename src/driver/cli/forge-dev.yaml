@@ -15,7 +15,7 @@
 name: vib
 kind: cli
 version: 0.1.0
-description: Manage a shell and editor setup from one git repository
+description: Manage your shell configuration in a Git repository
 language: rust
 generator: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/cli-rust-clap
 wiring:

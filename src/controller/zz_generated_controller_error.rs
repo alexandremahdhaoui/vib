@@ -46,66 +46,47 @@ impl ControllerError {
         }
     }
 
-    pub fn kind_has_no_shell_text(kind: impl std::fmt::Display) -> Self {
+    pub fn invalid_file(mistake: impl std::fmt::Display) -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
-            message: format!(
-                "the kind {} has no shell text, write expressionset or profile",
-                escaped(&kind)
-            ),
+            message: format!("invalid file {}", escaped(&mistake)),
         })
     }
 
-    pub fn kind_is_unknown(kind: impl std::fmt::Display) -> Self {
-        Self(Reason::Refused {
-            kind: ErrorKind::Invalid,
-            message: format!(
-                "the kind \"{}\" is unknown, the kinds are expressionset, profile and resolver",
-                escaped(&kind)
-            ),
-        })
-    }
-
-    pub fn pattern_is_wrong(
+    pub fn invalid_pattern(
         pattern: impl std::fmt::Display,
         reason: impl std::fmt::Display,
     ) -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
             message: format!(
-                "the pattern \"{}\" is no regular expression, {}",
+                "invalid regular expression \"{}\", {}",
                 escaped(&pattern),
                 escaped(&reason)
             ),
         })
     }
 
-    pub fn resource_is_unknown(
-        kind: impl std::fmt::Display,
-        name: impl std::fmt::Display,
-        place: impl std::fmt::Display,
-    ) -> Self {
+    pub fn resolver_has_no_shell_code() -> Self {
         Self(Reason::Refused {
-            kind: ErrorKind::NotFound,
-            message: format!(
-                "no resource file holds the {} \"{}\", and {} asks for it",
-                escaped(&kind),
-                escaped(&name),
-                escaped(&place)
-            ),
+            kind: ErrorKind::Invalid,
+            message: "cannot render a resolver, only a profile or an expression set".to_string(),
         })
     }
 
-    pub fn resource_is_wrong(
-        place: impl std::fmt::Display,
-        reason: impl std::fmt::Display,
-    ) -> Self {
+    pub fn resource_not_found(kind: impl std::fmt::Display, name: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::NotFound,
+            message: format!("cannot find {} \"{}\"", escaped(&kind), escaped(&name)),
+        })
+    }
+
+    pub fn unknown_kind(kind: impl std::fmt::Display) -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
             message: format!(
-                "a resource file holds a mistake at {}, {}",
-                escaped(&place),
-                escaped(&reason)
+                "unknown kind \"{}\", expected expressionset, profile or resolver",
+                escaped(&kind)
             ),
         })
     }
@@ -120,7 +101,15 @@ impl<E: PortError> From<E> for ControllerError {
 }
 
 fn escaped(value: &impl std::fmt::Display) -> String {
-    let quoted = format!("{:?}", value.to_string());
+    let changes_the_line = |letter| matches!(letter, '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
 
-    quoted[1..quoted.len() - 1].to_string()
+    let shown = |letter: char| {
+        if letter.is_control() || changes_the_line(letter) {
+            letter.escape_default().to_string()
+        } else {
+            letter.to_string()
+        }
+    };
+
+    value.to_string().chars().map(shown).collect()
 }

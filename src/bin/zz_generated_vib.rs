@@ -34,7 +34,7 @@ use vib::types::resource_ports::ResourceSettings;
 static PROGRAM: Program = Program {
     name: "vib",
     version: env!("CARGO_PKG_VERSION"),
-    about: "Manage a shell and editor setup from one git repository",
+    about: "Manage your shell configuration in a Git repository",
     flags: &[
         Flag {
             name: "config-file",
@@ -48,7 +48,7 @@ static PROGRAM: Program = Program {
             value: "DIRECTORY",
             switch: false,
             secret: false,
-            help: "Directory that holds one git repository for each namespace [env: VIB_DATA_DIR] [default: {homeDir}/.local/share/vib]",
+            help: "Directory where the repositories are stored [env: VIB_DATA_DIR] [default: {homeDir}/.local/share/vib]",
         },
         Flag {
             name: "home-dir",
@@ -62,20 +62,20 @@ static PROGRAM: Program = Program {
             value: "TEXT",
             switch: false,
             secret: false,
-            help: "Namespace that holds the resources [env: VIB_NAMESPACE] [required by the commands that use it]",
+            help: "Namespace to use [env: VIB_NAMESPACE] [required by the commands that use it]",
         },
         Flag {
             name: "resources-dir",
             value: "DIRECTORY",
             switch: false,
             secret: false,
-            help: "Directory that holds the resource files of the namespace [env: VIB_RESOURCES_DIR] [default: {dataDir}/{namespace}/resources]",
+            help: "Directory of the resource files [env: VIB_RESOURCES_DIR] [default: {dataDir}/{namespace}/resources]",
         },
     ],
     commands: &[
         Command {
             name: "get",
-            about: "Print the resources of one kind",
+            about: "List resources of one kind",
             arguments: &[
                 Argument {
                     name: "kind",
@@ -83,7 +83,7 @@ static PROGRAM: Program = Program {
                     required: true,
                     repeats: false,
                     secret: false,
-                    help: "Kind of the resource in small or capital letters, such as expressionset or profile [env: VIB_KIND] [required]",
+                    help: "Kind of the resource, for example expressionset or profile [env: VIB_KIND] [required]",
                 },
                 Argument {
                     name: "names",
@@ -91,7 +91,7 @@ static PROGRAM: Program = Program {
                     required: false,
                     repeats: true,
                     secret: false,
-                    help: "Names of the resources, without a name the command prints every resource of the kind [each word is one more entry] [env: VIB_NAMES] [default: empty]",
+                    help: "Names of the resources to list, or all if you give no name [each word is one more entry] [env: VIB_NAMES] [default: empty]",
                 },
             ],
             flags: &[
@@ -102,7 +102,7 @@ static PROGRAM: Program = Program {
         },
         Command {
             name: "grep",
-            about: "Print every line of the resource files that fits a regular expression",
+            about: "Search resource files with a regular expression",
             arguments: &[
                 Argument {
                     name: "pattern",
@@ -121,7 +121,7 @@ static PROGRAM: Program = Program {
         },
         Command {
             name: "render",
-            about: "Print the shell text of a profile or of an expression set",
+            about: "Print the shell code of a profile or an expression set",
             arguments: &[
                 Argument {
                     name: "kind",
@@ -129,7 +129,7 @@ static PROGRAM: Program = Program {
                     required: true,
                     repeats: false,
                     secret: false,
-                    help: "Kind of the resource in small or capital letters, such as expressionset or profile [env: VIB_KIND] [required]",
+                    help: "Kind of the resource, for example expressionset or profile [env: VIB_KIND] [required]",
                 },
                 Argument {
                     name: "name",

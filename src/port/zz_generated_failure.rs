@@ -61,11 +61,3 @@ fn printable(text: &str) -> String {
     };
     text.chars().map(shown).collect()
 }
-
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("calling {function}")]
-pub struct ReadError {
-    pub function: String,
-    #[source]
-    pub source: Cause,
-}

@@ -57,7 +57,7 @@ mod tests {
             column: 13,
             end_column: 16,
             rule: "repeated-set".to_string(),
-            message: "the profile names the set git twice, remove this entry".to_string(),
+            message: "expression set \"git\" is listed twice".to_string(),
         };
 
         assert_eq!(findings, Ok(vec![finding]));

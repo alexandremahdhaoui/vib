@@ -23,6 +23,8 @@ pub const SYSTEM_NAMESPACE: &str = "vib-system";
 
 const SIGNS_IN_COMMAND_NAMES: &str = "_ - . , + : @ % ^ ! ~";
 
+const MISSING_NAME: &str = "missing name, expected NAME: VALUE";
+
 const READONLY_VARIABLES: [&str; 6] = [
     "BASHOPTS",
     "BASH_VERSINFO",
@@ -144,11 +146,11 @@ impl Reference {
 fn unread_namespace(reference: &Reference) -> Option<Mistake> {
     let namespace = reference.namespace.as_ref()?;
     let message = format!(
-        "the namespace {} is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace",
+        "cannot use resources from namespace \"{}\": a repository can only use its own resources",
         namespace.value
     );
 
-    Some(mistake_at(namespace, "unread-namespace", message))
+    Some(mistake_at(namespace, "other-namespace", message))
 }
 
 fn repeated_sets(references: &[Reference]) -> Vec<Mistake> {
@@ -159,7 +161,7 @@ fn repeated_sets(references: &[Reference]) -> Vec<Mistake> {
         .filter(|reference| !seen.insert((reference.written_namespace(), &reference.name.value)))
         .map(|reference| {
             let message = format!(
-                "the profile names the set {} twice, remove this entry",
+                "expression set \"{}\" is listed twice",
                 reference.name.value
             );
 
@@ -183,17 +185,20 @@ fn wrong_number_of_names(
 
     match names.as_slice() {
         [] => {
-            let message = "the entry holds no name, write NAME: VALUE".to_string();
+            let message = MISSING_NAME.to_string();
 
             Some(mistake(entry.referenced, 1, "names-in-entry", message))
         }
         [_] => None,
         [_, second, ..] => {
-            let all: Vec<&str> = names.iter().map(|name| name.value.as_str()).collect();
+            let all: Vec<String> = names
+                .iter()
+                .map(|name| format!("\"{}\"", name.value))
+                .collect();
             let message = format!(
-                "the entry holds the names {}, write a dash in front of {}",
-                all.join(" and "),
-                all[1..].join(" and ")
+                "{} must be separate list items, add a dash before {}",
+                listed(&all, "and"),
+                listed(&all[1..], "and")
             );
 
             Some(mistake_at(second, "names-in-entry", message))
@@ -202,14 +207,21 @@ fn wrong_number_of_names(
 }
 
 fn unknown_resolver(name: &Spanned<String>) -> Option<Mistake> {
-    let known = BUILT_IN_RESOLVERS.map(|(known, _, _)| known);
+    let known = BUILT_IN_RESOLVERS.map(|(known, _, _)| known.to_string());
     let message = format!(
-        "{SYSTEM_NAMESPACE} holds no resolver {}, the resolvers are {}",
+        "unknown resolver \"{}\", expected {}",
         name.value,
-        known.join(", ")
+        listed(&known, "or")
     );
 
-    (!known.contains(&name.value.as_str())).then(|| mistake_at(name, "unknown-resolver", message))
+    (!known.contains(&name.value)).then(|| mistake_at(name, "unknown-resolver", message))
+}
+
+fn listed(words: &[String], last: &str) -> String {
+    match words {
+        [before @ .., end] if !before.is_empty() => format!("{} {last} {end}", before.join(", ")),
+        _ => words.concat(),
+    }
 }
 
 fn wrong_entry(
@@ -222,22 +234,22 @@ fn wrong_entry(
 
     match resolver {
         "alias" | "function" | "environment" | "environment-exported" if written.is_empty() => {
-            Some(mistake_at(name, "missing-name", "the entry has no name, write NAME: VALUE".to_string()))
+            Some(mistake_at(name, "missing-name", MISSING_NAME.to_string()))
         }
         "alias" | "function" if !is_command_name(written) => Some(mistake_at(
             name,
             "command-name",
-            format!("vib accepts no {resolver} with the name {written}, use letters, digits and {SIGNS_IN_COMMAND_NAMES}, and no - at the start"),
+            format!("invalid {resolver} name \"{written}\": only letters, digits and {SIGNS_IN_COMMAND_NAMES} are allowed, and it cannot start with -"),
         )),
         "alias" if text.is_empty() => Some(mistake_at(
             name,
             "missing-value",
-            format!("the alias {written} has no value and hides the command {written}, write {written}: VALUE below keyValues"),
+            format!("alias \"{written}\" is empty and would hide the {written} command"),
         )),
         "function" if has_no_command(text) => Some(mistake_at(
             name,
             "missing-value",
-            format!("the function {written} has no command, and bash refuses an empty function, write {written}: COMMAND below keyValues"),
+            format!("function \"{written}\" is empty, which is a syntax error in bash"),
         )),
         "function" => {
             let reason = open_function_body(text)?;
@@ -247,17 +259,17 @@ fn wrong_entry(
         "plain" if !text.is_empty() => Some(mistake_at(
             name,
             "useless-value",
-            "the resolver plain prints only the name, so the value has no effect, move the name to arbitraryKeys".to_string(),
+            "the \"plain\" resolver ignores values, move this entry to arbitraryKeys".to_string(),
         )),
         "environment" | "environment-exported" if !is_variable_name(written) => Some(mistake_at(
             name,
             "variable-name",
-            format!("the shell accepts no variable with the name {written}, use letters, digits and _, and no digit at the start"),
+            format!("invalid variable name \"{written}\": only letters, digits and _ are allowed, and it cannot start with a digit"),
         )),
         "environment" | "environment-exported" if READONLY_VARIABLES.contains(&written) => Some(mistake_at(
             name,
             "variable-name",
-            format!("bash never changes the variable {written}, choose another name"),
+            format!("{written} is a read-only variable in bash"),
         )),
         "environment" | "environment-exported" => {
             let reason = double_quoted(text).err()?;
@@ -352,83 +364,95 @@ mod tests {
         for (text, want) in [
             (
                 set("alias", "  keyValues:\n    - ga: git add\n      gb: git branch\n"),
-                "8:7-9 names-in-entry: the entry holds the names ga and gb, write a dash in front of gb",
+                "8:7-9 names-in-entry: \"ga\" and \"gb\" must be separate list items, add a dash before \"gb\"",
+            ),
+            (
+                set("alias", "  keyValues:\n    - ga: git add\n      gb: git branch\n      gd: git diff\n"),
+                "8:7-9 names-in-entry: \"ga\", \"gb\" and \"gd\" must be separate list items, add a dash before \"gb\" and \"gd\"",
             ),
             (
                 set("alias", "  keyValues:\n    - ~: cd ~\n    - ga: git add\n      gb: git branch\n"),
-                "9:7-9 names-in-entry: the entry holds the names ga and gb, write a dash in front of gb",
+                "9:7-9 names-in-entry: \"ga\" and \"gb\" must be separate list items, add a dash before \"gb\"",
             ),
             (
                 set("alias", "  keyValues:\n    - {}\n"),
-                "7:7-8 names-in-entry: the entry holds no name, write NAME: VALUE",
+                "7:7-8 names-in-entry: missing name, expected NAME: VALUE",
             ),
             (
                 set("alias", "  arbitraryKeys:\n    - ls\n"),
-                "7:7-9 missing-value: the alias ls has no value and hides the command ls, write ls: VALUE below keyValues",
+                "7:7-9 missing-value: alias \"ls\" is empty and would hide the ls command",
             ),
             (
                 set("function", "  keyValues:\n    - note: \"\"\n"),
-                "7:7-11 missing-value: the function note has no command, and bash refuses an empty function, write note: COMMAND below keyValues",
+                "7:7-11 missing-value: function \"note\" is empty, which is a syntax error in bash",
             ),
             (
                 set("function", "  keyValues:\n    - note: \"# later\"\n"),
-                "7:7-11 missing-value: the function note has no command, and bash refuses an empty function, write note: COMMAND below keyValues",
+                "7:7-11 missing-value: function \"note\" is empty, which is a syntax error in bash",
             ),
             (
                 set("function", "  keyValues:\n    - note: echo it's\n"),
-                "7:13-14 open-command: the command opens a quote or a parenthesis and never closes it",
+                "7:13-14 open-command: unclosed quote or parenthesis",
+            ),
+            (
+                set("function", "  keyValues:\n    - note: echo )\n"),
+                "7:13-14 open-command: unexpected )",
+            ),
+            (
+                set("function", "  keyValues:\n    - note: echo \\\n"),
+                "7:13-14 open-command: the command cannot end with \\, bash would join the next line",
             ),
             (
                 set("function", "  keyValues:\n    - a b: echo\n"),
-                "7:7-10 command-name: vib accepts no function with the name a b, use letters, digits and _ - . , + : @ % ^ ! ~, and no - at the start",
+                "7:7-10 command-name: invalid function name \"a b\": only letters, digits and _ - . , + : @ % ^ ! ~ are allowed, and it cannot start with -",
             ),
             (
                 set("alias", "  keyValues:\n    - x;echo hi: echo\n"),
-                "7:7-16 command-name: vib accepts no alias with the name x;echo hi, use letters, digits and _ - . , + : @ % ^ ! ~, and no - at the start",
+                "7:7-16 command-name: invalid alias name \"x;echo hi\": only letters, digits and _ - . , + : @ % ^ ! ~ are allowed, and it cannot start with -",
             ),
             (
                 set("alias", "  keyValues:\n    - \"\": echo\n"),
-                "7:7-7 missing-name: the entry has no name, write NAME: VALUE",
+                "7:7-7 missing-name: missing name, expected NAME: VALUE",
             ),
             (
                 set("environment", "  keyValues:\n    - UID: \"0\"\n"),
-                "7:7-10 variable-name: bash never changes the variable UID, choose another name",
+                "7:7-10 variable-name: UID is a read-only variable in bash",
             ),
             (
                 set("environment", "  keyValues:\n    - A: it`s\n"),
-                "7:10-11 open-command: the value opens ` and never closes it",
+                "7:10-11 open-command: missing closing `",
             ),
             (
                 set("plain", "  keyValues:\n    - set -o vi: later\n"),
-                "7:7-16 useless-value: the resolver plain prints only the name, so the value has no effect, move the name to arbitraryKeys",
+                "7:7-16 useless-value: the \"plain\" resolver ignores values, move this entry to arbitraryKeys",
             ),
             (
                 set("environment-exported", "  keyValues:\n    - my-mode: debug\n"),
-                "7:7-14 variable-name: the shell accepts no variable with the name my-mode, use letters, digits and _, and no digit at the start",
+                "7:7-14 variable-name: invalid variable name \"my-mode\": only letters, digits and _ are allowed, and it cannot start with a digit",
             ),
             (
                 set("environment", "  keyValues:\n    - NOW: $(date\n"),
-                "7:12-13 open-command: the value opens $( and never closes it",
+                "7:12-13 open-command: missing closing ) for $(",
             ),
             (
                 set("aliases", ""),
-                "4:11-18 unknown-resolver: vib-system holds no resolver aliases, the resolvers are alias, environment, environment-exported, function, plain",
+                "4:11-18 unknown-resolver: unknown resolver \"aliases\", expected alias, environment, environment-exported, function or plain",
             ),
             (
                 "kind: Resolver\nspec:\n  type: fmt\n  fmt:\n    template: export %s=%d\n    fmtArguments:\n      - key\n      - value\n".to_string(),
-                "5:15-16 template: the template holds %d, write %s for a text, %q for a text in double quotes, %l for a text in single quotes or %% for a percent sign",
+                "5:15-16 template: unknown placeholder %d, expected %s, %q, %l or %%",
             ),
             (
                 "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: tools\n    - name: git\n".to_string(),
-                "6:13-16 repeated-set: the profile names the set git twice, remove this entry",
+                "6:13-16 repeated-set: expression set \"git\" is listed twice",
             ),
             (
                 "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: git\n      namespace: team\n".to_string(),
-                "6:18-22 unread-namespace: the namespace team is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace",
+                "6:18-22 other-namespace: cannot use resources from namespace \"team\": a repository can only use its own resources",
             ),
             (
                 "kind: ExpressionSet\nspec:\n  resolverRef:\n    name: fish\n    namespace: team\n".to_string(),
-                "5:16-20 unread-namespace: the namespace team is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace",
+                "5:16-20 other-namespace: cannot use resources from namespace \"team\": a repository can only use its own resources",
             ),
         ] {
             assert_eq!(places_and_messages(&text), [want], "{text}");

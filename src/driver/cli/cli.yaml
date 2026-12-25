@@ -15,7 +15,7 @@
 parameters:
   kind:
     type: string
-    description: Kind of the resource in small or capital letters, such as expressionset or profile
+    description: Kind of the resource, for example expressionset or profile
   name:
     type: string
     description: Name of the resource
@@ -24,13 +24,13 @@ parameters:
     items:
       type: string
     default: []
-    description: Names of the resources, without a name the command prints every resource of the kind
+    description: Names of the resources to list, or all if you give no name
   pattern:
     type: string
     description: Regular expression to search for
 commands:
   get:
-    description: Print the resources of one kind
+    description: List resources of one kind
     arguments:
       - kind
       - names
@@ -49,13 +49,13 @@ commands:
         - name: KIND
           value: kind
   grep:
-    description: Print every line of the resource files that fits a regular expression
+    description: Search resource files with a regular expression
     arguments:
       - pattern
     calls: Resource.grep
     print: "{path}:{line}:{text}"
   render:
-    description: Print the shell text of a profile or of an expression set
+    description: Print the shell code of a profile or an expression set
     arguments:
       - kind
       - name

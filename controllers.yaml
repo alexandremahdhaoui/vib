@@ -17,15 +17,15 @@ settings:
     type: string
     format: directory
     default: "{homeDir}/.local/share/vib"
-    description: Directory that holds one git repository for each namespace
+    description: Directory where the repositories are stored
   namespace:
     type: string
-    description: Namespace that holds the resources
+    description: Namespace to use
   resourcesDir:
     type: string
     format: directory
     default: "{dataDir}/{namespace}/resources"
-    description: Directory that holds the resource files of the namespace
+    description: Directory of the resource files
 types:
   Document:
     path: string
@@ -81,18 +81,18 @@ controllers:
         answer:
           list: Finding
 errors:
-  kindHasNoShellText:
+  invalidFile:
     kind: invalid
-    message: the kind {kind} has no shell text, write expressionset or profile
-  kindIsUnknown:
+    message: invalid file {mistake}
+  invalidPattern:
     kind: invalid
-    message: the kind "{kind}" is unknown, the kinds are expressionset, profile and resolver
-  patternIsWrong:
+    message: invalid regular expression "{pattern}", {reason}
+  resolverHasNoShellCode:
     kind: invalid
-    message: the pattern "{pattern}" is no regular expression, {reason}
-  resourceIsUnknown:
+    message: cannot render a resolver, only a profile or an expression set
+  resourceNotFound:
     kind: notFound
-    message: no resource file holds the {kind} "{name}", and {place} asks for it
-  resourceIsWrong:
+    message: cannot find {kind} "{name}"
+  unknownKind:
     kind: invalid
-    message: a resource file holds a mistake at {place}, {reason}
+    message: unknown kind "{kind}", expected expressionset, profile or resolver
