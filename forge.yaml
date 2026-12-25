@@ -17,8 +17,20 @@ name: vib
 artifactStorePath: .forge/artifact-store.yaml
 
 build:
+  - name: generate-cli
+    src: ./src/driver/cli
+    engine: forge://forge-dev
+
+  - name: generate-lsp
+    src: ./src/driver/lsp
+    engine: forge://forge-dev
+
   - name: generate
     src: .
+    engine: forge://forge-dev
+
+  - name: generate-e2e
+    src: ./e2e
     engine: forge://forge-dev
 
   - name: format-code
@@ -26,32 +38,52 @@ build:
     engine: forge://generic-builder
     spec:
       command: cargo
-      args: ["fmt", "-p", "vib"]
+      args:
+        - fmt
+        - -p
+        - vib
 
   - name: vib
     src: .
     engine: forge://generic-builder
     spec:
       command: cargo
-      args: ["build", "--release", "-p", "vib"]
+      args:
+        - build
+        - --release
+        - -p
+        - vib
 
 test:
   - name: lint
     runner: forge://generic-test-runner
     spec:
       command: cargo
-      args: ["clippy", "-p", "vib", "--all-targets", "--", "-D", "warnings"]
+      args:
+        - clippy
+        - -p
+        - vib
+        - --all-targets
+        - --
+        - -D
+        - warnings
 
   - name: format-check
     runner: forge://generic-test-runner
     spec:
       command: cargo
-      args: ["fmt", "-p", "vib", "--", "--check"]
+      args:
+        - fmt
+        - -p
+        - vib
+        - --
+        - --check
 
   - name: no-comment
     runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/no-comment-lint
     spec:
-      languages: [rust]
+      languages:
+        - rust
 
   - name: forge-lint
     runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/forge-lint
@@ -60,6 +92,9 @@ test:
     runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/goldenpath-lint
     spec:
       layout: rust
+      cratesOfEveryLayer:
+        - regex
+        - serde-saphyr
 
   - name: layers
     runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/layer-check
@@ -68,4 +103,36 @@ test:
     runner: forge://generic-test-runner
     spec:
       command: cargo
-      args: ["test", "-p", "vib"]
+      args:
+        - test
+        - -p
+        - vib
+
+  - name: examples
+    runner: forge://generic-test-runner
+    spec:
+      command: cargo
+      args:
+        - run
+        - -p
+        - vib
+        - --bin
+        - vib
+        - --
+        - lint
+        - examples
+
+  - name: e2e
+    runner: forge://generic-test-runner
+    spec:
+      command: sh
+      args:
+        - -c
+        - >-
+          umask 022 && cargo build --target-dir ../target --bins --example cases &&
+          exec bwrap --unshare-all --die-with-parent --new-session --clearenv
+          --ro-bind / / --dev /dev --proc /proc
+          --tmpfs /home --tmpfs /root --tmpfs /mnt --tmpfs /run --tmpfs /tmp
+          --ro-bind ../target/debug /tmp/target
+          --remount-ro /home --remount-ro /root --remount-ro /mnt --remount-ro /run --remount-ro /dev
+          --chdir /tmp /tmp/target/examples/cases

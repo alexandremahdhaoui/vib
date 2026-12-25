@@ -12,13 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
----
-apiVersion: vib.amahdha.com/v1alpha1
-kind: Profile
-metadata:
-  name: myprofile
-spec:
-  refs:
-    - env
-    - alias
-    - kubectl
+documents:
+  resource:
+    files:
+      - resources/*.yaml
+      - resources/*.yml
+      - "*/resources/*.yaml"
+      - "*/resources/*.yml"
+    schema: Resource
+    calls:
+      lint: Validation.lint

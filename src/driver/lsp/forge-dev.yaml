@@ -12,19 +12,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
----
-apiVersion: vib.amahdha.com/v1alpha1
-kind: ExpressionSet
-metadata:
-  name: alias
-spec:
-  keyValues:
-    - grep: grep --color=always
-    - less: less -N
-    - ls: ls --color=always
-    - ll: ls -laF
-    - h: helm
-    - hi: helm upgrade --install
-    - hid: h install --dry-run
-    - hdu: h dependency update
-  resolverRef: alias
+name: vib
+kind: lsp
+version: 0.1.0
+description: The language server of vib. An editor starts the server with the command lsp.
+language: rust
+generator: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/lsp-rust
+openapi:
+  specPath: ../../../api/resource.v1alpha1.yaml
+wiring:
+  specPath: ./lsp.yaml
+generate:
+  packageName: main
+  docsBaseURL: https://raw.githubusercontent.com/alexandremahdhaoui/vib/refs/heads/main

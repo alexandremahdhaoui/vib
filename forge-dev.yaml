@@ -21,8 +21,14 @@ generator: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/hexagonal
 configGenerator:
   engine: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/configgen-gen
   outputDir: src/config
+openapi:
+  specPath: ./api/resource.v1alpha1.yaml
 wiring:
   specPath: ./wiring.yaml
 generate:
   packageName: main
   docsBaseURL: https://raw.githubusercontent.com/alexandremahdhaoui/vib/refs/heads/main
+layout:
+  cells:
+    - driver/cli
+    - driver/lsp

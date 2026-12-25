@@ -1,7 +1,57 @@
 # vib in Rust
 
-The program `vib` of the Rust crate has no command yet.
+The Rust program `vib` reads the resource files of one namespace. The Go version
+in `cmd`, `internal` and `pkg` is the version that users run today, because the
+Rust program has no command yet that changes a file. The file `README.md`
+describes the Go version.
 
-The Go version in `cmd`, `internal` and `pkg` is the version that users run today. The file `README.md` describes the Go version.
+| Command | Effect |
+|---|---|
+| `vib render KIND NAME` | prints the shell text of a profile or of an expression set |
+| `vib grep PATTERN` | prints every line of the resource files that fits a regular expression |
+| `vib lint DIRECTORY` | prints every mistake in the resource files of one repository or of all repositories in the directory |
+| `vib lsp` | starts the language server, and an editor runs this command |
 
-The generator `configgen-gen` writes `src/config/zz_generated_config.rs`. The generator `hexagonal-rust` writes every other file below `src` from `forge-dev.yaml` and `wiring.yaml`. Run `forge build` after a change to one of the two files.
+A namespace is one git repository in `~/.local/share/vib`, and its files stand in
+the directory `resources`. `vib render` and `vib grep` need the name of the
+namespace, for example with `--namespace private` or with `VIB_NAMESPACE`.
+
+## Resolvers
+
+A resolver is a template that turns a name and a value into shell text. The
+namespace `vib-system` holds five built-in resolvers.
+
+| Resolver | Shell text |
+|---|---|
+| `alias` | `alias NAME='VALUE'` |
+| `environment` | `NAME="VALUE"` |
+| `environment-exported` | `NAME="VALUE"` and `export NAME` |
+| `function` | a function with the value as its body |
+| `plain` | the name without a change |
+
+A template of an own resolver holds one place for each entry in `fmtArguments`.
+
+| Place | Text |
+|---|---|
+| `%s` | the text without a change |
+| `%q` | the text in double quotes. `$HOME` and `$(date)` still work |
+| `%l` | the text in single quotes. The shell changes nothing |
+| `%%` | a percent sign |
+
+## Files of the crate
+
+A person writes these files. Every other file below `src` is generated.
+
+| File | Holds |
+|---|---|
+| `api/resource.v1alpha1.yaml` | the keys of a resource file |
+| `controllers.yaml` | the settings, the types, the controllers and the errors |
+| `src/controller/resource_controller.rs` | the shell text and the search |
+| `src/controller/validation_controller.rs` | the mistakes that an editor marks |
+| `src/util/resource_mistakes.rs` | the rules that no schema can describe |
+| `src/util/shell_text.rs` | the quotes of the shell and the template of a resolver |
+| `src/driver/cli/cli.yaml` | the commands |
+| `src/driver/lsp/lsp.yaml` | the files that the language server handles |
+| `e2e/cases.yaml` | the end to end cases |
+
+Run `forge build` after a change to one of the YAML files.

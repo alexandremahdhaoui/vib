@@ -1,0 +1,194 @@
+# Copyright 2026 Alexandre Mahdhaoui
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+openapi: 3.0.3
+info:
+  title: Resource files of vib
+  version: 1.0.0
+paths: {}
+components:
+  schemas:
+    Spec:
+      type: object
+      description: The empty engine configuration that forge-dev reads from each document. No part of a resource.
+      properties: {}
+    Resource:
+      description: One resource of vib. The key kind picks the schema.
+      oneOf:
+        - $ref: "#/components/schemas/ExpressionSet"
+        - $ref: "#/components/schemas/Profile"
+        - $ref: "#/components/schemas/Resolver"
+      discriminator:
+        propertyName: kind
+    Head:
+      type: object
+      required:
+        - apiVersion
+        - kind
+        - metadata
+      properties:
+        apiVersion:
+          type: string
+          description: Version of the file format
+          enum:
+            - vib.amahdha.com/v1alpha1
+        kind:
+          type: string
+          description: Kind of the resource
+        metadata:
+          $ref: "#/components/schemas/Metadata"
+    Metadata:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          description: Name of the resource, at least two characters
+          pattern: "^[a-z][a-z0-9]+(-[a-z0-9]+)*$"
+        labels:
+          type: object
+          description: Free words for people and programs
+          additionalProperties:
+            type: string
+        annotations:
+          type: object
+          description: Free notes for people and programs
+          additionalProperties:
+            type: string
+    Reference:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          description: Name of the other resource
+          pattern: "^[a-z][a-z0-9]+(-[a-z0-9]+)*$"
+        namespace:
+          type: string
+          description: Namespace of the other resource, vib-system for a built-in resolver. Without this key the namespace of the file counts.
+          pattern: "^[a-z][a-z0-9]+(-[a-z0-9]+)*$"
+    ExpressionSet:
+      description: A list of shell expressions, for example aliases
+      allOf:
+        - $ref: "#/components/schemas/Head"
+        - type: object
+          required:
+            - spec
+          properties:
+            spec:
+              $ref: "#/components/schemas/ExpressionSetSpec"
+    ExpressionSetSpec:
+      type: object
+      required:
+        - resolverRef
+      properties:
+        resolverRef:
+          description: Resolver that turns each entry into shell text
+          allOf:
+            - $ref: "#/components/schemas/Reference"
+        arbitraryKeys:
+          type: array
+          description: Entries without a value. They stand before keyValues in the shell text.
+          items:
+            type: string
+        keyValues:
+          type: array
+          description: Entries with a value, in the order of the shell text
+          items:
+            type: object
+            description: One name with its value
+            additionalProperties:
+              type: string
+    Profile:
+      description: The sets of one machine type
+      allOf:
+        - $ref: "#/components/schemas/Head"
+        - type: object
+          required:
+            - spec
+          properties:
+            spec:
+              $ref: "#/components/schemas/ProfileSpec"
+    ProfileSpec:
+      type: object
+      required:
+        - refs
+      properties:
+        refs:
+          type: array
+          description: Expression sets in the order of the shell text
+          items:
+            $ref: "#/components/schemas/Reference"
+    Resolver:
+      description: The form of the shell text for one entry
+      allOf:
+        - $ref: "#/components/schemas/Head"
+        - type: object
+          required:
+            - spec
+          properties:
+            spec:
+              $ref: "#/components/schemas/ResolverSpec"
+    ResolverSpec:
+      oneOf:
+        - $ref: "#/components/schemas/FmtResolver"
+        - $ref: "#/components/schemas/PlainResolver"
+      discriminator:
+        propertyName: type
+        mapping:
+          fmt: "#/components/schemas/FmtResolver"
+          plain: "#/components/schemas/PlainResolver"
+    FmtResolver:
+      type: object
+      required:
+        - type
+        - fmt
+      properties:
+        type:
+          type: string
+          description: Way to build the shell text
+        fmt:
+          $ref: "#/components/schemas/Template"
+    PlainResolver:
+      type: object
+      required:
+        - type
+        - plain
+      properties:
+        type:
+          type: string
+          description: Way to build the shell text
+        plain:
+          type: boolean
+          description: Prints each key without a change
+    Template:
+      type: object
+      required:
+        - template
+        - fmtArguments
+      properties:
+        template:
+          type: string
+          description: Shell text with %s for a text, %q for a text in double quotes, %l for a text in single quotes and %% for a percent sign
+          minLength: 1
+        fmtArguments:
+          type: array
+          description: What stands in the place of each %s, %q and %l
+          items:
+            type: string
+            enum:
+              - key
+              - value

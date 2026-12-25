@@ -1,19 +1,20 @@
 # Examples
 
-This directory contains examples of how to use `vib`.
+Each file in the directory [`resources`](./resources) holds one resource of vib.
+The command `vib lint examples` finds no mistake in the files, and the stage
+`examples` of `forge.yaml` runs this command.
 
-## ExpressionSet
+| File | Resource |
+|---|---|
+| [`alias.yaml`](./resources/alias.yaml) | an `ExpressionSet` with common aliases |
+| [`env.yaml`](./resources/env.yaml) | an `ExpressionSet` with environment variables |
+| [`git.yaml`](./resources/git.yaml) | an `ExpressionSet` with aliases for Git |
+| [`kubectl-aliases.yaml`](./resources/kubectl-aliases.yaml) | an `ExpressionSet` with aliases for `kubectl` |
+| [`kubectl.yaml`](./resources/kubectl.yaml) | an `ExpressionSet` with functions for `kubectl` |
+| [`myprofile.yaml`](./resources/myprofile.yaml) | a `Profile` that names the sets `env`, `alias` and `kubectl` |
 
-`ExpressionSet`s are used to define a set of expressions that can be rendered into a desired output.
+Print the shell text of the profile.
 
-- [`vib.alexandre.mahdhaoui.com_v1alpha1.expressionset.alias.yaml`](./vib.alexandre.mahdhaoui.com_v1alpha1.expressionset.alias.yaml): Defines a set of common aliases.
-- [`vib.alexandre.mahdhaoui.com_v1alpha1.expressionset.env.yaml`](./vib.alexandre.mahdhaoui.com_v1alpha1.expressionset.env.yaml): Defines a set of environment variables.
-- [`vib.alexandre.mahdhaoui.com_v1alpha1.expressionset.git.yaml`](./vib.alexandre.mahdhaoui.com_v1alpha1.expressionset.git.yaml): Defines a set of aliases for Git.
-- [`vib.alexandre.mahdhaoui.com_v1alpha1.expressionset.kubectl-aliases.yaml`](./vib.alexandre.mahdhaoui.com_v1alpha1.expressionset.kubectl-aliases.yaml): Defines a set of aliases for `kubectl`.
-- [`vib.alexandre.mahdhaoui.com_v1alpha1.expressionset.kubectl.yaml`](./vib.alexandre.mahdhaoui.com_v1alpha1.expressionset.kubectl.yaml): Defines a set of functions for `kubectl`.
-
-## Profile
-
-A `Profile` is used to reference a set of `ExpressionSet`s.
-
-- [`vib.alexandre.mahdhaoui.com_v1alpha1.profile.myprofile.yaml`](./vib.alexandre.mahdhaoui.com_v1alpha1.profile.myprofile.yaml): An example profile that references the `env`, `alias`, and `kubectl` `ExpressionSet`s.
+```sh
+vib render profile myprofile --namespace private --resources-dir examples/resources
+```

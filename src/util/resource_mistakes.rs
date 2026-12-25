@@ -1,0 +1,353 @@
+// Copyright 2026 Alexandre Mahdhaoui
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+use std::collections::{HashMap, HashSet};
+
+use serde::Deserialize;
+use serde_saphyr::{Location, Spanned};
+
+use super::shell_text::{double_quoted, filled_template};
+
+pub const SYSTEM_NAMESPACE: &str = "vib-system";
+
+pub const BUILT_IN_RESOLVERS: [(&str, &str, &[&str]); 5] = [
+    ("alias", "alias %s=%l", &["key", "value"]),
+    ("environment", "%s=%q", &["key", "value"]),
+    (
+        "environment-exported",
+        "%s=%q\nexport %s",
+        &["key", "value", "key"],
+    ),
+    ("function", "function %s() {\n%s\n}", &["key", "value"]),
+    ("plain", "%s", &["key"]),
+];
+
+#[derive(Debug, PartialEq)]
+pub struct Mistake {
+    pub line: i64,
+    pub column: i64,
+    pub end_column: i64,
+    pub rule: &'static str,
+    pub message: String,
+}
+
+#[derive(Deserialize)]
+struct Resource {
+    spec: Spec,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+struct Spec {
+    resolver_ref: Option<Reference>,
+    arbitrary_keys: Vec<Spanned<String>>,
+    key_values: Vec<Spanned<HashMap<Spanned<String>, Spanned<String>>>>,
+    refs: Vec<Reference>,
+    fmt: Option<Template>,
+}
+
+#[derive(Deserialize)]
+struct Reference {
+    name: Spanned<String>,
+    namespace: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Template {
+    template: Spanned<String>,
+    fmt_arguments: Vec<String>,
+}
+
+pub fn mistakes_in(text: &str) -> Vec<Mistake> {
+    let resources: Vec<Resource> = serde_saphyr::from_multiple(text).unwrap_or_default();
+    let mut found: Vec<Mistake> = resources
+        .iter()
+        .flat_map(|resource| mistakes_of(&resource.spec))
+        .collect();
+
+    found.sort_by_key(|mistake| (mistake.line, mistake.column));
+    found
+}
+
+fn mistakes_of(spec: &Spec) -> Vec<Mistake> {
+    let resolver = spec
+        .resolver_ref
+        .as_ref()
+        .filter(|reference| reference.is_built_in());
+
+    let mut found = repeated_sets(&spec.refs);
+    found.extend(spec.fmt.iter().filter_map(wrong_template));
+    found.extend(spec.key_values.iter().filter_map(wrong_number_of_names));
+
+    if let Some(reference) = resolver {
+        found.extend(unknown_resolver(&reference.name));
+        found.extend(
+            spec.arbitrary_keys
+                .iter()
+                .filter_map(|name| wrong_entry(&reference.name.value, name, None)),
+        );
+
+        let entries = spec.key_values.iter().flat_map(|entry| &entry.value);
+        found.extend(
+            entries
+                .filter_map(|(name, value)| wrong_entry(&reference.name.value, name, Some(value))),
+        );
+    }
+
+    found
+}
+
+impl Reference {
+    fn is_built_in(&self) -> bool {
+        self.namespace.as_deref() == Some(SYSTEM_NAMESPACE)
+    }
+}
+
+fn repeated_sets(references: &[Reference]) -> Vec<Mistake> {
+    let mut seen = HashSet::new();
+
+    references
+        .iter()
+        .filter(|reference| !seen.insert((&reference.namespace, &reference.name.value)))
+        .map(|reference| {
+            let message = format!(
+                "the profile names the set {} twice, remove this entry",
+                reference.name.value
+            );
+
+            mistake_at(&reference.name, "repeated-set", message)
+        })
+        .collect()
+}
+
+fn wrong_template(template: &Template) -> Option<Mistake> {
+    let arguments: Vec<&str> = template.fmt_arguments.iter().map(String::as_str).collect();
+    let reason = filled_template(&template.template.value, &arguments).err()?;
+
+    Some(mistake(template.template.referenced, 1, "template", reason))
+}
+
+fn wrong_number_of_names(
+    entry: &Spanned<HashMap<Spanned<String>, Spanned<String>>>,
+) -> Option<Mistake> {
+    let mut names: Vec<&Spanned<String>> = entry.value.keys().collect();
+    names.sort_by_key(|name| (name.referenced.line(), name.referenced.column()));
+
+    match names.as_slice() {
+        [] => {
+            let message = "the entry holds no name, write NAME: VALUE".to_string();
+
+            Some(mistake(entry.referenced, 1, "names-in-entry", message))
+        }
+        [_] => None,
+        [_, second, ..] => {
+            let all: Vec<&str> = names.iter().map(|name| name.value.as_str()).collect();
+            let message = format!(
+                "the entry holds the names {}, write a dash in front of {}",
+                all.join(" and "),
+                all[1..].join(" and ")
+            );
+
+            Some(mistake_at(second, "names-in-entry", message))
+        }
+    }
+}
+
+fn unknown_resolver(name: &Spanned<String>) -> Option<Mistake> {
+    let known = BUILT_IN_RESOLVERS.map(|(known, _, _)| known);
+    let message = format!(
+        "{SYSTEM_NAMESPACE} holds no resolver {}, the resolvers are {}",
+        name.value,
+        known.join(", ")
+    );
+
+    (!known.contains(&name.value.as_str())).then(|| mistake_at(name, "unknown-resolver", message))
+}
+
+fn wrong_entry(
+    resolver: &str,
+    name: &Spanned<String>,
+    value: Option<&Spanned<String>>,
+) -> Option<Mistake> {
+    let written = name.value.as_str();
+    let text = value.map_or("", |value| value.value.as_str());
+
+    match resolver {
+        "alias" if text.is_empty() => Some(mistake_at(
+            name,
+            "missing-value",
+            format!("the alias {written} has no value and hides the command {written}, write {written}: VALUE below keyValues"),
+        )),
+        "function" if text.trim().is_empty() => Some(mistake_at(
+            name,
+            "missing-value",
+            format!("the function {written} has no body, and bash refuses an empty function, write {written}: COMMAND below keyValues"),
+        )),
+        "plain" if !text.is_empty() => Some(mistake_at(
+            name,
+            "useless-value",
+            "the resolver plain prints only the name, so the value has no effect, move the name to arbitraryKeys".to_string(),
+        )),
+        "environment" | "environment-exported" if !is_variable_name(written) => Some(mistake_at(
+            name,
+            "variable-name",
+            format!("the shell accepts no variable with the name {written}, use letters, digits and _, and no digit at the start"),
+        )),
+        "environment" | "environment-exported" => {
+            let reason = double_quoted(text).err()?;
+
+            Some(mistake(value?.referenced, 1, "open-command", reason))
+        }
+        _ => None,
+    }
+}
+
+fn is_variable_name(name: &str) -> bool {
+    let is_letter = |letter: char| letter.is_ascii_alphanumeric() || letter == '_';
+
+    name.chars().all(is_letter) && name.starts_with(|first: char| !first.is_ascii_digit())
+}
+
+fn mistake_at(name: &Spanned<String>, rule: &'static str, message: String) -> Mistake {
+    mistake(name.referenced, name.value.chars().count(), rule, message)
+}
+
+fn mistake(place: Location, length: usize, rule: &'static str, message: String) -> Mistake {
+    let number = |number: u64| i64::try_from(number).unwrap_or(i64::MAX);
+    let column = number(place.column());
+
+    Mistake {
+        line: number(place.line()),
+        column,
+        end_column: column.saturating_add(i64::try_from(length).unwrap_or(1)),
+        rule,
+        message,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn set(resolver: &str, entries: &str) -> String {
+        format!("kind: ExpressionSet\nspec:\n  resolverRef:\n    name: {resolver}\n    namespace: vib-system\n{entries}")
+    }
+
+    fn places_and_messages(text: &str) -> Vec<String> {
+        mistakes_in(text)
+            .iter()
+            .map(|found| {
+                format!(
+                    "{}:{}-{} {}: {}",
+                    found.line, found.column, found.end_column, found.rule, found.message
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_correct_resource_has_no_mistake() {
+        for text in [
+            set("alias", "  keyValues:\n    - gs: git status\n    - gs: git status -s\n"),
+            set("environment", "  arbitraryKeys:\n    - EMPTY\n  keyValues:\n    - _A1: $(date)\n"),
+            set("plain", "  arbitraryKeys:\n    - set -o vi\n  keyValues:\n    - set -o nounset: \"\"\n"),
+            set("function", ""),
+            "kind: Resolver\nspec:\n  type: fmt\n  fmt:\n    template: export %s=%l\n    fmtArguments:\n      - key\n      - value\n".to_string(),
+            "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: git\n      namespace: team\n".to_string(),
+        ] {
+            assert_eq!(mistakes_in(&text), [], "{text}");
+        }
+    }
+
+    #[test]
+    fn each_mistake_names_its_place_and_its_repair() {
+        for (text, want) in [
+            (
+                set("alias", "  keyValues:\n    - ga: git add\n      gb: git branch\n"),
+                "8:7-9 names-in-entry: the entry holds the names ga and gb, write a dash in front of gb",
+            ),
+            (
+                set("alias", "  keyValues:\n    - {}\n"),
+                "7:7-8 names-in-entry: the entry holds no name, write NAME: VALUE",
+            ),
+            (
+                set("alias", "  arbitraryKeys:\n    - ls\n"),
+                "7:7-9 missing-value: the alias ls has no value and hides the command ls, write ls: VALUE below keyValues",
+            ),
+            (
+                set("function", "  keyValues:\n    - note: \"\"\n"),
+                "7:7-11 missing-value: the function note has no body, and bash refuses an empty function, write note: COMMAND below keyValues",
+            ),
+            (
+                set("plain", "  keyValues:\n    - set -o vi: later\n"),
+                "7:7-16 useless-value: the resolver plain prints only the name, so the value has no effect, move the name to arbitraryKeys",
+            ),
+            (
+                set("environment-exported", "  keyValues:\n    - my-mode: debug\n"),
+                "7:7-14 variable-name: the shell accepts no variable with the name my-mode, use letters, digits and _, and no digit at the start",
+            ),
+            (
+                set("environment", "  keyValues:\n    - NOW: $(date\n"),
+                "7:12-13 open-command: the value opens $( and never closes it",
+            ),
+            (
+                set("aliases", ""),
+                "4:11-18 unknown-resolver: vib-system holds no resolver aliases, the resolvers are alias, environment, environment-exported, function, plain",
+            ),
+            (
+                "kind: Resolver\nspec:\n  type: fmt\n  fmt:\n    template: export %s=%d\n    fmtArguments:\n      - key\n      - value\n".to_string(),
+                "5:15-16 template: the template holds %d, write %s for a text, %q for a text in double quotes, %l for a text in single quotes or %% for a percent sign",
+            ),
+            (
+                "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: tools\n    - name: git\n".to_string(),
+                "6:13-16 repeated-set: the profile names the set git twice, remove this entry",
+            ),
+        ] {
+            assert_eq!(places_and_messages(&text), [want], "{text}");
+        }
+    }
+
+    #[test]
+    fn mistakes_of_several_documents_stand_in_the_order_of_the_lines() {
+        let text = format!(
+            "{}---\n{}",
+            set("alias", "  arbitraryKeys:\n    - ls\n"),
+            set("environment", "  arbitraryKeys:\n    - 1A\n    - my-mode\n")
+        );
+
+        let lines: Vec<i64> = mistakes_in(&text).iter().map(|found| found.line).collect();
+
+        assert_eq!(lines, [7, 15, 16]);
+    }
+
+    #[test]
+    fn a_text_that_the_schema_refuses_gives_no_second_message() {
+        for text in [
+            "",
+            "kind: [",
+            "kind: Profile\n",
+            "kind: Profile\nspec:\n  refs: git\n",
+        ] {
+            assert_eq!(mistakes_in(text), []);
+        }
+    }
+
+    #[test]
+    fn each_built_in_resolver_has_a_correct_template() {
+        for (name, template, arguments) in BUILT_IN_RESOLVERS {
+            assert!(filled_template(template, arguments).is_ok(), "{name}");
+        }
+    }
+}

@@ -12,14 +12,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
----
-apiVersion: vib.amahdha.com/v1alpha1
-kind: ExpressionSet
-metadata:
-  name: env
-spec:
-  keyValues:
-    - GOPATH: $(go env GOPATH)
-    - GOBIN: ${GOPATH}/bin
-    - PATH: ${PATH}:${GOBIN}
-  resolverRef: environment-exported
+name: vib
+kind: vectors
+version: 0.1.0
+description: The end to end cases of vib. The stage e2e runs the program inside bubblewrap.
+language: rust
+generator: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/vectors-rust
+wiring:
+  specPath: ./cases.yaml
+generate:
+  packageName: main
+  docsBaseURL: https://raw.githubusercontent.com/alexandremahdhaoui/vib/refs/heads/main

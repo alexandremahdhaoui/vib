@@ -1,0 +1,2777 @@
+# Copyright 2026 Alexandre Mahdhaoui
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+grep_prints_each_line_that_fits_in_the_order_of_the_files:
+  files:
+    resourcesDir/git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - gp: git push
+          - gf: git push --force-with-lease
+    resourcesDir/note.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: note
+      spec:
+        resolverRef:
+          name: function
+          namespace: vib-system
+        keyValues:
+          - save: |-
+              git add .
+              git push
+  run:
+    - --namespace=private
+    - grep
+    - "git.*push"
+  expect:
+    stdout: |
+      git.yaml:10:    - gp: git push
+      git.yaml:11:    - gf: git push --force-with-lease
+      note.yaml:12:        git push
+grep_refuses_a_wrong_pattern:
+  run:
+    - --namespace=private
+    - grep
+    - "git(push"
+  expect:
+    exit: 1
+    stderr: |
+      vib: running grep: the pattern "git(push" is no regular expression, unclosed group
+lint_finds_each_mistake_in_every_namespace:
+  files:
+    dataDir/private/resources/morning.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: morning
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - morning: echo "good morning"
+            tea: echo tea
+    dataDir/team/resources/laptop.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+        namespace: team
+      spec:
+        refs:
+          - name: git
+          - name: git
+  run:
+    - lint
+    - "{dataDir}"
+  expect:
+    exit: 1
+    stdout: |
+      {dataDir}/private/resources/morning.yaml:11:7: the entry holds the names morning and tea, write a dash in front of tea
+      {dataDir}/team/resources/laptop.yaml:5:3: the key "namespace" is unknown, the keys are annotations, labels, name
+      {dataDir}/team/resources/laptop.yaml:9:13: the profile names the set git twice, remove this entry
+an_editor_marks_a_wrong_variable_name_while_the_user_types:
+  files:
+    dataDir/resources/environment.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        resolverRef:
+          name: environment
+          namespace: vib-system
+        keyValues:
+          - my-mode: debug
+  run:
+    - lsp
+  editor:
+    - open: dataDir/resources/environment.yaml
+      findings:
+        - '10:7-14 variable-name: the shell accepts no variable with the name my-mode, use letters, digits and _, and no digit at the start'
+    - change: |
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: ExpressionSet
+        metadata:
+          name: sample
+        spec:
+          resolverRef:
+            name: environment
+            namespace: vib-system
+          keyValues:
+            - MY_MODE: debug
+      findings: []
+render_refuses_two_resources_with_one_name:
+  files:
+    resourcesDir/first.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs: []
+    resourcesDir/second.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs: []
+  run:
+    - --namespace=private
+    - render
+    - profile
+    - laptop
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: a resource file holds a mistake at second.yaml, first.yaml already holds the profile laptop, rename one of them
+render_refuses_an_unknown_kind:
+  run:
+    - --namespace=private
+    - render
+    - aliases
+    - git
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: the kind "aliases" is unknown, the kinds with a shell text are expressionset and profile
+render_refuses_a_missing_namespace_by_name:
+  run:
+    - render
+    - profile
+    - laptop
+  expect:
+    exit: 1
+    stderr: |
+      vib: loading the configuration: resolving namespace: set it with --namespace, VIB_NAMESPACE or the config file
+render_alias_plain_value:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - gs: "git status"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      alias gs='git status'
+render_alias_double_quotes:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - greet: "echo \"ready to ship\""
+        resolverRef:
+          name: alias
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      alias greet='echo "ready to ship"'
+render_alias_single_quotes:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - greet: "echo 'ready to ship'"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      alias greet='echo '\''ready to ship'\'''
+render_alias_dollar_sign:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - home: "cd $HOME/work"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      alias home='cd $HOME/work'
+render_alias_backslash:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - dots: "grep -F a\\.b"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      alias dots='grep -F a\.b'
+render_alias_tab:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - columns: "echo \"left\tright\""
+        resolverRef:
+          name: alias
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: "alias columns='echo \"left\tright\"'\n"
+render_alias_newline:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - steps: |-
+              echo one
+              echo two
+        resolverRef:
+          name: alias
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      alias steps='echo one
+      echo two'
+render_alias_accents:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - menu: "echo café déjà goûté"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      alias menu='echo café déjà goûté'
+render_alias_emoji:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - launch: "echo 🚀 done"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      alias launch='echo 🚀 done'
+render_alias_percent_sign:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - now: "date +%s"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      alias now='date +%s'
+render_function_plain_value:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - greet: "echo hello"
+        resolverRef:
+          name: function
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      function greet() {
+      echo hello
+      }
+render_function_double_quotes:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - greet: "echo \"ready to ship\""
+        resolverRef:
+          name: function
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      function greet() {
+      echo "ready to ship"
+      }
+render_function_single_quotes:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - greet: "echo 'ready to ship'"
+        resolverRef:
+          name: function
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      function greet() {
+      echo 'ready to ship'
+      }
+render_function_dollar_sign:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - greet: "echo \"first: ${1}\""
+        resolverRef:
+          name: function
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      function greet() {
+      echo "first: ${1}"
+      }
+render_function_backslash:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - greet: "printf 'a\\nb\\n'"
+        resolverRef:
+          name: function
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      function greet() {
+      printf 'a\nb\n'
+      }
+render_function_tab:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - greet: "echo \"left\tright\""
+        resolverRef:
+          name: function
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: "function greet() {\necho \"left\tright\"\n}\n"
+render_function_accents:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - greet: "echo café déjà goûté"
+        resolverRef:
+          name: function
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      function greet() {
+      echo café déjà goûté
+      }
+render_function_emoji:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - greet: "echo 🚀 done"
+        resolverRef:
+          name: function
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      function greet() {
+      echo 🚀 done
+      }
+render_function_all_arguments:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - each: "printf '<%s>' \"${@}\""
+        resolverRef:
+          name: function
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      function each() {
+      printf '<%s>' "${@}"
+      }
+render_function_multi_line:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - pick: |-
+              if [ -z "${1}" ]; then
+                echo "usage: pick NAME"
+                return 1
+              fi
+
+              for item in "${@}"; do
+                echo "picked ${item}"
+              done
+        resolverRef:
+          name: function
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      function pick() {
+      if [ -z "${1}" ]; then
+        echo "usage: pick NAME"
+        return 1
+      fi
+
+      for item in "${@}"; do
+        echo "picked ${item}"
+      done
+      }
+render_function_here_document:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - note: |-
+              cat <<END
+              for ${1}
+              END
+        resolverRef:
+          name: function
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      function note() {
+      cat <<END
+      for ${1}
+      END
+      }
+render_function_trailing_comment:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - greet: "echo hello # says hello"
+        resolverRef:
+          name: function
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      function greet() {
+      echo hello # says hello
+      }
+render_function_empty_value:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - later: ""
+        resolverRef:
+          name: function
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: a resource file holds a mistake at expressionset.sample.yaml:7:7, the function later has no body, and bash refuses an empty function, write later: COMMAND below keyValues
+render_environment_plain_value:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - APP_MODE: "debug"
+        resolverRef:
+          name: environment
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      APP_MODE="debug"
+render_environment_double_quotes:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - APP_TITLE: "the \"blue\" build"
+        resolverRef:
+          name: environment
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      APP_TITLE="the \"blue\" build"
+render_environment_single_quotes:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - APP_TITLE: "it's ready"
+        resolverRef:
+          name: environment
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      APP_TITLE="it's ready"
+render_environment_dollar_sign:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - PROJECT_ROOT: "/srv/project"
+          - PROJECT_BIN: "$PROJECT_ROOT/bin:${PROJECT_ROOT}/tools"
+        resolverRef:
+          name: environment
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      PROJECT_ROOT="/srv/project"
+      PROJECT_BIN="$PROJECT_ROOT/bin:${PROJECT_ROOT}/tools"
+render_environment_command_substitution:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - BRANCH: "$(printf %s main)"
+        resolverRef:
+          name: environment
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      BRANCH="$(printf %s main)"
+render_environment_command_substitution_with_quotes:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - BRANCH: "$(printf \"%s\" main)"
+        resolverRef:
+          name: environment
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      BRANCH="$(printf "%s" main)"
+render_environment_backticks:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - BRANCH: "`printf %s main`"
+        resolverRef:
+          name: environment
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      BRANCH="`printf %s main`"
+render_environment_backslash:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - SHARE: "C:\\work\\new"
+        resolverRef:
+          name: environment
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      SHARE="C:\\work\\new"
+render_environment_backslash_before_dollar:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - PROJECT_ROOT: "/srv/project"
+          - PRICE: "costs \\$PROJECT_ROOT"
+        resolverRef:
+          name: environment
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      PROJECT_ROOT="/srv/project"
+      PRICE="costs \\$PROJECT_ROOT"
+render_environment_tab:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - COLUMNS_TEXT: "left\tright"
+        resolverRef:
+          name: environment
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: "COLUMNS_TEXT=\"left\tright\"\n"
+render_environment_newline:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - LINES_TEXT: |-
+              one
+              two
+        resolverRef:
+          name: environment
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      LINES_TEXT="one
+      two"
+render_environment_accents:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - MENU: "café déjà goûté"
+        resolverRef:
+          name: environment
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      MENU="café déjà goûté"
+render_environment_emoji:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - STATUS_ICON: "🚀 done"
+        resolverRef:
+          name: environment
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      STATUS_ICON="🚀 done"
+render_environment_joined_emoji:
+  files:
+    resourcesDir/expressionset.sample.yaml: "apiVersion: vib.amahdha.com/v1alpha1\nkind: ExpressionSet\nmetadata:\n  name: sample\nspec:\n  keyValues:\n    - ROLE_ICON: \"👩‍💻\"\n  resolverRef:\n    name: environment\n    namespace: vib-system\n"
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: "ROLE_ICON=\"👩‍💻\"\n"
+render_environment_no_break_space:
+  files:
+    resourcesDir/expressionset.sample.yaml: "apiVersion: vib.amahdha.com/v1alpha1\nkind: ExpressionSet\nmetadata:\n  name: sample\nspec:\n  keyValues:\n    - PRICE_TEXT: \"10 km\"\n  resolverRef:\n    name: environment\n    namespace: vib-system\n"
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: "PRICE_TEXT=\"10 km\"\n"
+render_environment_exported_plain_value:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - APP_MODE: "debug"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      APP_MODE="debug"
+      export APP_MODE
+render_environment_exported_double_quotes:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - APP_TITLE: "the \"blue\" build"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      APP_TITLE="the \"blue\" build"
+      export APP_TITLE
+render_environment_exported_single_quotes:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - APP_TITLE: "it's ready"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      APP_TITLE="it's ready"
+      export APP_TITLE
+render_environment_exported_dollar_sign:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - PROJECT_ROOT: "/srv/project"
+          - PROJECT_BIN: "$PROJECT_ROOT/bin:${PROJECT_ROOT}/tools"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      PROJECT_ROOT="/srv/project"
+      export PROJECT_ROOT
+      PROJECT_BIN="$PROJECT_ROOT/bin:${PROJECT_ROOT}/tools"
+      export PROJECT_BIN
+render_environment_exported_command_substitution:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - BRANCH: "$(printf %s main)"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      BRANCH="$(printf %s main)"
+      export BRANCH
+render_environment_exported_command_substitution_with_quotes:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - BRANCH: "$(printf \"%s\" main)"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      BRANCH="$(printf "%s" main)"
+      export BRANCH
+render_environment_exported_backticks:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - BRANCH: "`printf %s main`"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      BRANCH="`printf %s main`"
+      export BRANCH
+render_environment_exported_backslash:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - SHARE: "C:\\work\\new"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      SHARE="C:\\work\\new"
+      export SHARE
+render_environment_exported_backslash_before_dollar:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - PROJECT_ROOT: "/srv/project"
+          - PRICE: "costs \\$PROJECT_ROOT"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      PROJECT_ROOT="/srv/project"
+      export PROJECT_ROOT
+      PRICE="costs \\$PROJECT_ROOT"
+      export PRICE
+render_environment_exported_tab:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - COLUMNS_TEXT: "left\tright"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: "COLUMNS_TEXT=\"left\tright\"\nexport COLUMNS_TEXT\n"
+render_environment_exported_newline:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - LINES_TEXT: |-
+              one
+              two
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      LINES_TEXT="one
+      two"
+      export LINES_TEXT
+render_environment_exported_accents:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - MENU: "café déjà goûté"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      MENU="café déjà goûté"
+      export MENU
+render_environment_exported_emoji:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - STATUS_ICON: "🚀 done"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      STATUS_ICON="🚀 done"
+      export STATUS_ICON
+render_environment_exported_joined_emoji:
+  files:
+    resourcesDir/expressionset.sample.yaml: "apiVersion: vib.amahdha.com/v1alpha1\nkind: ExpressionSet\nmetadata:\n  name: sample\nspec:\n  keyValues:\n    - ROLE_ICON: \"👩‍💻\"\n  resolverRef:\n    name: environment-exported\n    namespace: vib-system\n"
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: "ROLE_ICON=\"👩‍💻\"\nexport ROLE_ICON\n"
+render_environment_exported_no_break_space:
+  files:
+    resourcesDir/expressionset.sample.yaml: "apiVersion: vib.amahdha.com/v1alpha1\nkind: ExpressionSet\nmetadata:\n  name: sample\nspec:\n  keyValues:\n    - PRICE_TEXT: \"10 km\"\n  resolverRef:\n    name: environment-exported\n    namespace: vib-system\n"
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: "PRICE_TEXT=\"10 km\"\nexport PRICE_TEXT\n"
+render_environment_invalid_variable_name:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - my-mode: "debug"
+        resolverRef:
+          name: environment
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: a resource file holds a mistake at expressionset.sample.yaml:7:7, the shell accepts no variable with the name my-mode, use letters, digits and _, and no digit at the start
+render_plain_plain_value:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        arbitraryKeys:
+          - "RESULT=ready"
+        resolverRef:
+          name: plain
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      RESULT=ready
+render_plain_double_quotes:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        arbitraryKeys:
+          - "RESULT=\"ready to ship\""
+        resolverRef:
+          name: plain
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      RESULT="ready to ship"
+render_plain_single_quotes:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        arbitraryKeys:
+          - "RESULT='ready to ship'"
+        resolverRef:
+          name: plain
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      RESULT='ready to ship'
+render_plain_dollar_sign:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        arbitraryKeys:
+          - "ROOT=/srv; RESULT=\"${ROOT}/bin\""
+        resolverRef:
+          name: plain
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      ROOT=/srv; RESULT="${ROOT}/bin"
+render_plain_backslash:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        arbitraryKeys:
+          - "RESULT=ready\\ to\\ ship"
+        resolverRef:
+          name: plain
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      RESULT=ready\ to\ ship
+render_plain_tab:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        arbitraryKeys:
+          - "RESULT='left\tright'"
+        resolverRef:
+          name: plain
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: "RESULT='left\tright'\n"
+render_plain_newline:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        arbitraryKeys:
+          - |-
+            if true; then
+              RESULT=ready
+            fi
+        resolverRef:
+          name: plain
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      if true; then
+        RESULT=ready
+      fi
+render_plain_accents:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        arbitraryKeys:
+          - "RESULT='café déjà goûté'"
+        resolverRef:
+          name: plain
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      RESULT='café déjà goûté'
+render_plain_emoji:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        arbitraryKeys:
+          - "RESULT='🚀 done'"
+        resolverRef:
+          name: plain
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      RESULT='🚀 done'
+render_plain_ignores_values:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - RESULT=ready: "this text disappears"
+        resolverRef:
+          name: plain
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: a resource file holds a mistake at expressionset.sample.yaml:7:7, the resolver plain prints only the name, so the value has no effect, move the name to arbitraryKeys
+render_arbitrary_keys_before_key_values:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - RESULT="${RESULT} third": ""
+          - RESULT="${RESULT} fourth": ""
+        arbitraryKeys:
+          - RESULT=first
+          - RESULT="${RESULT} second"
+        resolverRef:
+          name: plain
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      RESULT=first
+      RESULT="${RESULT} second"
+      RESULT="${RESULT} third"
+      RESULT="${RESULT} fourth"
+render_arbitrary_keys_with_alias_resolver:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        arbitraryKeys:
+          - "ls"
+        keyValues:
+          - gs: "git status"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: a resource file holds a mistake at expressionset.sample.yaml:7:7, the alias ls has no value and hides the command ls, write ls: VALUE below keyValues
+render_declared_order:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - ZONE: "z"
+          - MIDDLE: "$ZONE-m"
+          - ALPHA: "$MIDDLE-a"
+        resolverRef:
+          name: environment
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      ZONE="z"
+      MIDDLE="$ZONE-m"
+      ALPHA="$MIDDLE-a"
+render_same_key_in_two_items:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - ll: "ls -l"
+          - ll: "ls -la"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      alias ll='ls -l'
+      alias ll='ls -la'
+render_two_keys_in_one_item:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - ga: git add
+            gb: git branch
+            gd: git diff
+        resolverRef:
+          name: alias
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: a resource file holds a mistake at expressionset.sample.yaml:8:7, the entry holds the names ga and gb and gd, write a dash in front of gb and gd
+render_unknown_field_in_set:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyvalue:
+          - gs: "git status"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: calling read_typed_documents_in_resources_dir: correct these places in the YAML files below {resourcesDir} and start the command again
+      {resourcesDir}/expressionset.sample.yaml:6:3: the key "keyvalue" is unknown, the keys are arbitraryKeys, keyValues, resolverRef, write keyValues
+render_resolver_ref_without_namespace:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - gs: "git status"
+        resolverRef:
+          name: alias
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: no resource file holds the resolver "alias", and expressionset.sample.yaml asks for it
+render_missing_resolver:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - gs: "git status"
+        resolverRef:
+          name: fish-abbreviation
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: a resource file holds a mistake at expressionset.sample.yaml:9:11, vib-system holds no resolver fish-abbreviation, the resolvers are alias, environment, environment-exported, function, plain
+render_unquoted_words_in_store:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - WORD_ON: on
+          - WORD_OFF: off
+          - WORD_YES: yes
+          - WORD_NO: no
+          - WORD_TRUE: true
+          - WORD_NULL: null
+          - WORD_TILDE: ~
+          - WORD_EMPTY:
+        resolverRef:
+          name: environment
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: calling read_typed_documents_in_resources_dir: correct these places in the YAML files below {resourcesDir} and start the command again
+      {resourcesDir}/expressionset.sample.yaml:7:16: the value on is true in YAML 1.1 and a text in YAML 1.2, write true to keep the old meaning or "on" for a text
+      {resourcesDir}/expressionset.sample.yaml:8:17: the value off is false in YAML 1.1 and a text in YAML 1.2, write false to keep the old meaning or "off" for a text
+      {resourcesDir}/expressionset.sample.yaml:9:17: the value yes is true in YAML 1.1 and a text in YAML 1.2, write true to keep the old meaning or "yes" for a text
+      {resourcesDir}/expressionset.sample.yaml:10:16: the value no is false in YAML 1.1 and a text in YAML 1.2, write false to keep the old meaning or "no" for a text
+      {resourcesDir}/expressionset.sample.yaml:11:18: the value true is no string, write a text, in quotes when it looks like a number
+      {resourcesDir}/expressionset.sample.yaml:12:18: the value null is no string, write a text, in quotes when it looks like a number
+      {resourcesDir}/expressionset.sample.yaml:13:19: the value ~ is no string, write a text, in quotes when it looks like a number
+      {resourcesDir}/expressionset.sample.yaml:14:7: the value is no string, write a text, in quotes when it looks like a number
+render_unquoted_numbers_in_store:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - PORT: 8080
+          - VERSION: 1.10
+          - FILE_MODE: 0644
+          - COLOR: 0x1f
+          - LIMIT: 1e3
+          - BIG: 12345678901234567890
+          - DAY: 2026-01-02
+          - TIME_TEXT: 12:30:45
+          - GROUPED: 1_000
+        resolverRef:
+          name: environment
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: calling read_typed_documents_in_resources_dir: correct these places in the YAML files below {resourcesDir} and start the command again
+      {resourcesDir}/expressionset.sample.yaml:7:13: the value 8080 is no string, write a text, in quotes when it looks like a number
+      {resourcesDir}/expressionset.sample.yaml:8:16: the value 1.10 is no string, write a text, in quotes when it looks like a number
+      {resourcesDir}/expressionset.sample.yaml:9:18: the value 0644 is no string, write a text, in quotes when it looks like a number
+      {resourcesDir}/expressionset.sample.yaml:10:14: the value 0x1f is no string, write a text, in quotes when it looks like a number
+      {resourcesDir}/expressionset.sample.yaml:11:14: the value 1e3 is no string, write a text, in quotes when it looks like a number
+      {resourcesDir}/expressionset.sample.yaml:12:12: the value 12345678901234567890 is no string, write a text, in quotes when it looks like a number
+      {resourcesDir}/expressionset.sample.yaml:15:16: the value 1_000 is 1000 in YAML 1.1 and a text in YAML 1.2, write 1000 to keep the old meaning or "1_000" for a text
+render_unquoted_keys_in_store:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - y: yarn
+          - n: npm
+          - on: echo start
+          - 7: echo seven
+        resolverRef:
+          name: alias
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      alias y='yarn'
+      alias n='npm'
+      alias on='echo start'
+      alias 7='echo seven'
+render_profile_with_several_sets:
+  files:
+    resourcesDir/expressionset.git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        keyValues:
+          - gs: "git status"
+          - gd: "git diff"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+    resourcesDir/expressionset.editor.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: editor
+      spec:
+        keyValues:
+          - PAGER: "less -R"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+    resourcesDir/expressionset.tools.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: tools
+      spec:
+        keyValues:
+          - serve: "python3 -m http.server \"${1:-8000}\""
+        resolverRef:
+          name: function
+          namespace: vib-system
+    resourcesDir/profile.laptop.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: tools
+          - name: editor
+          - name: git
+  run:
+    - --namespace=private
+    - render
+    - profile
+    - laptop
+  expect:
+    stdout: |
+      function serve() {
+      python3 -m http.server "${1:-8000}"
+      }
+      PAGER="less -R"
+      export PAGER
+      alias gs='git status'
+      alias gd='git diff'
+render_profile_duplicate_ref:
+  files:
+    resourcesDir/expressionset.git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        keyValues:
+          - gs: "git status"
+          - gd: "git diff"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+    resourcesDir/expressionset.editor.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: editor
+      spec:
+        keyValues:
+          - PAGER: "less -R"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+    resourcesDir/expressionset.tools.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: tools
+      spec:
+        keyValues:
+          - serve: "python3 -m http.server \"${1:-8000}\""
+        resolverRef:
+          name: function
+          namespace: vib-system
+    resourcesDir/profile.laptop.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: git
+          - name: editor
+          - name: git
+  run:
+    - --namespace=private
+    - render
+    - profile
+    - laptop
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: a resource file holds a mistake at profile.laptop.yaml:9:13, the profile names the set git twice, remove this entry
+render_profile_missing_ref:
+  files:
+    resourcesDir/expressionset.git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        keyValues:
+          - gs: "git status"
+          - gd: "git diff"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+    resourcesDir/expressionset.editor.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: editor
+      spec:
+        keyValues:
+          - PAGER: "less -R"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+    resourcesDir/expressionset.tools.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: tools
+      spec:
+        keyValues:
+          - serve: "python3 -m http.server \"${1:-8000}\""
+        resolverRef:
+          name: function
+          namespace: vib-system
+    resourcesDir/profile.laptop.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: git
+          - name: kubernetes
+          - name: editor
+  run:
+    - --namespace=private
+    - render
+    - profile
+    - laptop
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: no resource file holds the expressionset "kubernetes", and profile.laptop.yaml asks for it
+render_profile_missing_namespace:
+  files:
+    resourcesDir/expressionset.git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        keyValues:
+          - gs: "git status"
+          - gd: "git diff"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+    resourcesDir/expressionset.editor.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: editor
+      spec:
+        keyValues:
+          - PAGER: "less -R"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+    resourcesDir/expressionset.tools.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: tools
+      spec:
+        keyValues:
+          - serve: "python3 -m http.server \"${1:-8000}\""
+        resolverRef:
+          name: function
+          namespace: vib-system
+    resourcesDir/profile.laptop.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: git
+            namespace: team-a
+  run:
+    - --namespace=private
+    - render
+    - profile
+    - laptop
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: the namespace "team-a" in profile.laptop.yaml is not read, vib reads only the own namespace and vib-system, so leave the key namespace out
+render_profile_with_old_field_set_refs:
+  files:
+    resourcesDir/expressionset.git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        keyValues:
+          - gs: "git status"
+          - gd: "git diff"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+    resourcesDir/expressionset.editor.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: editor
+      spec:
+        keyValues:
+          - PAGER: "less -R"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+    resourcesDir/expressionset.tools.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: tools
+      spec:
+        keyValues:
+          - serve: "python3 -m http.server \"${1:-8000}\""
+        resolverRef:
+          name: function
+          namespace: vib-system
+    resourcesDir/profile.laptop.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        setRefs:
+          - name: git
+  run:
+    - --namespace=private
+    - render
+    - profile
+    - laptop
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: calling read_typed_documents_in_resources_dir: correct these places in the YAML files below {resourcesDir} and start the command again
+      {resourcesDir}/profile.laptop.yaml:5:1: the key "refs" is missing, add refs
+      {resourcesDir}/profile.laptop.yaml:6:3: the key "setRefs" is unknown, the keys are refs
+render_profile_refs_as_plain_text:
+  files:
+    resourcesDir/expressionset.git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        keyValues:
+          - gs: "git status"
+          - gd: "git diff"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+    resourcesDir/expressionset.editor.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: editor
+      spec:
+        keyValues:
+          - PAGER: "less -R"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+    resourcesDir/expressionset.tools.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: tools
+      spec:
+        keyValues:
+          - serve: "python3 -m http.server \"${1:-8000}\""
+        resolverRef:
+          name: function
+          namespace: vib-system
+    resourcesDir/profile.laptop.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - git
+  run:
+    - --namespace=private
+    - render
+    - profile
+    - laptop
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: calling read_typed_documents_in_resources_dir: correct these places in the YAML files below {resourcesDir} and start the command again
+      {resourcesDir}/profile.laptop.yaml:7:7: the value git is no object, write keys with values
+render_profile_with_broken_neighbour:
+  files:
+    resourcesDir/expressionset.git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        keyValues:
+          - gs: "git status"
+          - gd: "git diff"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+    resourcesDir/expressionset.draft.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: draft
+      spec:
+        keyValues: later
+        resolverRef:
+          name: alias
+          namespace: vib-system
+    resourcesDir/profile.laptop.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: git
+  run:
+    - --namespace=private
+    - render
+    - profile
+    - laptop
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: calling read_typed_documents_in_resources_dir: correct these places in the YAML files below {resourcesDir} and start the command again
+      {resourcesDir}/expressionset.draft.yaml:6:14: the value later is no array, write a list, each entry starts with a dash
+render_profile_with_backup_file_in_store:
+  files:
+    resourcesDir/expressionset.git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        keyValues:
+          - gs: "git status"
+          - gd: "git diff"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+    resourcesDir/expressionset.git.yaml.bak: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        keyValues:
+          - gs: "git status --short"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+    resourcesDir/profile.laptop.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: git
+  run:
+    - --namespace=private
+    - render
+    - profile
+    - laptop
+  expect:
+    stdout: |
+      alias gs='git status'
+      alias gd='git diff'
+render_namespaces_render_one_set:
+  files:
+    resourcesDir/expressionset.deploy.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: deploy
+      spec:
+        keyValues:
+          - ship: "echo \"shipping ${1}\""
+        resolverRef:
+          name: function
+          namespace: vib-system
+  run:
+    - --namespace=team-b
+    - render
+    - expressionset
+    - deploy
+  expect:
+    stdout: |
+      function ship() {
+      echo "shipping ${1}"
+      }
+render_namespaces_set_without_namespace_field:
+  files:
+    resourcesDir/profile.laptop.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: git
+            namespace: team-a
+  run:
+    - --namespace=private
+    - render
+    - profile
+    - laptop
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: the namespace "team-a" in profile.laptop.yaml is not read, vib reads only the own namespace and vib-system, so leave the key namespace out
+render_custom_resolver_with_s:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - EDITOR: "vim"
+        resolverRef:
+          name: custom
+    resourcesDir/resolver.custom.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Resolver
+      metadata:
+        name: custom
+      spec:
+        type: fmt
+        fmt:
+          template: "export %s='%s'"
+          fmtArguments:
+            - key
+            - value
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      export EDITOR='vim'
+render_custom_resolver_with_q:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - ROOT: "/srv"
+          - TITLE: "the \"blue\" build"
+          - BIN: "$ROOT/bin"
+        resolverRef:
+          name: custom
+    resourcesDir/resolver.custom.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Resolver
+      metadata:
+        name: custom
+      spec:
+        type: fmt
+        fmt:
+          template: "readonly %s=%q"
+          fmtArguments:
+            - key
+            - value
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      readonly ROOT="/srv"
+      readonly TITLE="the \"blue\" build"
+      readonly BIN="$ROOT/bin"
+render_custom_resolver_with_q_and_newline:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - LINES_TEXT: |-
+              one
+              two
+        resolverRef:
+          name: custom
+    resourcesDir/resolver.custom.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Resolver
+      metadata:
+        name: custom
+      spec:
+        type: fmt
+        fmt:
+          template: "readonly %s=%q"
+          fmtArguments:
+            - key
+            - value
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      readonly LINES_TEXT="one
+      two"
+render_custom_resolver_with_double_percent:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - EDITOR: "vim"
+        resolverRef:
+          name: custom
+    resourcesDir/resolver.custom.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Resolver
+      metadata:
+        name: custom
+      spec:
+        type: fmt
+        fmt:
+          template: "%s='%s at 100%%'"
+          fmtArguments:
+            - key
+            - value
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      EDITOR='vim at 100%'
+render_custom_resolver_with_repeated_key:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - EDITOR: "vim"
+        resolverRef:
+          name: custom
+    resourcesDir/resolver.custom.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Resolver
+      metadata:
+        name: custom
+      spec:
+        type: fmt
+        fmt:
+          template: "%s=%q\nexport %s"
+          fmtArguments:
+            - key
+            - value
+            - key
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    stdout: |
+      EDITOR="vim"
+      export EDITOR
+render_custom_resolver_with_too_few_arguments:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - EDITOR: "vim"
+        resolverRef:
+          name: custom
+    resourcesDir/resolver.custom.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Resolver
+      metadata:
+        name: custom
+      spec:
+        type: fmt
+        fmt:
+          template: "export %s=%q"
+          fmtArguments:
+            - key
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: a resource file holds a mistake at resolver.custom.yaml:8:15, the number of places in the template is 2 and the number of entries in fmtArguments is 1, write one entry for each place
+render_custom_resolver_with_too_many_arguments:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - EDITOR: "vim"
+        resolverRef:
+          name: custom
+    resourcesDir/resolver.custom.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Resolver
+      metadata:
+        name: custom
+      spec:
+        type: fmt
+        fmt:
+          template: "export %s"
+          fmtArguments:
+            - key
+            - value
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: a resource file holds a mistake at resolver.custom.yaml:8:15, the number of places in the template is 1 and the number of entries in fmtArguments is 2, write one entry for each place
+render_custom_resolver_with_unknown_argument:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - EDITOR: "vim"
+        resolverRef:
+          name: custom
+    resourcesDir/resolver.custom.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Resolver
+      metadata:
+        name: custom
+      spec:
+        type: fmt
+        fmt:
+          template: "export %s=%q"
+          fmtArguments:
+            - name
+            - value
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: calling read_typed_documents_in_resources_dir: correct these places in the YAML files below {resourcesDir} and start the command again
+      {resourcesDir}/resolver.custom.yaml:10:9: the value "name" is unknown, the values are key, value
+render_custom_resolver_with_unknown_verb:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - EDITOR: "vim"
+        resolverRef:
+          name: custom
+    resourcesDir/resolver.custom.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Resolver
+      metadata:
+        name: custom
+      spec:
+        type: fmt
+        fmt:
+          template: "export %s=%d"
+          fmtArguments:
+            - key
+            - value
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: a resource file holds a mistake at resolver.custom.yaml:8:15, the template holds %d, write %s for a text, %q for a text in double quotes, %l for a text in single quotes or %% for a percent sign
+render_custom_resolver_of_type_exec:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - EDITOR: "vim"
+        resolverRef:
+          name: custom
+    resourcesDir/resolver.custom.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Resolver
+      metadata:
+        name: custom
+      spec:
+        type: exec
+        exec:
+          command: echo
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: calling read_typed_documents_in_resources_dir: correct these places in the YAML files below {resourcesDir} and start the command again
+      {resourcesDir}/resolver.custom.yaml:6:9: the type "exec" is unknown, the types are fmt, plain
+render_custom_resolver_of_type_gotemplate:
+  files:
+    resourcesDir/expressionset.sample.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: sample
+      spec:
+        keyValues:
+          - EDITOR: "vim"
+        resolverRef:
+          name: custom
+    resourcesDir/resolver.custom.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Resolver
+      metadata:
+        name: custom
+      spec:
+        type: gotemplate
+        gotemplate:
+          template: "{{ .Key }}"
+  run:
+    - --namespace=private
+    - render
+    - expressionset
+    - sample
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: calling read_typed_documents_in_resources_dir: correct these places in the YAML files below {resourcesDir} and start the command again
+      {resourcesDir}/resolver.custom.yaml:6:9: the type "gotemplate" is unknown, the types are fmt, plain
+render_missing_profile:
+  files:
+    resourcesDir/expressionset.git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        keyValues:
+          - gs: "git status"
+          - gd: "git diff"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+    resourcesDir/expressionset.editor.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: editor
+      spec:
+        keyValues:
+          - PAGER: "less -R"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+    resourcesDir/expressionset.tools.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: tools
+      spec:
+        keyValues:
+          - serve: "python3 -m http.server \"${1:-8000}\""
+        resolverRef:
+          name: function
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - profile
+    - desktop
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: no resource file holds the profile "desktop", and the command render asks for it
+render_kind_without_renderer:
+  run:
+    - --namespace=vib-system
+    - render
+    - resolver
+    - alias
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: the kind resolver has no shell text, write expressionset or profile
+render_without_name:
+  files:
+    resourcesDir/expressionset.git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        keyValues:
+          - gs: "git status"
+          - gd: "git diff"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+    resourcesDir/expressionset.editor.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: editor
+      spec:
+        keyValues:
+          - PAGER: "less -R"
+        resolverRef:
+          name: environment-exported
+          namespace: vib-system
+    resourcesDir/expressionset.tools.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: tools
+      spec:
+        keyValues:
+          - serve: "python3 -m http.server \"${1:-8000}\""
+        resolverRef:
+          name: function
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - render
+    - profile
+  expect:
+    exit: 1
+    stderr: |
+      vib: loading the configuration: resolving name: set it with the argument name, VIB_NAME or the config file
+render_with_flag_after_name:
+  files:
+    resourcesDir/expressionset.git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        keyValues:
+          - gp: "git push"
+        resolverRef:
+          name: alias
+          namespace: vib-system
+  run:
+    - --namespace=team-a
+    - render
+    - expressionset
+    - git
+  expect:
+    stdout: |
+      alias gp='git push'

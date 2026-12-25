@@ -1,0 +1,93 @@
+# Copyright 2026 Alexandre Mahdhaoui
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+settings:
+  dataDir:
+    type: string
+    format: directory
+    default: "{homeDir}/.local/share/vib"
+    description: Directory that holds one git repository for each namespace
+  namespace:
+    type: string
+    description: Namespace that holds the resources
+  resourcesDir:
+    type: string
+    format: directory
+    default: "{dataDir}/{namespace}/resources"
+    description: Directory that holds the resource files of the namespace
+types:
+  Document:
+    path: string
+    text: string
+  Finding:
+    path: string
+    line: integer
+    column: integer
+    endColumn: integer
+    rule: string
+    message: string
+  FoundLine:
+    path: string
+    line: integer
+    text: string
+  Search:
+    pattern: string
+  Selection:
+    kind: string
+    name: string
+  Text:
+    text: string
+controllers:
+  Resource:
+    ports:
+      - kind: readTypedDocuments
+        spec:
+          directory: resourcesDir
+          schema: Resource
+      - kind: readFile
+        spec:
+          directory: resourcesDir
+    methods:
+      grep:
+        input: Search
+        answer:
+          list: FoundLine
+      render:
+        input: Selection
+        answer: Text
+  Validation:
+    methods:
+      lint:
+        input: Document
+        answer:
+          list: Finding
+errors:
+  kindHasNoShellText:
+    kind: invalid
+    message: the kind {kind} has no shell text, write expressionset or profile
+  kindIsUnknown:
+    kind: invalid
+    message: the kind "{kind}" is unknown, the kinds with a shell text are expressionset and profile
+  namespaceIsNotRead:
+    kind: invalid
+    message: the namespace "{namespace}" in {path} is not read, vib reads only the own namespace and vib-system, so leave the key namespace out
+  patternIsWrong:
+    kind: invalid
+    message: the pattern "{pattern}" is no regular expression, {reason}
+  resourceIsUnknown:
+    kind: notFound
+    message: no resource file holds the {kind} "{name}", and {place} asks for it
+  resourceIsWrong:
+    kind: invalid
+    message: a resource file holds a mistake at {place}, {reason}

@@ -77,4 +77,6 @@ spec:
     - klp: kubectl logs --previous "${@}"
     - klf: kubectl logs -f "${@}"
     - kpf: kubectl port-forward "${@}"
-  resolverRef: function
+  resolverRef:
+    name: function
+    namespace: vib-system

@@ -24,14 +24,30 @@ publish = false
 name = "vib"
 path = "src/bin/zz_generated_vib.rs"
 
+[[example]]
+name = "cases"
+path = "e2e/zz_generated_cases.rs"
+
 [features]
 default = ["layer-main"]
-layer-port = []
-layer-controller-port = []
+layer-types = []
+layer-port = ["layer-types"]
+layer-controller-port = ["layer-types"]
 layer-controller = ["layer-port", "layer-controller-port"]
-layer-adapter = ["layer-port"]
-layer-driver = ["layer-controller-port"]
+layer-adapter = ["layer-port", "dep:rust-lsp-common", "dep:rustix"]
+layer-driver = ["layer-controller-port", "dep:clap", "dep:rust-lsp-common", "rust-lsp-common/server"]
 layer-main = ["layer-adapter", "layer-controller", "layer-driver", "dep:anyhow"]
 
 [dependencies]
 anyhow = { workspace = true, optional = true }
+clap = { workspace = true, optional = true }
+regex = { workspace = true }
+rust-lsp-common = { git = "https://github.com/alexandremahdhaoui/rust-lsp-common", rev = "298339f", optional = true }
+rustix = { workspace = true, features = ["fs", "process"], optional = true }
+serde = { workspace = true }
+serde-saphyr = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+mockall = { workspace = true }
