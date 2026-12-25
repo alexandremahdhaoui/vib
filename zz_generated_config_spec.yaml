@@ -20,7 +20,7 @@ components:
       properties:
         configFile:
           default: '{homeDir}/.config/vib/config.yaml'
-          description: File that holds values for the parameters
+          description: Path to the config file
           format: config-file
           minLength: 1
           type: string
@@ -38,9 +38,8 @@ components:
           x-env: VIB_DATA_DIR
           x-general: true
         handles:
-          description: File that an editor opened. The command prints the kind of
-            the file and starts no server, and exit code 1 means that the server does
-            not handle the file
+          description: Print the type of this file instead of starting the server.
+            Exits with 1 if the server does not support the file
           minLength: 1
           type: string
           x-commands:
@@ -99,7 +98,7 @@ components:
           - grep
           x-env: VIB_PATTERN
         projectDir:
-          description: Directory of the project, the patterns of the files start there
+          description: Directory to check
           minLength: 1
           type: string
           x-argument-of:

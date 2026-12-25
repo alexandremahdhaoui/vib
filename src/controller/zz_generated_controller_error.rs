@@ -100,16 +100,17 @@ impl<E: PortError> From<E> for ControllerError {
     }
 }
 
-fn escaped(value: &impl std::fmt::Display) -> String {
-    let changes_the_line = |letter| matches!(letter, '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+fn escaped(value: &(impl std::fmt::Display + ?Sized)) -> String {
+    let shown = |part: &str| {
+        let text = part.trim_end_matches(['"', '\\']);
+        let quoted = format!("{text:?}");
 
-    let shown = |letter: char| {
-        if letter.is_control() || changes_the_line(letter) {
-            letter.escape_default().to_string()
-        } else {
-            letter.to_string()
-        }
+        [&quoted[1..quoted.len() - 1], &part[text.len()..]].concat()
     };
 
-    value.to_string().chars().map(shown).collect()
+    value
+        .to_string()
+        .split_inclusive(['"', '\\'])
+        .map(shown)
+        .collect()
 }

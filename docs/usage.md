@@ -32,7 +32,7 @@ namespace. You can set it in three ways:
 A repository can only use its own resources and the built-in resolvers. If a
 profile refers to an expression set from another namespace, `vib lint` reports an
 error, and the other commands stop. To fix it, copy the expression set into your
-repository.
+repository and remove `namespace` from the reference.
 
 ## Resolvers
 

@@ -823,7 +823,7 @@ impl VibRenderConfig {
 /// Config for the command lsp of vib.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VibLspConfig {
-    /// File that an editor opened. The command prints the kind of the file and starts no server, and exit code 1 means that the server does not handle the file
+    /// Print the type of this file instead of starting the server. Exits with 1 if the server does not support the file
     pub handles: String,
 }
 
@@ -926,7 +926,7 @@ impl VibLspConfig {
 /// Config for the command lint of vib.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VibLintConfig {
-    /// Directory of the project, the patterns of the files start there
+    /// Directory to check
     pub project_dir: String,
 }
 

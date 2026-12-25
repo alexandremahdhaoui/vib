@@ -371,7 +371,7 @@ lint_finds_each_mistake_in_every_namespace:
       {dataDir}/private/resources/morning.yaml:11:7: "morning" and "tea" must be separate list items, add a dash before "tea"
       {dataDir}/team/resources/laptop.yaml:5:3: the key "namespace" is unknown, the keys are annotations, labels, name
       {dataDir}/team/resources/laptop.yaml:9:13: expression set "git" is listed twice
-      {dataDir}/team/resources/laptop.yaml:11:18: cannot use resources from namespace "private": a repository can only use its own resources
+      {dataDir}/team/resources/laptop.yaml:11:18: cannot use namespace "private" here: remove "namespace" to use a resource of this repository
 lint_finds_each_entry_that_would_stop_the_entries_after_it:
   files:
     dataDir/private/resources/names.yaml: |
@@ -2385,7 +2385,7 @@ render_profile_missing_namespace:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid file profile.laptop.yaml:8:18: cannot use resources from namespace "team-a": a repository can only use its own resources
+      vib: running render: invalid file profile.laptop.yaml:8:18: cannot use namespace "team-a" here: remove "namespace" to use a resource of this repository
 render_profile_with_old_field_set_refs:
   files:
     resourcesDir/expressionset.git.yaml: |
@@ -2621,7 +2621,7 @@ render_namespaces_set_without_namespace_field:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid file profile.laptop.yaml:8:18: cannot use resources from namespace "team-a": a repository can only use its own resources
+      vib: running render: invalid file profile.laptop.yaml:8:18: cannot use namespace "team-a" here: remove "namespace" to use a resource of this repository
 render_custom_resolver_with_s:
   files:
     resourcesDir/expressionset.sample.yaml: |

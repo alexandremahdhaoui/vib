@@ -79,7 +79,7 @@ fn a_mistake_is_found_in_a_file_of_every_size() {
             assert_eq!(code, Some(1), "{name}: {printed}");
             assert!(
                 printed.contains(
-                    "all.yaml:8:18: cannot use resources from namespace \"team\": a repository can only use its own resources"
+                    "all.yaml:8:18: cannot use namespace \"team\" here: remove \"namespace\" to use a resource of this repository"
                 ),
                 "{name}: {printed}"
             );
