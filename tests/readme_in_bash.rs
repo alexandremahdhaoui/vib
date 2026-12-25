@@ -30,6 +30,14 @@ impl Home {
             Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("home-{}", std::process::id()));
         std::fs::create_dir(&home).expect("the home directory of the test is new");
 
+        let copied = Command::new("cp")
+            .arg("-R")
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("examples"))
+            .arg(&home)
+            .status()
+            .expect("cp starts");
+        assert!(copied.success(), "the test copies the examples");
+
         Self(home)
     }
 }
@@ -46,6 +54,11 @@ fn blocks(document: &str) -> Vec<(String, String)> {
 
     while let Some(line) = lines.next() {
         let Some(language) = line.strip_prefix("```") else {
+            assert!(
+                !line.contains("```") && !line.contains("~~~"),
+                "the README starts a block in a form that no test reads:\n{line}"
+            );
+
             continue;
         };
 
@@ -65,8 +78,8 @@ fn examples(document: &str) -> Vec<Example> {
                 script: text,
                 output: String::new(),
             }),
-            ("text", Some(example)) => example.output = text,
-            _ => panic!("the README holds a block that no test runs:\n{text}"),
+            ("text", Some(example)) if example.output.is_empty() => example.output = text,
+            _ => panic!("the README holds a block that no test runs or compares:\n{text}"),
         }
     }
 
@@ -93,7 +106,7 @@ fn every_command_of_the_readme_runs_and_prints_the_shown_output() {
                 "-c",
                 &example.script,
             ])
-            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .current_dir(&home.0)
             .env_clear()
             .env("HOME", &home.0)
             .env("PATH", format!("{}:/usr/bin:/bin", directory.display()))

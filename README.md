@@ -5,9 +5,8 @@ shell text. The files stand in one git repository, so each of your machines can
 load the same shell.
 
 **vib is a new program in Rust, and vib cannot change a file yet.** You write the
-YAML files yourself, and vib reads, checks and prints them. No release of the
-Rust program exists yet. The release `v1.0.0` holds the old program in Go, which
-used other commands and other directories.
+YAML files yourself, and vib reads, checks and prints them. The release `v1.0.0`
+holds the old program in Go, which stores its files in other directories.
 
 ## Commands
 
@@ -16,13 +15,23 @@ used other commands and other directories.
 | `render` | works | prints the shell text of a profile or of one set |
 | `get` | works | prints the resources of one kind as YAML, JSON or a table |
 | `grep` | works | prints each line of your files that fits a regular expression |
-| `lint` | works | prints each mistake with its file, line and column |
+| `lint` | works | checks your files and prints the file, line and column of each mistake it finds |
 | `lsp` | works | shows the same mistakes inside an editor |
 | `apply` | missing | will store a resource and place its files |
 | `sync` | missing | will commit, fetch and push your repository and update the machine |
 | `edit` | missing | will open the source of a resource and check the file afterwards |
 | `diff` | missing | will show what a sync would change |
 | `setup` | missing | will install vib on a machine and check the config in a terminal screen |
+
+## Get the program
+
+**No release and no installer of the Rust program exist yet.** You must build vib
+yourself, and a clone of this repository alone does not build. The versions of all
+crates stand in the repository
+[devtools-factory](https://github.com/alexandremahdhaoui/devtools-factory), and
+the tool [forge](https://github.com/alexandremahdhaoui/forge) creates the
+workspace from it. The examples below need the finished program `vib` in your
+`PATH`.
 
 ## Try the examples
 

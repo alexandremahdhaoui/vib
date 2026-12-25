@@ -7,7 +7,7 @@
 | `vib render KIND NAME` | prints the shell text of a profile or of an expression set |
 | `vib get KIND [NAME]...` | prints the resources of one kind, sorted by name. `--output` chooses `json`, `table` or `yaml` |
 | `vib grep PATTERN` | prints every line of the resource files that fits a regular expression |
-| `vib lint DIRECTORY` | prints every mistake in the resource files of one repository or of all repositories in the directory |
+| `vib lint DIRECTORY` | checks the resource files of one repository or of all repositories in the directory and prints the mistakes |
 | `vib lsp` | starts the language server, and an editor runs this command |
 
 A namespace is one git repository in `~/.local/share/vib`, and its files stand in
@@ -16,8 +16,9 @@ the namespace. Write the name into `~/.config/vib/config.yaml`, into the variabl
 `VIB_NAMESPACE` or behind the flag `--namespace`.
 
 One run of `vib` reads one repository and the built-in resolvers. A profile that
-names a set of another namespace is refused. Copy the set into your repository, or
-choose the other namespace with `--namespace`.
+names a set of another namespace is refused by `vib render`, and `vib lint` does
+not find this mistake yet. Copy the set into your repository, or choose the other
+namespace with `--namespace`.
 
 ## Resolvers
 
