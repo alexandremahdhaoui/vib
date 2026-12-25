@@ -1,20 +1,19 @@
-# vib in Rust
+# Usage of vib
 
-The Rust program `vib` reads the resource files of one namespace. The Go version
-in `cmd`, `internal` and `pkg` is the version that users run today, because the
-Rust program has no command yet that changes a file. The file `README.md`
-describes the Go version.
+`vib` reads the resource files of one namespace. No command changes a file yet.
 
 | Command | Effect |
 |---|---|
 | `vib render KIND NAME` | prints the shell text of a profile or of an expression set |
+| `vib get KIND [NAME]...` | prints the resources of one kind, sorted by name. `--output` chooses `json`, `table` or `yaml` |
 | `vib grep PATTERN` | prints every line of the resource files that fits a regular expression |
 | `vib lint DIRECTORY` | prints every mistake in the resource files of one repository or of all repositories in the directory |
 | `vib lsp` | starts the language server, and an editor runs this command |
 
 A namespace is one git repository in `~/.local/share/vib`, and its files stand in
-the directory `resources`. `vib render` and `vib grep` need the name of the
-namespace, for example with `--namespace private` or with `VIB_NAMESPACE`.
+the directory `resources`. `vib render`, `vib get` and `vib grep` need the name of
+the namespace. Write the name into `~/.config/vib/config.yaml`, into the variable
+`VIB_NAMESPACE` or behind the flag `--namespace`.
 
 One run of `vib` reads one repository and the built-in resolvers. A profile that
 names a set of another namespace is refused. Copy the set into your repository, or
@@ -59,7 +58,7 @@ A person writes these files. Every other file below `src` is generated.
 |---|---|
 | `api/resource.v1alpha1.yaml` | the keys of a resource file |
 | `controllers.yaml` | the settings, the types, the controllers and the errors |
-| `src/controller/resource_controller.rs` | the shell text and the search |
+| `src/controller/resource_controller.rs` | the shell text, the selection by kind and name, and the search |
 | `src/controller/validation_controller.rs` | the mistakes that an editor marks |
 | `src/util/resource_mistakes.rs` | the rules that no schema can describe |
 | `src/util/shell_text.rs` | the quotes of the shell and the template of a resolver |
