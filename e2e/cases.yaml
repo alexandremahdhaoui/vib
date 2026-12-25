@@ -47,6 +47,7 @@ get_prints_the_complete_resources_of_one_kind_sorted_by_name:
     - --namespace=private
     - get
     - RESOLVER
+    - --output=yaml
   expect:
     stdout: |
       - apiVersion: vib.amahdha.com/v1alpha1
@@ -98,12 +99,90 @@ get_shows_the_asked_names_in_a_table:
     - profile
     - server
     - desk
-    - --output=table
   expect:
     stdout: |
       NAME     KIND
       desk     Profile
       server   Profile
+get_prints_one_object_without_a_list_for_one_name:
+  files:
+    resourcesDir/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: server
+      spec:
+        refs: []
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: desk
+      spec:
+        refs:
+          - name: git
+  run:
+    - --namespace=private
+    - get
+    - profile
+    - desk
+    - --output=yaml
+  expect:
+    stdout: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: desk
+      spec:
+        refs:
+        - name: git
+get_prints_a_list_without_a_name_also_when_only_one_resource_exists:
+  files:
+    resourcesDir/desk.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: desk
+      spec:
+        refs: []
+  run:
+    - --namespace=private
+    - get
+    - profile
+    - --output=yaml
+  expect:
+    stdout: |
+      - apiVersion: vib.amahdha.com/v1alpha1
+        kind: Profile
+        metadata:
+          name: desk
+        spec:
+          refs: []
+get_prints_only_the_names_for_a_script:
+  files:
+    resourcesDir/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: server
+      spec:
+        refs: []
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: desk
+      spec:
+        refs: []
+  run:
+    - --namespace=private
+    - get
+    - profile
+    - --output=name
+  expect:
+    stdout: |
+      desk
+      server
 get_prints_an_empty_json_list_when_the_repository_holds_no_resource_of_the_kind:
   files:
     resourcesDir/desk.yaml: |

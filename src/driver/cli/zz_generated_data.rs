@@ -16,27 +16,8 @@
 
 use crate::types::formatting::Data;
 
-impl From<crate::types::shown_metadata::ShownMetadata> for Data {
-    fn from(value: crate::types::shown_metadata::ShownMetadata) -> Self {
-        Self::record([
-            ("annotations", value.annotations.into()),
-            ("labels", value.labels.into()),
-            ("name", value.name.into()),
-        ])
-    }
-}
-
-impl From<crate::types::shown_reference::ShownReference> for Data {
-    fn from(value: crate::types::shown_reference::ShownReference) -> Self {
-        Self::record([
-            ("name", value.name.into()),
-            ("namespace", value.namespace.into()),
-        ])
-    }
-}
-
-impl From<crate::types::shown_resource::ShownResource> for Data {
-    fn from(value: crate::types::shown_resource::ShownResource) -> Self {
+impl From<crate::types::expression_set::ExpressionSet> for Data {
+    fn from(value: crate::types::expression_set::ExpressionSet) -> Self {
         Self::record([
             ("apiVersion", value.api_version.into()),
             ("kind", value.kind.into()),
@@ -46,22 +27,96 @@ impl From<crate::types::shown_resource::ShownResource> for Data {
     }
 }
 
-impl From<crate::types::shown_spec::ShownSpec> for Data {
-    fn from(value: crate::types::shown_spec::ShownSpec) -> Self {
+impl From<crate::types::expression_set_spec::ExpressionSetSpec> for Data {
+    fn from(value: crate::types::expression_set_spec::ExpressionSetSpec) -> Self {
         Self::record([
             ("arbitraryKeys", value.arbitrary_keys.into()),
-            ("fmt", value.fmt.into()),
             ("keyValues", value.key_values.into()),
-            ("plain", value.plain.into()),
-            ("refs", value.refs.into()),
             ("resolverRef", value.resolver_ref.into()),
-            ("type", value.r#type.into()),
         ])
     }
 }
 
-impl From<crate::types::shown_template::ShownTemplate> for Data {
-    fn from(value: crate::types::shown_template::ShownTemplate) -> Self {
+impl From<crate::types::fmt_resolver::FmtResolver> for Data {
+    fn from(value: crate::types::fmt_resolver::FmtResolver) -> Self {
+        Self::record([("fmt", value.fmt.into()), ("type", value.r#type.into())])
+    }
+}
+
+impl From<crate::types::metadata::Metadata> for Data {
+    fn from(value: crate::types::metadata::Metadata) -> Self {
+        Self::record([
+            ("annotations", value.annotations.into()),
+            ("labels", value.labels.into()),
+            ("name", value.name.into()),
+        ])
+    }
+}
+
+impl From<crate::types::plain_resolver::PlainResolver> for Data {
+    fn from(value: crate::types::plain_resolver::PlainResolver) -> Self {
+        Self::record([("plain", value.plain.into()), ("type", value.r#type.into())])
+    }
+}
+
+impl From<crate::types::profile::Profile> for Data {
+    fn from(value: crate::types::profile::Profile) -> Self {
+        Self::record([
+            ("apiVersion", value.api_version.into()),
+            ("kind", value.kind.into()),
+            ("metadata", value.metadata.into()),
+            ("spec", value.spec.into()),
+        ])
+    }
+}
+
+impl From<crate::types::profile_spec::ProfileSpec> for Data {
+    fn from(value: crate::types::profile_spec::ProfileSpec) -> Self {
+        Self::record([("refs", value.refs.into())])
+    }
+}
+
+impl From<crate::types::reference::Reference> for Data {
+    fn from(value: crate::types::reference::Reference) -> Self {
+        Self::record([
+            ("name", value.name.into()),
+            ("namespace", value.namespace.into()),
+        ])
+    }
+}
+
+impl From<crate::types::resolver::Resolver> for Data {
+    fn from(value: crate::types::resolver::Resolver) -> Self {
+        Self::record([
+            ("apiVersion", value.api_version.into()),
+            ("kind", value.kind.into()),
+            ("metadata", value.metadata.into()),
+            ("spec", value.spec.into()),
+        ])
+    }
+}
+
+impl From<crate::types::resolver_spec::ResolverSpec> for Data {
+    fn from(value: crate::types::resolver_spec::ResolverSpec) -> Self {
+        match value {
+            crate::types::resolver_spec::ResolverSpec::Fmt(chosen) => chosen.into(),
+            crate::types::resolver_spec::ResolverSpec::Plain(chosen) => chosen.into(),
+        }
+    }
+}
+
+impl From<crate::types::resource::Resource> for Data {
+    fn from(value: crate::types::resource::Resource) -> Self {
+        match value {
+            crate::types::resource::Resource::ExpressionSet(chosen) => chosen.into(),
+            crate::types::resource::Resource::Profile(chosen) => chosen.into(),
+            crate::types::resource::Resource::Resolver(chosen) => chosen.into(),
+        }
+    }
+}
+
+impl From<crate::types::template::Template> for Data {
+    fn from(value: crate::types::template::Template) -> Self {
         Self::record([
             ("fmtArguments", value.fmt_arguments.into()),
             ("template", value.template.into()),

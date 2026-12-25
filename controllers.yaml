@@ -50,46 +50,6 @@ types:
   Selection:
     kind: string
     name: string
-  ShownMetadata:
-    annotations:
-      optional:
-        map: string
-    labels:
-      optional:
-        map: string
-    name: string
-  ShownReference:
-    name: string
-    namespace:
-      optional: string
-  ShownResource:
-    apiVersion: string
-    kind: string
-    metadata: ShownMetadata
-    spec: ShownSpec
-  ShownSpec:
-    arbitraryKeys:
-      optional:
-        list: string
-    fmt:
-      optional: ShownTemplate
-    keyValues:
-      optional:
-        list:
-          map: string
-    plain:
-      optional: boolean
-    refs:
-      optional:
-        list: ShownReference
-    resolverRef:
-      optional: ShownReference
-    type:
-      optional: string
-  ShownTemplate:
-    fmtArguments:
-      list: string
-    template: string
   Text:
     text: string
 controllers:
@@ -106,7 +66,7 @@ controllers:
       get:
         input: Query
         answer:
-          list: ShownResource
+          list: Resource
       grep:
         input: Search
         answer:

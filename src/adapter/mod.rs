@@ -22,6 +22,7 @@
 
 pub mod zz_generated_embedded_documents;
 pub mod zz_generated_json_formatter;
+pub mod zz_generated_name_formatter;
 pub mod zz_generated_project_directory;
 pub mod zz_generated_read_file;
 pub mod zz_generated_read_typed_documents;
@@ -35,6 +36,8 @@ pub mod zz_generated_yaml_formatter;
 pub use zz_generated_embedded_documents as embedded_documents;
 
 pub use zz_generated_json_formatter as json_formatter;
+
+pub use zz_generated_name_formatter as name_formatter;
 
 pub use zz_generated_project_directory as project_directory;
 

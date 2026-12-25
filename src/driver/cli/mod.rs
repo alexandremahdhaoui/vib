@@ -51,14 +51,31 @@ impl GetDriver {
         input: crate::types::query::Query,
         format: crate::types::formatting::Format,
     ) -> Result<i32, DriverError> {
+        let is_one_item = input.names.len() == 1;
+
         let answer = self
             .controller
             .get(input)
             .map_err(|error| self.screen.error(Some("running get"), &error))?;
 
+        let data = if is_one_item {
+            let [only] = <[_; 1]>::try_from(answer).map_err(|others| {
+                let mistake = std::io::Error::other(format!(
+                    "one value in names selects one item, and the answer holds {}",
+                    others.len()
+                ));
+
+                self.screen.error(Some("running get"), &mistake)
+            })?;
+
+            only.into()
+        } else {
+            answer.into()
+        };
+
         let text = self
             .formatting
-            .formatted(self.screen.without_secrets(answer.into()), format)
+            .formatted(self.screen.without_secrets(data), format)
             .map_err(|error| self.screen.error(Some("running get"), &error))?;
 
         self.screen.print_formatted(&text)?;

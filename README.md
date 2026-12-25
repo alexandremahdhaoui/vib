@@ -13,7 +13,7 @@ holds the old program in Go, which stores its files in other directories.
 | Command | State | Effect |
 |---|---|---|
 | `render` | works | prints the shell text of a profile or of one set |
-| `get` | works | prints the resources of one kind as YAML, JSON or a table |
+| `get` | works | prints the resources of one kind as a table, as names, as JSON or as YAML |
 | `grep` | works | prints each line of your files that fits a regular expression |
 | `lint` | works | checks your files and prints the file, line and column of each mistake it finds |
 | `lsp` | works | shows the same mistakes inside an editor |
@@ -40,7 +40,7 @@ these commands in the directory of this README.
 
 ```sh
 vib lint examples
-vib get expressionset --output=table --namespace=example --resources-dir=examples/resources
+vib get expressionset --namespace=example --resources-dir=examples/resources
 ```
 
 ```text

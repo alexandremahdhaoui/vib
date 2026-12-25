@@ -36,9 +36,11 @@ commands:
       - names
     calls: Resource.get
     formatting:
-      default: yaml
+      default: table
+      selectedBy: names
       formats:
         - json
+        - name
         - table
         - yaml
       columns:

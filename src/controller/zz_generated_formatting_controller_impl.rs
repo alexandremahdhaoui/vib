@@ -22,6 +22,7 @@ use crate::types::formatting::{Data, Format};
 
 pub struct FormattingControllerPorts {
     pub json: Arc<dyn Formatter>,
+    pub name: Arc<dyn Formatter>,
     pub table: Arc<dyn Formatter>,
     pub yaml: Arc<dyn Formatter>,
 }
@@ -40,6 +41,7 @@ impl FormattingController for FormattingControllerImpl {
     fn formatted(&self, data: Data, format: Format) -> Result<String, ControllerError> {
         let formatter = match format {
             Format::Json => &self.ports.json,
+            Format::Name => &self.ports.name,
             Format::Table => &self.ports.table,
             Format::Yaml => &self.ports.yaml,
         };

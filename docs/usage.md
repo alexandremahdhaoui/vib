@@ -5,10 +5,13 @@
 | Command | Effect |
 |---|---|
 | `vib render KIND NAME` | prints the shell text of a profile or of an expression set |
-| `vib get KIND [NAME]...` | prints the resources of one kind, sorted by name. `--output` chooses `json`, `table` or `yaml` |
+| `vib get KIND [NAME]...` | prints the resources of one kind as a table, sorted by name. `--output` chooses `json`, `name`, `table` or `yaml` |
 | `vib grep PATTERN` | prints every line of the resource files that fits a regular expression |
 | `vib lint DIRECTORY` | checks the resource files of one repository or of all repositories in the directory and prints the mistakes |
 | `vib lsp` | starts the language server, and an editor runs this command |
+
+`vib get` with exactly one name prints one object as `json` and as `yaml`. Without
+a name and with several names, both formats print a list.
 
 A namespace is one git repository in `~/.local/share/vib`, and its files stand in
 the directory `resources`. `vib render`, `vib get` and `vib grep` need the name of

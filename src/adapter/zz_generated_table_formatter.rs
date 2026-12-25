@@ -92,18 +92,9 @@ fn declared(columns: &[Column], items: &[Data]) -> String {
 }
 
 fn value_at(item: &Data, place: &[&str]) -> String {
-    place
-        .iter()
-        .try_fold(item, |holder, name| field(holder, name))
+    item.at(place)
         .and_then(Data::in_one_line)
         .unwrap_or_else(|| MISSING.to_string())
-}
-
-fn field<'a>(item: &'a Data, name: &str) -> Option<&'a Data> {
-    match item {
-        Data::Record(fields) => fields.get(name),
-        _ => None,
-    }
 }
 
 fn cells(item: &Data) -> BTreeMap<&str, String> {

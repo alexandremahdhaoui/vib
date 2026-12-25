@@ -27,6 +27,7 @@ files:
   - src/adapter/mod.rs
   - src/adapter/zz_generated_embedded_documents.rs
   - src/adapter/zz_generated_json_formatter.rs
+  - src/adapter/zz_generated_name_formatter.rs
   - src/adapter/zz_generated_project_directory.rs
   - src/adapter/zz_generated_read_file.rs
   - src/adapter/zz_generated_read_typed_documents.rs
@@ -74,11 +75,6 @@ files:
   - src/types/zz_generated_run.rs
   - src/types/zz_generated_search.rs
   - src/types/zz_generated_selection.rs
-  - src/types/zz_generated_shown_metadata.rs
-  - src/types/zz_generated_shown_reference.rs
-  - src/types/zz_generated_shown_resource.rs
-  - src/types/zz_generated_shown_spec.rs
-  - src/types/zz_generated_shown_template.rs
   - src/types/zz_generated_template.rs
   - src/types/zz_generated_text.rs
   - src/util/mod.rs

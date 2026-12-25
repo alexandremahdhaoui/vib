@@ -19,6 +19,7 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     Json,
+    Name,
     Table,
     Yaml,
 }
@@ -41,6 +42,7 @@ impl std::str::FromStr for Format {
     fn from_str(text: &str) -> Result<Self, String> {
         match text {
             "json" => Ok(Self::Json),
+            "name" => Ok(Self::Name),
             "table" => Ok(Self::Table),
             "yaml" => Ok(Self::Yaml),
             _ => Err(format!("the format {text:?} is unknown")),
@@ -97,6 +99,13 @@ impl Data {
             Self::List(items) => items,
             item => std::slice::from_ref(item),
         }
+    }
+
+    pub fn at(&self, place: &[&str]) -> Option<&Self> {
+        place.iter().try_fold(self, |holder, name| match holder {
+            Self::Record(fields) => fields.get(*name),
+            _ => None,
+        })
     }
 
     pub fn in_one_line(&self) -> Option<String> {

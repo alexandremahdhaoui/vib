@@ -97,8 +97,8 @@ static PROGRAM: Program = Program {
             flags: &[
             ],
             asks: false,
-            formats: &["json", "table", "yaml"],
-            format: "yaml",
+            formats: &["json", "name", "table", "yaml"],
+            format: "table",
         },
         Command {
             name: "grep",
@@ -248,6 +248,9 @@ fn run_get(arguments: &[String], format: &str) -> anyhow::Result<i32> {
     let formatting = Arc::new(vib::controller::FormattingControllerImpl::new(
         vib::controller::FormattingControllerPorts {
             json: Arc::new(vib::adapter::json_formatter::JsonFormatter),
+            name: Arc::new(vib::adapter::name_formatter::NameFormatter::new(&[
+                "metadata", "name",
+            ])),
             table: Arc::new(vib::adapter::table_formatter::TableFormatter::new(vec![
                 vib::adapter::table_formatter::Column {
                     title: "NAME",

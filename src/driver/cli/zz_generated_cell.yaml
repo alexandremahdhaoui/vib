@@ -30,11 +30,13 @@ provides:
           value: metadata.name
         - name: KIND
           value: kind
-        default: yaml
+        default: table
         formats:
         - json
+        - name
         - table
         - yaml
+        selectedBy: names
       input:
       - kind
       - names

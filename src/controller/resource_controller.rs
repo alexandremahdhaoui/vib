@@ -19,7 +19,6 @@ use regex::Regex;
 use crate::controller::{ControllerError, ResourceController, ResourceControllerImpl};
 use crate::types::expression_set::ExpressionSet;
 use crate::types::found_line::FoundLine;
-use crate::types::metadata::Metadata;
 use crate::types::query::Query;
 use crate::types::reference::Reference;
 use crate::types::resolver::Resolver;
@@ -28,11 +27,6 @@ use crate::types::resource::Resource;
 use crate::types::run::{ReadFile, TypedDocument};
 use crate::types::search::Search;
 use crate::types::selection::Selection;
-use crate::types::shown_metadata::ShownMetadata;
-use crate::types::shown_reference::ShownReference;
-use crate::types::shown_resource::ShownResource;
-use crate::types::shown_spec::ShownSpec;
-use crate::types::shown_template::ShownTemplate;
 use crate::types::text::Text;
 use crate::util::resource_mistakes::{mistakes_in, BUILT_IN_RESOLVERS, SYSTEM_NAMESPACE};
 use crate::util::shell_text::filled_template;
@@ -52,17 +46,14 @@ struct Form<'a> {
 }
 
 impl ResourceController for ResourceControllerImpl {
-    fn get(&self, input: Query) -> Result<Vec<ShownResource>, ControllerError> {
+    fn get(&self, input: Query) -> Result<Vec<Resource>, ControllerError> {
         let kind = input.kind.to_lowercase();
 
         if !KINDS.contains(&kind.as_str()) {
             return Err(ControllerError::kind_is_unknown(input.kind));
         }
 
-        let store = self.store()?;
-        let selected = store.selected(&kind, &input.names)?;
-
-        Ok(selected.into_iter().map(shown).collect())
+        self.store()?.selected(&kind, &input.names)
     }
 
     fn grep(&self, input: Search) -> Result<Vec<FoundLine>, ControllerError> {
@@ -148,7 +139,7 @@ impl Store {
         Ok(())
     }
 
-    fn selected(&self, kind: &str, names: &[String]) -> Result<Vec<&Resource>, ControllerError> {
+    fn selected(&self, kind: &str, names: &[String]) -> Result<Vec<Resource>, ControllerError> {
         let by_name: BTreeMap<&str, &Resource> = self
             .documents
             .iter()
@@ -173,7 +164,7 @@ impl Store {
         Ok(by_name
             .into_iter()
             .filter(|(name, _)| is_asked(name))
-            .map(|(_, resource)| resource)
+            .map(|(_, resource)| resource.clone())
             .collect())
     }
 
@@ -316,87 +307,6 @@ fn form_of_resolver(resolver: &Resolver) -> Form<'_> {
     }
 }
 
-fn shown(resource: &Resource) -> ShownResource {
-    let (api_version, kind, metadata, spec) = match resource {
-        Resource::ExpressionSet(set) => {
-            let spec = ShownSpec {
-                arbitrary_keys: set.spec.arbitrary_keys.clone(),
-                key_values: set.spec.key_values.clone(),
-                resolver_ref: Some(shown_reference(&set.spec.resolver_ref)),
-                ..empty_spec()
-            };
-
-            (&set.api_version, &set.kind, &set.metadata, spec)
-        }
-        Resource::Profile(profile) => {
-            let spec = ShownSpec {
-                refs: Some(profile.spec.refs.iter().map(shown_reference).collect()),
-                ..empty_spec()
-            };
-
-            (&profile.api_version, &profile.kind, &profile.metadata, spec)
-        }
-        Resource::Resolver(resolver) => (
-            &resolver.api_version,
-            &resolver.kind,
-            &resolver.metadata,
-            shown_resolver_spec(&resolver.spec),
-        ),
-    };
-
-    ShownResource {
-        api_version: api_version.clone(),
-        kind: kind.clone(),
-        metadata: shown_metadata(metadata),
-        spec,
-    }
-}
-
-fn shown_resolver_spec(spec: &ResolverSpec) -> ShownSpec {
-    match spec {
-        ResolverSpec::Fmt(resolver) => ShownSpec {
-            fmt: Some(ShownTemplate {
-                fmt_arguments: resolver.fmt.fmt_arguments.clone(),
-                template: resolver.fmt.template.clone(),
-            }),
-            r#type: Some(resolver.r#type.clone()),
-            ..empty_spec()
-        },
-        ResolverSpec::Plain(resolver) => ShownSpec {
-            plain: Some(resolver.plain),
-            r#type: Some(resolver.r#type.clone()),
-            ..empty_spec()
-        },
-    }
-}
-
-fn shown_metadata(metadata: &Metadata) -> ShownMetadata {
-    ShownMetadata {
-        annotations: metadata.annotations.clone(),
-        labels: metadata.labels.clone(),
-        name: metadata.name.clone(),
-    }
-}
-
-fn shown_reference(reference: &Reference) -> ShownReference {
-    ShownReference {
-        name: reference.name.clone(),
-        namespace: reference.namespace.clone(),
-    }
-}
-
-fn empty_spec() -> ShownSpec {
-    ShownSpec {
-        arbitrary_keys: None,
-        fmt: None,
-        key_values: None,
-        plain: None,
-        refs: None,
-        resolver_ref: None,
-        r#type: None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -406,6 +316,7 @@ mod tests {
     use crate::port::resource_reads::MockResourceReads;
     use crate::types::expression_set_spec::ExpressionSetSpec;
     use crate::types::fmt_resolver::FmtResolver;
+    use crate::types::metadata::Metadata;
     use crate::types::plain_resolver::PlainResolver;
     use crate::types::profile::Profile;
     use crate::types::profile_spec::ProfileSpec;
@@ -645,8 +556,8 @@ mod tests {
             .get(query)
             .map(|found| {
                 found
-                    .into_iter()
-                    .map(|resource| resource.metadata.name)
+                    .iter()
+                    .map(|resource| identity(resource).1.to_string())
                     .collect()
             })
             .map_err(|error| error.to_string())

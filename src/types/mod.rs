@@ -41,11 +41,6 @@ pub mod zz_generated_resource_ports;
 pub mod zz_generated_run;
 pub mod zz_generated_search;
 pub mod zz_generated_selection;
-pub mod zz_generated_shown_metadata;
-pub mod zz_generated_shown_reference;
-pub mod zz_generated_shown_resource;
-pub mod zz_generated_shown_spec;
-pub mod zz_generated_shown_template;
 pub mod zz_generated_template;
 pub mod zz_generated_text;
 
@@ -88,16 +83,6 @@ pub use zz_generated_run as run;
 pub use zz_generated_search as search;
 
 pub use zz_generated_selection as selection;
-
-pub use zz_generated_shown_metadata as shown_metadata;
-
-pub use zz_generated_shown_reference as shown_reference;
-
-pub use zz_generated_shown_resource as shown_resource;
-
-pub use zz_generated_shown_spec as shown_spec;
-
-pub use zz_generated_shown_template as shown_template;
 
 pub use zz_generated_template as template;
 

@@ -17,14 +17,14 @@
 use crate::controller::ControllerError;
 use crate::types::found_line::FoundLine;
 use crate::types::query::Query;
+use crate::types::resource::Resource;
 use crate::types::search::Search;
 use crate::types::selection::Selection;
-use crate::types::shown_resource::ShownResource;
 use crate::types::text::Text;
 
 #[cfg_attr(test, mockall::automock)]
 pub trait ResourceController: Send + Sync {
-    fn get(&self, input: Query) -> Result<Vec<ShownResource>, ControllerError>;
+    fn get(&self, input: Query) -> Result<Vec<Resource>, ControllerError>;
     fn grep(&self, input: Search) -> Result<Vec<FoundLine>, ControllerError>;
     fn render(&self, input: Selection) -> Result<Text, ControllerError>;
 }
