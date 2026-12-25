@@ -146,7 +146,7 @@ impl Reference {
 fn unread_namespace(reference: &Reference) -> Option<Mistake> {
     let namespace = reference.namespace.as_ref()?;
     let message = format!(
-        "cannot use resources from namespace \"{}\": a repository can only use its own resources",
+        "cannot use namespace \"{}\" here: remove \"namespace\" to use a resource of this repository",
         namespace.value
     );
 
@@ -448,11 +448,11 @@ mod tests {
             ),
             (
                 "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: git\n      namespace: team\n".to_string(),
-                "6:18-22 other-namespace: cannot use resources from namespace \"team\": a repository can only use its own resources",
+                "6:18-22 other-namespace: cannot use namespace \"team\" here: remove \"namespace\" to use a resource of this repository",
             ),
             (
                 "kind: ExpressionSet\nspec:\n  resolverRef:\n    name: fish\n    namespace: team\n".to_string(),
-                "5:16-20 other-namespace: cannot use resources from namespace \"team\": a repository can only use its own resources",
+                "5:16-20 other-namespace: cannot use namespace \"team\" here: remove \"namespace\" to use a resource of this repository",
             ),
         ] {
             assert_eq!(places_and_messages(&text), [want], "{text}");

@@ -14,7 +14,12 @@
 
 get_prints_the_complete_resources_of_one_kind_sorted_by_name:
   files:
-    resourcesDir/all.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/all.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Resolver
       metadata:
@@ -72,7 +77,12 @@ get_prints_the_complete_resources_of_one_kind_sorted_by_name:
           type: plain
 get_shows_the_asked_names_in_a_table:
   files:
-    resourcesDir/all.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/all.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Profile
       metadata:
@@ -106,7 +116,12 @@ get_shows_the_asked_names_in_a_table:
       server   Profile
 get_prints_one_object_without_a_list_for_one_name:
   files:
-    resourcesDir/all.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/all.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Profile
       metadata:
@@ -138,7 +153,12 @@ get_prints_one_object_without_a_list_for_one_name:
         - name: git
 get_prints_a_list_without_a_name_also_when_only_one_resource_exists:
   files:
-    resourcesDir/desk.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/desk.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Profile
       metadata:
@@ -160,7 +180,12 @@ get_prints_a_list_without_a_name_also_when_only_one_resource_exists:
           refs: []
 get_prints_only_the_names_for_a_script:
   files:
-    resourcesDir/all.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/all.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Profile
       metadata:
@@ -185,7 +210,12 @@ get_prints_only_the_names_for_a_script:
       server
 get_prints_an_empty_json_list_when_the_repository_has_no_resource_of_the_kind:
   files:
-    resourcesDir/desk.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/desk.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Profile
       metadata:
@@ -202,7 +232,12 @@ get_prints_an_empty_json_list_when_the_repository_has_no_resource_of_the_kind:
       []
 get_prints_every_part_of_a_set_as_json_and_leaves_out_empty_keys:
   files:
-    resourcesDir/all.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/all.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -274,7 +309,12 @@ get_prints_every_part_of_a_set_as_json_and_leaves_out_empty_keys:
       ]
 get_refuses_a_missing_name_beside_a_known_name:
   files:
-    resourcesDir/desk.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/desk.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Profile
       metadata:
@@ -290,10 +330,15 @@ get_refuses_a_missing_name_beside_a_known_name:
   expect:
     exit: 1
     stderr: |
-      vib: running get: cannot find profile "server"
+      vib: running get: cannot find profile "server" in namespace "private"
 grep_prints_each_line_that_fits_in_the_order_of_the_files:
   files:
-    resourcesDir/git.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/git.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -305,7 +350,7 @@ grep_prints_each_line_that_fits_in_the_order_of_the_files:
         keyValues:
           - gp: git push
           - gf: git push --force-with-lease
-    resourcesDir/note.yaml: |
+    dataDir/private/resources/note.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -324,9 +369,9 @@ grep_prints_each_line_that_fits_in_the_order_of_the_files:
     - "git.*push"
   expect:
     stdout: |
-      git.yaml:10:    - gp: git push
-      git.yaml:11:    - gf: git push --force-with-lease
-      note.yaml:12:        git push
+      private/resources/git.yaml:10:    - gp: git push
+      private/resources/git.yaml:11:    - gf: git push --force-with-lease
+      private/resources/note.yaml:12:        git push
 grep_refuses_a_wrong_pattern:
   run:
     - --namespace=private
@@ -371,7 +416,7 @@ lint_finds_each_mistake_in_every_namespace:
       {dataDir}/private/resources/morning.yaml:11:7: "morning" and "tea" must be separate list items, add a dash before "tea"
       {dataDir}/team/resources/laptop.yaml:5:3: the key "namespace" is unknown, the keys are annotations, labels, name
       {dataDir}/team/resources/laptop.yaml:9:13: expression set "git" is listed twice
-      {dataDir}/team/resources/laptop.yaml:11:18: cannot use resources from namespace "private": a repository can only use its own resources
+      {dataDir}/team/resources/laptop.yaml:11:18: cannot use namespace "private" here: remove "namespace" to use a resource of this repository
 lint_finds_each_entry_that_would_stop_the_entries_after_it:
   files:
     dataDir/private/resources/names.yaml: |
@@ -453,14 +498,19 @@ an_editor_marks_a_wrong_variable_name_while_the_user_types:
       findings: []
 render_refuses_two_resources_with_one_name:
   files:
-    resourcesDir/first.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/first.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Profile
       metadata:
         name: laptop
       spec:
         refs: []
-    resourcesDir/second.yaml: |
+    dataDir/private/resources/second.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Profile
       metadata:
@@ -475,7 +525,7 @@ render_refuses_two_resources_with_one_name:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid file second.yaml: profile "laptop" is already defined in first.yaml
+      vib: running render: invalid file private/resources/second.yaml: profile "laptop" is already defined in private/resources/first.yaml
 render_refuses_an_unknown_kind:
   run:
     - --namespace=private
@@ -486,7 +536,165 @@ render_refuses_an_unknown_kind:
     exit: 1
     stderr: |
       vib: running render: unknown kind "aliases", expected expressionset, profile or resolver
-render_refuses_a_missing_namespace_by_name:
+render_without_a_name_prints_the_profile_of_each_repository_in_the_order_of_the_config:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: team-a
+          address: git@github.com:team/setup.git
+          profile: linux
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/team-a/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: linux
+      spec:
+        refs:
+          - name: kubectl
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: kubectl
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - k: kubectl
+          - kgp: kubectl get pods
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: kubectl
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: kubectl
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - k: kubectl --context=home
+    dataDir/not-in-the-config/resources/broken.yaml: |
+      this file is no resource
+  run:
+    - render
+  expect:
+    stdout: |
+      alias k='kubectl'
+      alias kgp='kubectl get pods'
+      alias k='kubectl --context=home'
+render_with_a_namespace_prints_only_the_profile_of_this_repository:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: team-a
+          address: git@github.com:team/setup.git
+          profile: linux
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/team-a/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: linux
+      spec:
+        refs:
+          - name: kubectl
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: kubectl
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - k: kubectl
+  run:
+    - render
+    - --namespace=team-a
+  expect:
+    stdout: |
+      alias k='kubectl'
+get_without_a_namespace_reads_the_default_namespace:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/laptop.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs: []
+  run:
+    - get
+    - profile
+    - --output=name
+  expect:
+    stdout: |
+      laptop
+grep_without_a_namespace_reads_the_default_namespace:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/laptop.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs: []
+  run:
+    - grep
+    - laptop
+  expect:
+    stdout: |
+      private/resources/laptop.yaml:4:  name: laptop
+get_refuses_a_missing_kind:
+  run:
+    - get
+  expect:
+    exit: 1
+    stderr: |
+      vib: running get: missing kind, expected expressionset, profile or resolver
+render_refuses_a_config_without_repositories:
+  run:
+    - render
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: no repositories configured, add repositories to the config file
+render_refuses_a_missing_namespace:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
   run:
     - render
     - profile
@@ -494,10 +702,51 @@ render_refuses_a_missing_namespace_by_name:
   expect:
     exit: 1
     stderr: |
-      vib: loading the configuration: resolving namespace: set it with --namespace, VIB_NAMESPACE or the config file
+      vib: running render: no namespace selected, use --namespace or set defaultNamespace in the config file
+render_refuses_a_namespace_that_is_not_in_the_config:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: team-a
+          address: git@github.com:team/setup.git
+          profile: linux
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+  run:
+    - render
+    - --namespace=team-b
+  expect:
+    exit: 1
+    stderr: |
+      vib: running render: unknown namespace "team-b", expected team-a, private
+render_refuses_a_repository_without_a_profile:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+  run:
+    - render
+  expect:
+    exit: 1
+    stderr: |
+      vib: loading the configuration: reading config file "{homeDir}/.config/vib/config.yaml": line 2 column 5: missing field `profile`
+       --> <input>:2:5
+        |
+      1 | repositories:
+      2 |   - namespace: private
+        |     ^ missing field `profile`
+      3 |     address: git@github.com:you/your-setup.git
+        |
 render_alias_plain_value:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -518,7 +767,12 @@ render_alias_plain_value:
       alias gs='git status'
 render_alias_double_quotes:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -539,7 +793,12 @@ render_alias_double_quotes:
       alias greet='echo "ready to ship"'
 render_alias_single_quotes:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -560,7 +819,12 @@ render_alias_single_quotes:
       alias greet='echo '\''ready to ship'\'''
 render_alias_dollar_sign:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -581,7 +845,12 @@ render_alias_dollar_sign:
       alias home='cd $HOME/work'
 render_alias_backslash:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -602,7 +871,12 @@ render_alias_backslash:
       alias dots='grep -F a\.b'
 render_alias_tab:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -622,7 +896,12 @@ render_alias_tab:
     stdout: "alias columns='echo \"left\tright\"'\n"
 render_alias_newline:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -646,7 +925,12 @@ render_alias_newline:
       echo two'
 render_alias_accents:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -667,7 +951,12 @@ render_alias_accents:
       alias menu='echo café déjà goûté'
 render_alias_emoji:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -688,7 +977,12 @@ render_alias_emoji:
       alias launch='echo 🚀 done'
 render_alias_percent_sign:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -709,7 +1003,12 @@ render_alias_percent_sign:
       alias now='date +%s'
 render_function_plain_value:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -732,7 +1031,12 @@ render_function_plain_value:
       }
 render_function_double_quotes:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -755,7 +1059,12 @@ render_function_double_quotes:
       }
 render_function_single_quotes:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -778,7 +1087,12 @@ render_function_single_quotes:
       }
 render_function_dollar_sign:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -801,7 +1115,12 @@ render_function_dollar_sign:
       }
 render_function_backslash:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -824,7 +1143,12 @@ render_function_backslash:
       }
 render_function_tab:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -844,7 +1168,12 @@ render_function_tab:
     stdout: "function greet() {\necho \"left\tright\"\n}\n"
 render_function_accents:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -867,7 +1196,12 @@ render_function_accents:
       }
 render_function_emoji:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -890,7 +1224,12 @@ render_function_emoji:
       }
 render_function_all_arguments:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -913,7 +1252,12 @@ render_function_all_arguments:
       }
 render_function_multi_line:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -951,7 +1295,12 @@ render_function_multi_line:
       }
 render_function_here_document:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -979,7 +1328,12 @@ render_function_here_document:
       }
 render_function_trailing_comment:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1002,7 +1356,12 @@ render_function_trailing_comment:
       }
 render_function_empty_value:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1021,10 +1380,15 @@ render_function_empty_value:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid file expressionset.sample.yaml:7:7: function "later" is empty, which is a syntax error in bash
+      vib: running render: invalid file private/resources/expressionset.sample.yaml:7:7: function "later" is empty, which is a syntax error in bash
 render_environment_plain_value:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1045,7 +1409,12 @@ render_environment_plain_value:
       APP_MODE="debug"
 render_environment_double_quotes:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1066,7 +1435,12 @@ render_environment_double_quotes:
       APP_TITLE="the \"blue\" build"
 render_environment_single_quotes:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1087,7 +1461,12 @@ render_environment_single_quotes:
       APP_TITLE="it's ready"
 render_environment_dollar_sign:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1110,7 +1489,12 @@ render_environment_dollar_sign:
       PROJECT_BIN="$PROJECT_ROOT/bin:${PROJECT_ROOT}/tools"
 render_environment_command_substitution:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1131,7 +1515,12 @@ render_environment_command_substitution:
       BRANCH="$(printf %s main)"
 render_environment_command_substitution_with_quotes:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1152,7 +1541,12 @@ render_environment_command_substitution_with_quotes:
       BRANCH="$(printf "%s" main)"
 render_environment_backticks:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1173,7 +1567,12 @@ render_environment_backticks:
       BRANCH="`printf %s main`"
 render_environment_backslash:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1194,7 +1593,12 @@ render_environment_backslash:
       SHARE="C:\\work\\new"
 render_environment_backslash_before_dollar:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1217,7 +1621,12 @@ render_environment_backslash_before_dollar:
       PRICE="costs \\$PROJECT_ROOT"
 render_environment_tab:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1237,7 +1646,12 @@ render_environment_tab:
     stdout: "COLUMNS_TEXT=\"left\tright\"\n"
 render_environment_newline:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1261,7 +1675,12 @@ render_environment_newline:
       two"
 render_environment_accents:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1282,7 +1701,12 @@ render_environment_accents:
       MENU="café déjà goûté"
 render_environment_emoji:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1303,7 +1727,12 @@ render_environment_emoji:
       STATUS_ICON="🚀 done"
 render_environment_joined_emoji:
   files:
-    resourcesDir/expressionset.sample.yaml: "apiVersion: vib.amahdha.com/v1alpha1\nkind: ExpressionSet\nmetadata:\n  name: sample\nspec:\n  keyValues:\n    - ROLE_ICON: \"👩‍💻\"\n  resolverRef:\n    name: environment\n    namespace: vib-system\n"
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: "apiVersion: vib.amahdha.com/v1alpha1\nkind: ExpressionSet\nmetadata:\n  name: sample\nspec:\n  keyValues:\n    - ROLE_ICON: \"👩‍💻\"\n  resolverRef:\n    name: environment\n    namespace: vib-system\n"
   run:
     - --namespace=private
     - render
@@ -1313,7 +1742,12 @@ render_environment_joined_emoji:
     stdout: "ROLE_ICON=\"👩‍💻\"\n"
 render_environment_no_break_space:
   files:
-    resourcesDir/expressionset.sample.yaml: "apiVersion: vib.amahdha.com/v1alpha1\nkind: ExpressionSet\nmetadata:\n  name: sample\nspec:\n  keyValues:\n    - PRICE_TEXT: \"10 km\"\n  resolverRef:\n    name: environment\n    namespace: vib-system\n"
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: "apiVersion: vib.amahdha.com/v1alpha1\nkind: ExpressionSet\nmetadata:\n  name: sample\nspec:\n  keyValues:\n    - PRICE_TEXT: \"10 km\"\n  resolverRef:\n    name: environment\n    namespace: vib-system\n"
   run:
     - --namespace=private
     - render
@@ -1323,7 +1757,12 @@ render_environment_no_break_space:
     stdout: "PRICE_TEXT=\"10 km\"\n"
 render_environment_exported_plain_value:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1345,7 +1784,12 @@ render_environment_exported_plain_value:
       export APP_MODE
 render_environment_exported_double_quotes:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1367,7 +1811,12 @@ render_environment_exported_double_quotes:
       export APP_TITLE
 render_environment_exported_single_quotes:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1389,7 +1838,12 @@ render_environment_exported_single_quotes:
       export APP_TITLE
 render_environment_exported_dollar_sign:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1414,7 +1868,12 @@ render_environment_exported_dollar_sign:
       export PROJECT_BIN
 render_environment_exported_command_substitution:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1436,7 +1895,12 @@ render_environment_exported_command_substitution:
       export BRANCH
 render_environment_exported_command_substitution_with_quotes:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1458,7 +1922,12 @@ render_environment_exported_command_substitution_with_quotes:
       export BRANCH
 render_environment_exported_backticks:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1480,7 +1949,12 @@ render_environment_exported_backticks:
       export BRANCH
 render_environment_exported_backslash:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1502,7 +1976,12 @@ render_environment_exported_backslash:
       export SHARE
 render_environment_exported_backslash_before_dollar:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1527,7 +2006,12 @@ render_environment_exported_backslash_before_dollar:
       export PRICE
 render_environment_exported_tab:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1547,7 +2031,12 @@ render_environment_exported_tab:
     stdout: "COLUMNS_TEXT=\"left\tright\"\nexport COLUMNS_TEXT\n"
 render_environment_exported_newline:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1572,7 +2061,12 @@ render_environment_exported_newline:
       export LINES_TEXT
 render_environment_exported_accents:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1594,7 +2088,12 @@ render_environment_exported_accents:
       export MENU
 render_environment_exported_emoji:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1616,7 +2115,12 @@ render_environment_exported_emoji:
       export STATUS_ICON
 render_environment_exported_joined_emoji:
   files:
-    resourcesDir/expressionset.sample.yaml: "apiVersion: vib.amahdha.com/v1alpha1\nkind: ExpressionSet\nmetadata:\n  name: sample\nspec:\n  keyValues:\n    - ROLE_ICON: \"👩‍💻\"\n  resolverRef:\n    name: environment-exported\n    namespace: vib-system\n"
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: "apiVersion: vib.amahdha.com/v1alpha1\nkind: ExpressionSet\nmetadata:\n  name: sample\nspec:\n  keyValues:\n    - ROLE_ICON: \"👩‍💻\"\n  resolverRef:\n    name: environment-exported\n    namespace: vib-system\n"
   run:
     - --namespace=private
     - render
@@ -1626,7 +2130,12 @@ render_environment_exported_joined_emoji:
     stdout: "ROLE_ICON=\"👩‍💻\"\nexport ROLE_ICON\n"
 render_environment_exported_no_break_space:
   files:
-    resourcesDir/expressionset.sample.yaml: "apiVersion: vib.amahdha.com/v1alpha1\nkind: ExpressionSet\nmetadata:\n  name: sample\nspec:\n  keyValues:\n    - PRICE_TEXT: \"10 km\"\n  resolverRef:\n    name: environment-exported\n    namespace: vib-system\n"
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: "apiVersion: vib.amahdha.com/v1alpha1\nkind: ExpressionSet\nmetadata:\n  name: sample\nspec:\n  keyValues:\n    - PRICE_TEXT: \"10 km\"\n  resolverRef:\n    name: environment-exported\n    namespace: vib-system\n"
   run:
     - --namespace=private
     - render
@@ -1636,7 +2145,12 @@ render_environment_exported_no_break_space:
     stdout: "PRICE_TEXT=\"10 km\"\nexport PRICE_TEXT\n"
 render_environment_invalid_variable_name:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1655,10 +2169,15 @@ render_environment_invalid_variable_name:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid file expressionset.sample.yaml:7:7: invalid variable name "my-mode": only letters, digits and _ are allowed, and it cannot start with a digit
+      vib: running render: invalid file private/resources/expressionset.sample.yaml:7:7: invalid variable name "my-mode": only letters, digits and _ are allowed, and it cannot start with a digit
 render_plain_plain_value:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1679,7 +2198,12 @@ render_plain_plain_value:
       RESULT=ready
 render_plain_double_quotes:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1700,7 +2224,12 @@ render_plain_double_quotes:
       RESULT="ready to ship"
 render_plain_single_quotes:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1721,7 +2250,12 @@ render_plain_single_quotes:
       RESULT='ready to ship'
 render_plain_dollar_sign:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1742,7 +2276,12 @@ render_plain_dollar_sign:
       ROOT=/srv; RESULT="${ROOT}/bin"
 render_plain_backslash:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1763,7 +2302,12 @@ render_plain_backslash:
       RESULT=ready\ to\ ship
 render_plain_tab:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1783,7 +2327,12 @@ render_plain_tab:
     stdout: "RESULT='left\tright'\n"
 render_plain_newline:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1809,7 +2358,12 @@ render_plain_newline:
       fi
 render_plain_accents:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1830,7 +2384,12 @@ render_plain_accents:
       RESULT='café déjà goûté'
 render_plain_emoji:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1851,7 +2410,12 @@ render_plain_emoji:
       RESULT='🚀 done'
 render_plain_ignores_values:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1870,10 +2434,15 @@ render_plain_ignores_values:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid file expressionset.sample.yaml:7:7: the "plain" resolver ignores values, move this entry to arbitraryKeys
+      vib: running render: invalid file private/resources/expressionset.sample.yaml:7:7: the "plain" resolver ignores values, move this entry to arbitraryKeys
 render_arbitrary_keys_before_key_values:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1901,7 +2470,12 @@ render_arbitrary_keys_before_key_values:
       RESULT="${RESULT} fourth"
 render_arbitrary_keys_with_alias_resolver:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1922,10 +2496,15 @@ render_arbitrary_keys_with_alias_resolver:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid file expressionset.sample.yaml:7:7: alias "ls" is empty and would hide the ls command
+      vib: running render: invalid file private/resources/expressionset.sample.yaml:7:7: alias "ls" is empty and would hide the ls command
 render_declared_order:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1950,7 +2529,12 @@ render_declared_order:
       ALPHA="$MIDDLE-a"
 render_same_key_in_two_items:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1973,7 +2557,12 @@ render_same_key_in_two_items:
       alias ll='ls -la'
 render_two_keys_in_one_item:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -1994,10 +2583,15 @@ render_two_keys_in_one_item:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid file expressionset.sample.yaml:8:7: "ga", "gb" and "gd" must be separate list items, add a dash before "gb" and "gd"
+      vib: running render: invalid file private/resources/expressionset.sample.yaml:8:7: "ga", "gb" and "gd" must be separate list items, add a dash before "gb" and "gd"
 render_unknown_field_in_set:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2017,10 +2611,15 @@ render_unknown_field_in_set:
     exit: 1
     stderr: |
       vib: running render: invalid resource files:
-      {resourcesDir}/expressionset.sample.yaml:6:3: the key "keyvalue" is unknown, the keys are arbitraryKeys, keyValues, resolverRef, write keyValues
+      {dataDir}/private/resources/expressionset.sample.yaml:6:3: the key "keyvalue" is unknown, the keys are arbitraryKeys, keyValues, resolverRef, write keyValues
 render_resolver_ref_without_namespace:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2038,10 +2637,15 @@ render_resolver_ref_without_namespace:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid file expressionset.sample.yaml: cannot find resolver "alias"
+      vib: running render: invalid file private/resources/expressionset.sample.yaml: cannot find resolver "alias"
 render_missing_resolver:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2060,10 +2664,15 @@ render_missing_resolver:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid file expressionset.sample.yaml:9:11: unknown resolver "fish-abbreviation", expected alias, environment, environment-exported, function or plain
+      vib: running render: invalid file private/resources/expressionset.sample.yaml:9:11: unknown resolver "fish-abbreviation", expected alias, environment, environment-exported, function or plain
 render_unquoted_words_in_store:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2090,17 +2699,22 @@ render_unquoted_words_in_store:
     exit: 1
     stderr: |
       vib: running render: invalid resource files:
-      {resourcesDir}/expressionset.sample.yaml:7:16: the value on is true in YAML 1.1 and a text in YAML 1.2, write true to keep the old meaning or "on" for a text
-      {resourcesDir}/expressionset.sample.yaml:8:17: the value off is false in YAML 1.1 and a text in YAML 1.2, write false to keep the old meaning or "off" for a text
-      {resourcesDir}/expressionset.sample.yaml:9:17: the value yes is true in YAML 1.1 and a text in YAML 1.2, write true to keep the old meaning or "yes" for a text
-      {resourcesDir}/expressionset.sample.yaml:10:16: the value no is false in YAML 1.1 and a text in YAML 1.2, write false to keep the old meaning or "no" for a text
-      {resourcesDir}/expressionset.sample.yaml:11:18: the value true is no string, write a text, in quotes when it looks like a number
-      {resourcesDir}/expressionset.sample.yaml:12:18: the value null is no string, write a text, in quotes when it looks like a number
-      {resourcesDir}/expressionset.sample.yaml:13:19: the value ~ is no string, write a text, in quotes when it looks like a number
-      {resourcesDir}/expressionset.sample.yaml:14:7: the value is no string, write a text, in quotes when it looks like a number
+      {dataDir}/private/resources/expressionset.sample.yaml:7:16: the value on is true in YAML 1.1 and a text in YAML 1.2, write true to keep the old meaning or "on" for a text
+      {dataDir}/private/resources/expressionset.sample.yaml:8:17: the value off is false in YAML 1.1 and a text in YAML 1.2, write false to keep the old meaning or "off" for a text
+      {dataDir}/private/resources/expressionset.sample.yaml:9:17: the value yes is true in YAML 1.1 and a text in YAML 1.2, write true to keep the old meaning or "yes" for a text
+      {dataDir}/private/resources/expressionset.sample.yaml:10:16: the value no is false in YAML 1.1 and a text in YAML 1.2, write false to keep the old meaning or "no" for a text
+      {dataDir}/private/resources/expressionset.sample.yaml:11:18: the value true is no string, write a text, in quotes when it looks like a number
+      {dataDir}/private/resources/expressionset.sample.yaml:12:18: the value null is no string, write a text, in quotes when it looks like a number
+      {dataDir}/private/resources/expressionset.sample.yaml:13:19: the value ~ is no string, write a text, in quotes when it looks like a number
+      {dataDir}/private/resources/expressionset.sample.yaml:14:7: the value is no string, write a text, in quotes when it looks like a number
 render_unquoted_numbers_in_store:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2128,16 +2742,21 @@ render_unquoted_numbers_in_store:
     exit: 1
     stderr: |
       vib: running render: invalid resource files:
-      {resourcesDir}/expressionset.sample.yaml:7:13: the value 8080 is no string, write a text, in quotes when it looks like a number
-      {resourcesDir}/expressionset.sample.yaml:8:16: the value 1.10 is no string, write a text, in quotes when it looks like a number
-      {resourcesDir}/expressionset.sample.yaml:9:18: the value 0644 is no string, write a text, in quotes when it looks like a number
-      {resourcesDir}/expressionset.sample.yaml:10:14: the value 0x1f is no string, write a text, in quotes when it looks like a number
-      {resourcesDir}/expressionset.sample.yaml:11:14: the value 1e3 is no string, write a text, in quotes when it looks like a number
-      {resourcesDir}/expressionset.sample.yaml:12:12: the value 12345678901234567890 is no string, write a text, in quotes when it looks like a number
-      {resourcesDir}/expressionset.sample.yaml:15:16: the value 1_000 is 1000 in YAML 1.1 and a text in YAML 1.2, write 1000 to keep the old meaning or "1_000" for a text
+      {dataDir}/private/resources/expressionset.sample.yaml:7:13: the value 8080 is no string, write a text, in quotes when it looks like a number
+      {dataDir}/private/resources/expressionset.sample.yaml:8:16: the value 1.10 is no string, write a text, in quotes when it looks like a number
+      {dataDir}/private/resources/expressionset.sample.yaml:9:18: the value 0644 is no string, write a text, in quotes when it looks like a number
+      {dataDir}/private/resources/expressionset.sample.yaml:10:14: the value 0x1f is no string, write a text, in quotes when it looks like a number
+      {dataDir}/private/resources/expressionset.sample.yaml:11:14: the value 1e3 is no string, write a text, in quotes when it looks like a number
+      {dataDir}/private/resources/expressionset.sample.yaml:12:12: the value 12345678901234567890 is no string, write a text, in quotes when it looks like a number
+      {dataDir}/private/resources/expressionset.sample.yaml:15:16: the value 1_000 is 1000 in YAML 1.1 and a text in YAML 1.2, write 1000 to keep the old meaning or "1_000" for a text
 render_unquoted_keys_in_store:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2164,7 +2783,12 @@ render_unquoted_keys_in_store:
       alias 7='echo seven'
 render_profile_with_several_sets:
   files:
-    resourcesDir/expressionset.git.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.git.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2176,7 +2800,7 @@ render_profile_with_several_sets:
         resolverRef:
           name: alias
           namespace: vib-system
-    resourcesDir/expressionset.editor.yaml: |
+    dataDir/private/resources/expressionset.editor.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2187,7 +2811,7 @@ render_profile_with_several_sets:
         resolverRef:
           name: environment-exported
           namespace: vib-system
-    resourcesDir/expressionset.tools.yaml: |
+    dataDir/private/resources/expressionset.tools.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2198,7 +2822,7 @@ render_profile_with_several_sets:
         resolverRef:
           name: function
           namespace: vib-system
-    resourcesDir/profile.laptop.yaml: |
+    dataDir/private/resources/profile.laptop.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Profile
       metadata:
@@ -2224,7 +2848,12 @@ render_profile_with_several_sets:
       alias gd='git diff'
 render_profile_duplicate_ref:
   files:
-    resourcesDir/expressionset.git.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.git.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2236,7 +2865,7 @@ render_profile_duplicate_ref:
         resolverRef:
           name: alias
           namespace: vib-system
-    resourcesDir/expressionset.editor.yaml: |
+    dataDir/private/resources/expressionset.editor.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2247,7 +2876,7 @@ render_profile_duplicate_ref:
         resolverRef:
           name: environment-exported
           namespace: vib-system
-    resourcesDir/expressionset.tools.yaml: |
+    dataDir/private/resources/expressionset.tools.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2258,7 +2887,7 @@ render_profile_duplicate_ref:
         resolverRef:
           name: function
           namespace: vib-system
-    resourcesDir/profile.laptop.yaml: |
+    dataDir/private/resources/profile.laptop.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Profile
       metadata:
@@ -2276,10 +2905,15 @@ render_profile_duplicate_ref:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid file profile.laptop.yaml:9:13: expression set "git" is listed twice
+      vib: running render: invalid file private/resources/profile.laptop.yaml:9:13: expression set "git" is listed twice
 render_profile_missing_ref:
   files:
-    resourcesDir/expressionset.git.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.git.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2291,7 +2925,7 @@ render_profile_missing_ref:
         resolverRef:
           name: alias
           namespace: vib-system
-    resourcesDir/expressionset.editor.yaml: |
+    dataDir/private/resources/expressionset.editor.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2302,7 +2936,7 @@ render_profile_missing_ref:
         resolverRef:
           name: environment-exported
           namespace: vib-system
-    resourcesDir/expressionset.tools.yaml: |
+    dataDir/private/resources/expressionset.tools.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2313,7 +2947,7 @@ render_profile_missing_ref:
         resolverRef:
           name: function
           namespace: vib-system
-    resourcesDir/profile.laptop.yaml: |
+    dataDir/private/resources/profile.laptop.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Profile
       metadata:
@@ -2331,10 +2965,15 @@ render_profile_missing_ref:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid file profile.laptop.yaml: cannot find expression set "kubernetes"
+      vib: running render: invalid file private/resources/profile.laptop.yaml: cannot find expression set "kubernetes"
 render_profile_missing_namespace:
   files:
-    resourcesDir/expressionset.git.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.git.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2346,7 +2985,7 @@ render_profile_missing_namespace:
         resolverRef:
           name: alias
           namespace: vib-system
-    resourcesDir/expressionset.editor.yaml: |
+    dataDir/private/resources/expressionset.editor.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2357,7 +2996,7 @@ render_profile_missing_namespace:
         resolverRef:
           name: environment-exported
           namespace: vib-system
-    resourcesDir/expressionset.tools.yaml: |
+    dataDir/private/resources/expressionset.tools.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2368,7 +3007,7 @@ render_profile_missing_namespace:
         resolverRef:
           name: function
           namespace: vib-system
-    resourcesDir/profile.laptop.yaml: |
+    dataDir/private/resources/profile.laptop.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Profile
       metadata:
@@ -2385,10 +3024,15 @@ render_profile_missing_namespace:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid file profile.laptop.yaml:8:18: cannot use resources from namespace "team-a": a repository can only use its own resources
+      vib: running render: invalid file private/resources/profile.laptop.yaml:8:18: cannot use namespace "team-a" here: remove "namespace" to use a resource of this repository
 render_profile_with_old_field_set_refs:
   files:
-    resourcesDir/expressionset.git.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.git.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2400,7 +3044,7 @@ render_profile_with_old_field_set_refs:
         resolverRef:
           name: alias
           namespace: vib-system
-    resourcesDir/expressionset.editor.yaml: |
+    dataDir/private/resources/expressionset.editor.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2411,7 +3055,7 @@ render_profile_with_old_field_set_refs:
         resolverRef:
           name: environment-exported
           namespace: vib-system
-    resourcesDir/expressionset.tools.yaml: |
+    dataDir/private/resources/expressionset.tools.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2422,7 +3066,7 @@ render_profile_with_old_field_set_refs:
         resolverRef:
           name: function
           namespace: vib-system
-    resourcesDir/profile.laptop.yaml: |
+    dataDir/private/resources/profile.laptop.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Profile
       metadata:
@@ -2439,11 +3083,16 @@ render_profile_with_old_field_set_refs:
     exit: 1
     stderr: |
       vib: running render: invalid resource files:
-      {resourcesDir}/profile.laptop.yaml:5:1: the key "refs" is missing, add refs
-      {resourcesDir}/profile.laptop.yaml:6:3: the key "setRefs" is unknown, the keys are refs
+      {dataDir}/private/resources/profile.laptop.yaml:5:1: the key "refs" is missing, add refs
+      {dataDir}/private/resources/profile.laptop.yaml:6:3: the key "setRefs" is unknown, the keys are refs
 render_profile_refs_as_plain_text:
   files:
-    resourcesDir/expressionset.git.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.git.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2455,7 +3104,7 @@ render_profile_refs_as_plain_text:
         resolverRef:
           name: alias
           namespace: vib-system
-    resourcesDir/expressionset.editor.yaml: |
+    dataDir/private/resources/expressionset.editor.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2466,7 +3115,7 @@ render_profile_refs_as_plain_text:
         resolverRef:
           name: environment-exported
           namespace: vib-system
-    resourcesDir/expressionset.tools.yaml: |
+    dataDir/private/resources/expressionset.tools.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2477,7 +3126,7 @@ render_profile_refs_as_plain_text:
         resolverRef:
           name: function
           namespace: vib-system
-    resourcesDir/profile.laptop.yaml: |
+    dataDir/private/resources/profile.laptop.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Profile
       metadata:
@@ -2494,10 +3143,15 @@ render_profile_refs_as_plain_text:
     exit: 1
     stderr: |
       vib: running render: invalid resource files:
-      {resourcesDir}/profile.laptop.yaml:7:7: the value git is no object, write keys with values
+      {dataDir}/private/resources/profile.laptop.yaml:7:7: the value git is no object, write keys with values
 render_profile_with_broken_neighbour:
   files:
-    resourcesDir/expressionset.git.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.git.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2509,7 +3163,7 @@ render_profile_with_broken_neighbour:
         resolverRef:
           name: alias
           namespace: vib-system
-    resourcesDir/expressionset.draft.yaml: |
+    dataDir/private/resources/expressionset.draft.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2519,7 +3173,7 @@ render_profile_with_broken_neighbour:
         resolverRef:
           name: alias
           namespace: vib-system
-    resourcesDir/profile.laptop.yaml: |
+    dataDir/private/resources/profile.laptop.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Profile
       metadata:
@@ -2536,10 +3190,15 @@ render_profile_with_broken_neighbour:
     exit: 1
     stderr: |
       vib: running render: invalid resource files:
-      {resourcesDir}/expressionset.draft.yaml:6:14: the value later is no array, write a list, each entry starts with a dash
+      {dataDir}/private/resources/expressionset.draft.yaml:6:14: the value later is no array, write a list, each entry starts with a dash
 render_profile_with_backup_file_in_store:
   files:
-    resourcesDir/expressionset.git.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.git.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2551,7 +3210,7 @@ render_profile_with_backup_file_in_store:
         resolverRef:
           name: alias
           namespace: vib-system
-    resourcesDir/expressionset.git.yaml.bak: |
+    dataDir/private/resources/expressionset.git.yaml.bak: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2562,7 +3221,7 @@ render_profile_with_backup_file_in_store:
         resolverRef:
           name: alias
           namespace: vib-system
-    resourcesDir/profile.laptop.yaml: |
+    dataDir/private/resources/profile.laptop.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Profile
       metadata:
@@ -2581,7 +3240,12 @@ render_profile_with_backup_file_in_store:
       alias gd='git diff'
 render_namespaces_render_one_set:
   files:
-    resourcesDir/expressionset.deploy.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.deploy.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2593,7 +3257,7 @@ render_namespaces_render_one_set:
           name: function
           namespace: vib-system
   run:
-    - --namespace=team-b
+    - --namespace=private
     - render
     - expressionset
     - deploy
@@ -2604,7 +3268,12 @@ render_namespaces_render_one_set:
       }
 render_namespaces_set_without_namespace_field:
   files:
-    resourcesDir/profile.laptop.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/profile.laptop.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Profile
       metadata:
@@ -2621,10 +3290,15 @@ render_namespaces_set_without_namespace_field:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid file profile.laptop.yaml:8:18: cannot use resources from namespace "team-a": a repository can only use its own resources
+      vib: running render: invalid file private/resources/profile.laptop.yaml:8:18: cannot use namespace "team-a" here: remove "namespace" to use a resource of this repository
 render_custom_resolver_with_s:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2634,7 +3308,7 @@ render_custom_resolver_with_s:
           - EDITOR: "vim"
         resolverRef:
           name: custom
-    resourcesDir/resolver.custom.yaml: |
+    dataDir/private/resources/resolver.custom.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Resolver
       metadata:
@@ -2656,7 +3330,12 @@ render_custom_resolver_with_s:
       export EDITOR='vim'
 render_custom_resolver_with_q:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2668,7 +3347,7 @@ render_custom_resolver_with_q:
           - BIN: "$ROOT/bin"
         resolverRef:
           name: custom
-    resourcesDir/resolver.custom.yaml: |
+    dataDir/private/resources/resolver.custom.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Resolver
       metadata:
@@ -2692,7 +3371,12 @@ render_custom_resolver_with_q:
       readonly BIN="$ROOT/bin"
 render_custom_resolver_with_q_and_newline:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2704,7 +3388,7 @@ render_custom_resolver_with_q_and_newline:
               two
         resolverRef:
           name: custom
-    resourcesDir/resolver.custom.yaml: |
+    dataDir/private/resources/resolver.custom.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Resolver
       metadata:
@@ -2727,7 +3411,12 @@ render_custom_resolver_with_q_and_newline:
       two"
 render_custom_resolver_with_double_percent:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2737,7 +3426,7 @@ render_custom_resolver_with_double_percent:
           - EDITOR: "vim"
         resolverRef:
           name: custom
-    resourcesDir/resolver.custom.yaml: |
+    dataDir/private/resources/resolver.custom.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Resolver
       metadata:
@@ -2759,7 +3448,12 @@ render_custom_resolver_with_double_percent:
       EDITOR='vim at 100%'
 render_custom_resolver_with_repeated_key:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2769,7 +3463,7 @@ render_custom_resolver_with_repeated_key:
           - EDITOR: "vim"
         resolverRef:
           name: custom
-    resourcesDir/resolver.custom.yaml: |
+    dataDir/private/resources/resolver.custom.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Resolver
       metadata:
@@ -2793,7 +3487,12 @@ render_custom_resolver_with_repeated_key:
       export EDITOR
 render_custom_resolver_with_too_few_arguments:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2803,7 +3502,7 @@ render_custom_resolver_with_too_few_arguments:
           - EDITOR: "vim"
         resolverRef:
           name: custom
-    resourcesDir/resolver.custom.yaml: |
+    dataDir/private/resources/resolver.custom.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Resolver
       metadata:
@@ -2822,10 +3521,15 @@ render_custom_resolver_with_too_few_arguments:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid file resolver.custom.yaml:8:15: the template has 2 placeholders, but fmtArguments has 1 entry
+      vib: running render: invalid file private/resources/resolver.custom.yaml:8:15: the template has 2 placeholders, but fmtArguments has 1 entry
 render_custom_resolver_with_too_many_arguments:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2835,7 +3539,7 @@ render_custom_resolver_with_too_many_arguments:
           - EDITOR: "vim"
         resolverRef:
           name: custom
-    resourcesDir/resolver.custom.yaml: |
+    dataDir/private/resources/resolver.custom.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Resolver
       metadata:
@@ -2855,10 +3559,15 @@ render_custom_resolver_with_too_many_arguments:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid file resolver.custom.yaml:8:15: the template has 1 placeholder, but fmtArguments has 2 entries
+      vib: running render: invalid file private/resources/resolver.custom.yaml:8:15: the template has 1 placeholder, but fmtArguments has 2 entries
 render_custom_resolver_with_unknown_argument:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2868,7 +3577,7 @@ render_custom_resolver_with_unknown_argument:
           - EDITOR: "vim"
         resolverRef:
           name: custom
-    resourcesDir/resolver.custom.yaml: |
+    dataDir/private/resources/resolver.custom.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Resolver
       metadata:
@@ -2889,10 +3598,15 @@ render_custom_resolver_with_unknown_argument:
     exit: 1
     stderr: |
       vib: running render: invalid resource files:
-      {resourcesDir}/resolver.custom.yaml:10:9: the value "name" is unknown, the values are key, value
+      {dataDir}/private/resources/resolver.custom.yaml:10:9: the value "name" is unknown, the values are key, value
 render_custom_resolver_with_unknown_verb:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2902,7 +3616,7 @@ render_custom_resolver_with_unknown_verb:
           - EDITOR: "vim"
         resolverRef:
           name: custom
-    resourcesDir/resolver.custom.yaml: |
+    dataDir/private/resources/resolver.custom.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Resolver
       metadata:
@@ -2922,10 +3636,15 @@ render_custom_resolver_with_unknown_verb:
   expect:
     exit: 1
     stderr: |
-      vib: running render: invalid file resolver.custom.yaml:8:15: unknown placeholder %d, expected %s, %q, %l or %%
+      vib: running render: invalid file private/resources/resolver.custom.yaml:8:15: unknown placeholder %d, expected %s, %q, %l or %%
 render_custom_resolver_of_type_exec:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2935,7 +3654,7 @@ render_custom_resolver_of_type_exec:
           - EDITOR: "vim"
         resolverRef:
           name: custom
-    resourcesDir/resolver.custom.yaml: |
+    dataDir/private/resources/resolver.custom.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Resolver
       metadata:
@@ -2953,10 +3672,15 @@ render_custom_resolver_of_type_exec:
     exit: 1
     stderr: |
       vib: running render: invalid resource files:
-      {resourcesDir}/resolver.custom.yaml:6:9: the type "exec" is unknown, the types are fmt, plain
+      {dataDir}/private/resources/resolver.custom.yaml:6:9: the type "exec" is unknown, the types are fmt, plain
 render_custom_resolver_of_type_gotemplate:
   files:
-    resourcesDir/expressionset.sample.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.sample.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2966,7 +3690,7 @@ render_custom_resolver_of_type_gotemplate:
           - EDITOR: "vim"
         resolverRef:
           name: custom
-    resourcesDir/resolver.custom.yaml: |
+    dataDir/private/resources/resolver.custom.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Resolver
       metadata:
@@ -2984,10 +3708,15 @@ render_custom_resolver_of_type_gotemplate:
     exit: 1
     stderr: |
       vib: running render: invalid resource files:
-      {resourcesDir}/resolver.custom.yaml:6:9: the type "gotemplate" is unknown, the types are fmt, plain
+      {dataDir}/private/resources/resolver.custom.yaml:6:9: the type "gotemplate" is unknown, the types are fmt, plain
 render_missing_profile:
   files:
-    resourcesDir/expressionset.git.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.git.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -2999,7 +3728,7 @@ render_missing_profile:
         resolverRef:
           name: alias
           namespace: vib-system
-    resourcesDir/expressionset.editor.yaml: |
+    dataDir/private/resources/expressionset.editor.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -3010,7 +3739,7 @@ render_missing_profile:
         resolverRef:
           name: environment-exported
           namespace: vib-system
-    resourcesDir/expressionset.tools.yaml: |
+    dataDir/private/resources/expressionset.tools.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -3029,7 +3758,7 @@ render_missing_profile:
   expect:
     exit: 1
     stderr: |
-      vib: running render: cannot find profile "desktop"
+      vib: running render: cannot find profile "desktop" in namespace "private"
 render_kind_without_renderer:
   run:
     - --namespace=vib-system
@@ -3042,7 +3771,12 @@ render_kind_without_renderer:
       vib: running render: cannot render a resolver, only a profile or an expression set
 render_without_name:
   files:
-    resourcesDir/expressionset.git.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.git.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -3054,7 +3788,7 @@ render_without_name:
         resolverRef:
           name: alias
           namespace: vib-system
-    resourcesDir/expressionset.editor.yaml: |
+    dataDir/private/resources/expressionset.editor.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -3065,7 +3799,7 @@ render_without_name:
         resolverRef:
           name: environment-exported
           namespace: vib-system
-    resourcesDir/expressionset.tools.yaml: |
+    dataDir/private/resources/expressionset.tools.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -3083,10 +3817,15 @@ render_without_name:
   expect:
     exit: 1
     stderr: |
-      vib: loading the configuration: resolving name: set it with the argument name, VIB_NAME or the config file
+      vib: running render: missing name of the profile, use vib render profile NAME
 render_with_flag_after_name:
   files:
-    resourcesDir/expressionset.git.yaml: |
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/expressionset.git.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
       metadata:
@@ -3098,7 +3837,7 @@ render_with_flag_after_name:
           name: alias
           namespace: vib-system
   run:
-    - --namespace=team-a
+    - --namespace=private
     - render
     - expressionset
     - git

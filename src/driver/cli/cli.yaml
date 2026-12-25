@@ -13,11 +13,17 @@
 # limitations under the License.
 
 parameters:
+  defaultNamespace:
+    type: string
+    default: ""
+    description: Namespace to use if you do not set --namespace
   kind:
     type: string
+    default: ""
     description: Kind of the resource, for example expressionset or profile
   name:
     type: string
+    default: ""
     description: Name of the resource
   names:
     type: array
@@ -25,9 +31,30 @@ parameters:
       type: string
     default: []
     description: Names of the resources to list, or all if you give no name
+  namespace:
+    type: string
+    default: ""
+    description: Namespace to use
   pattern:
     type: string
     description: Regular expression to search for
+  repositories:
+    type: array
+    items:
+      type: object
+      required:
+        - address
+        - namespace
+        - profile
+      properties:
+        address:
+          type: string
+        namespace:
+          type: string
+        profile:
+          type: string
+    default: []
+    description: Repositories that vib reads, with the profile to use from each one
 commands:
   get:
     description: List resources of one kind
@@ -55,7 +82,7 @@ commands:
     calls: Resource.grep
     print: "{path}:{line}:{text}"
   render:
-    description: Print the shell code of a profile or an expression set
+    description: Print the shell code of one resource, or of the profiles in your config file
     arguments:
       - kind
       - name

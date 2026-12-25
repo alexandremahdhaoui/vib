@@ -6,7 +6,8 @@ No command changes your files yet.
 
 | Command | Description |
 |---|---|
-| `vib render KIND NAME` | Print the shell code of a profile or an expression set |
+| `vib render` | Print the shell code of all profiles in your config file |
+| `vib render KIND NAME` | Print the shell code of one profile or expression set |
 | `vib get KIND [NAME]...` | List resources of one kind, sorted by name |
 | `vib grep PATTERN` | Search resource files with a regular expression |
 | `vib lint DIRECTORY` | Check the files of one repository, or of all repositories in a directory |
@@ -19,20 +20,50 @@ lower case.
 instead. If you give exactly one name, `json` and `yaml` print a single object.
 Otherwise they print a list.
 
+## Config file
+
+You can use several repositories at the same time, for example one of your own and one
+of your team. List them in `~/.config/vib/config.yaml`:
+
+```yaml
+defaultNamespace: private
+repositories:
+  - namespace: team-a
+    address: git@github.com:team/setup.git
+    profile: linux
+  - namespace: private
+    address: git@github.com:you/your-setup.git
+    profile: linux
+```
+
+| Key | Description |
+|---|---|
+| `defaultNamespace` | Namespace to use if you do not set `--namespace` |
+| `repositories` | The repositories that vib reads. vib ignores all other directories |
+| `namespace` | Name of the directory in `~/.local/share/vib` that contains the repository |
+| `address` | Address of the Git repository. No command uses it yet |
+| `profile` | Name of the profile to use from this repository |
+
+`vib render` prints the profiles in the order of the list. If two profiles define the
+same alias, the shell uses the last one. In this example, your own aliases override the
+aliases of your team.
+
 ## Namespaces
 
 A namespace is a Git repository in `~/.local/share/vib`. Its YAML files are in the
-`resources` directory of the repository. `render`, `get` and `grep` work on one
-namespace. You can set it in three ways:
+`resources` directory of the repository. `get`, `grep` and `render KIND NAME` work on
+one namespace, which is the first of these values that you set:
 
-- `namespace: private` in `~/.config/vib/config.yaml`
-- the environment variable `VIB_NAMESPACE`
-- the flag `--namespace`
+1. the flag `--namespace`
+2. the environment variable `VIB_NAMESPACE`
+3. `defaultNamespace` in the config file
+
+`vib render --namespace=team-a` prints only the profile of this repository.
 
 A repository can only use its own resources and the built-in resolvers. If a
 profile refers to an expression set from another namespace, `vib lint` reports an
 error, and the other commands stop. To fix it, copy the expression set into your
-repository.
+repository and remove `namespace` from the reference.
 
 ## Resolvers
 

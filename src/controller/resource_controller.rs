@@ -21,10 +21,11 @@ use crate::types::expression_set::ExpressionSet;
 use crate::types::found_line::FoundLine;
 use crate::types::query::Query;
 use crate::types::reference::Reference;
+use crate::types::repository::Repository;
 use crate::types::resolver::Resolver;
 use crate::types::resolver_spec::ResolverSpec;
 use crate::types::resource::Resource;
-use crate::types::run::{ReadFile, TypedDocument};
+use crate::types::run::{ReadFile, ReadTypedDocuments, TypedDocument};
 use crate::types::search::Search;
 use crate::types::selection::Selection;
 use crate::types::text::Text;
@@ -34,6 +35,7 @@ use crate::util::shell_text::filled_template;
 const KINDS: [&str; 3] = ["expressionset", "profile", "resolver"];
 
 struct Store {
+    namespace: String,
     texts: BTreeMap<String, String>,
     documents: Vec<TypedDocument<Resource>>,
 }
@@ -47,11 +49,21 @@ impl ResourceController for ResourceControllerImpl {
     fn get(&self, input: Query) -> Result<Vec<Resource>, ControllerError> {
         let kind = input.kind.to_lowercase();
 
+        if kind.is_empty() {
+            return Err(ControllerError::missing_kind());
+        }
+
         if !KINDS.contains(&kind.as_str()) {
             return Err(ControllerError::unknown_kind(input.kind));
         }
 
-        self.store()?.selected(&kind, &input.names)
+        let namespace = chosen(
+            &input.namespace,
+            &input.default_namespace,
+            &input.repositories,
+        )?;
+
+        self.store(namespace)?.selected(&kind, &input.names)
     }
 
     fn grep(&self, input: Search) -> Result<Vec<FoundLine>, ControllerError> {
@@ -62,7 +74,12 @@ impl ResourceController for ResourceControllerImpl {
             ControllerError::invalid_pattern(&input.pattern, reason.trim_start_matches("error: "))
         })?;
 
-        let store = self.store()?;
+        let namespace = chosen(
+            &input.namespace,
+            &input.default_namespace,
+            &input.repositories,
+        )?;
+        let store = self.store(namespace)?;
         let lines = store.texts.iter().flat_map(|(path, text)| {
             (1..).zip(text.lines()).map(|(line, text)| FoundLine {
                 path: path.clone(),
@@ -77,11 +94,27 @@ impl ResourceController for ResourceControllerImpl {
     fn render(&self, input: Selection) -> Result<Text, ControllerError> {
         let kind = input.kind.to_lowercase();
 
-        let text = match kind.as_str() {
-            "expressionset" => self.store()?.text_of_set(&input.name, None)?,
-            "profile" => self.store()?.text_of_profile(&input.name)?,
+        match kind.as_str() {
+            "" if input.name.is_empty() => return self.text_of_the_config(&input),
+            "expressionset" | "profile" if input.name.is_empty() => {
+                return Err(ControllerError::missing_name(kind));
+            }
+            "expressionset" | "profile" => {}
             "resolver" => return Err(ControllerError::resolver_has_no_shell_code()),
             _ => return Err(ControllerError::unknown_kind(input.kind)),
+        }
+
+        let namespace = chosen(
+            &input.namespace,
+            &input.default_namespace,
+            &input.repositories,
+        )?;
+        let store = self.store(namespace)?;
+
+        let text = if kind == "profile" {
+            store.text_of_profile(&input.name)?
+        } else {
+            store.text_of_set(&input.name, None)?
         };
 
         Ok(Text { text })
@@ -89,8 +122,32 @@ impl ResourceController for ResourceControllerImpl {
 }
 
 impl ResourceControllerImpl {
-    fn store(&self) -> Result<Store, ControllerError> {
-        let documents = self.reads.read_typed_documents_in_resources_dir()?;
+    fn text_of_the_config(&self, input: &Selection) -> Result<Text, ControllerError> {
+        if input.repositories.is_empty() || !input.namespace.is_empty() {
+            chosen(&input.namespace, "", &input.repositories)?;
+        }
+
+        let texts: Result<Vec<String>, ControllerError> = input
+            .repositories
+            .iter()
+            .filter(|entry| input.namespace.is_empty() || entry.namespace == input.namespace)
+            .map(|entry| {
+                self.store(&entry.namespace)?
+                    .text_of_profile(&entry.profile)
+            })
+            .collect();
+
+        Ok(Text {
+            text: texts?.join("\n"),
+        })
+    }
+
+    fn store(&self, namespace: &str) -> Result<Store, ControllerError> {
+        let documents = self
+            .reads
+            .read_typed_documents_in_data_dir(ReadTypedDocuments {
+                path: format!("{namespace}/resources"),
+            })?;
         let mut texts = BTreeMap::new();
 
         for document in &documents {
@@ -100,7 +157,7 @@ impl ResourceControllerImpl {
 
             let path = &document.path;
             let request = ReadFile { path: path.clone() };
-            let file = self.reads.read_file_in_resources_dir(request)?;
+            let file = self.reads.read_file_in_data_dir(request)?;
             let content = file.map(|file| file.content).unwrap_or_default();
             let text = String::from_utf8_lossy(&content).into_owned();
 
@@ -117,7 +174,11 @@ impl ResourceControllerImpl {
             texts.insert(path.clone(), text);
         }
 
-        let store = Store { texts, documents };
+        let store = Store {
+            namespace: namespace.to_string(),
+            texts,
+            documents,
+        };
         store.refuse_two_resources_with_one_name()?;
 
         Ok(store)
@@ -156,7 +217,7 @@ impl Store {
             .iter()
             .find(|name| !by_name.contains_key(name.as_str()))
         {
-            return Err(not_found(kind, missing, None));
+            return Err(self.not_found(kind, missing, None));
         }
 
         let is_asked = |name: &str| names.is_empty() || names.iter().any(|other| other == name);
@@ -178,13 +239,13 @@ impl Store {
                 }
                 _ => None,
             })
-            .ok_or_else(|| not_found("profile", name, None))?;
+            .ok_or_else(|| self.not_found("profile", name, None))?;
 
         let mut texts = Vec::new();
 
         for reference in &profile.spec.refs {
             if reference.namespace.is_some() {
-                return Err(not_found("expressionset", &reference.name, Some(path)));
+                return Err(self.not_found("expressionset", &reference.name, Some(path)));
             }
 
             texts.push(self.text_of_set(&reference.name, Some(path))?);
@@ -203,7 +264,7 @@ impl Store {
                 }
                 _ => None,
             })
-            .ok_or_else(|| not_found("expressionset", name, asked_by))?;
+            .ok_or_else(|| self.not_found("expressionset", name, asked_by))?;
 
         let form = self.form_of(&set.spec.resolver_ref, path)?;
 
@@ -250,7 +311,18 @@ impl Store {
             Some(_) => None,
         };
 
-        form.ok_or_else(|| not_found("resolver", &reference.name, Some(path)))
+        form.ok_or_else(|| self.not_found("resolver", &reference.name, Some(path)))
+    }
+
+    fn not_found(&self, kind: &str, name: &str, asked_by: Option<&str>) -> ControllerError {
+        let kind = readable(kind);
+
+        match asked_by {
+            None => ControllerError::resource_not_found(kind, name, &self.namespace),
+            Some(path) => {
+                ControllerError::invalid_file(format!("{path}: cannot find {kind} \"{name}\""))
+            }
+        }
     }
 }
 
@@ -266,15 +338,34 @@ impl Form<'_> {
     }
 }
 
-fn not_found(kind: &str, name: &str, asked_by: Option<&str>) -> ControllerError {
-    let kind = readable(kind);
+fn chosen<'a>(
+    namespace: &'a str,
+    default_namespace: &'a str,
+    repositories: &[Repository],
+) -> Result<&'a str, ControllerError> {
+    let wanted = if namespace.is_empty() {
+        default_namespace
+    } else {
+        namespace
+    };
+    let known: Vec<&str> = repositories
+        .iter()
+        .map(|repository| repository.namespace.as_str())
+        .collect();
 
-    match asked_by {
-        None => ControllerError::resource_not_found(kind, name),
-        Some(path) => {
-            ControllerError::invalid_file(format!("{path}: cannot find {kind} \"{name}\""))
-        }
+    if known.is_empty() {
+        return Err(ControllerError::no_repositories());
     }
+
+    if wanted.is_empty() {
+        return Err(ControllerError::no_namespace());
+    }
+
+    if !known.contains(&wanted) {
+        return Err(ControllerError::unknown_namespace(wanted, known.join(", ")));
+    }
+
+    Ok(wanted)
 }
 
 fn readable(kind: &str) -> &str {
@@ -395,8 +486,9 @@ mod tests {
         let mut reads = MockResourceReads::new();
 
         reads
-            .expect_read_typed_documents_in_resources_dir()
-            .returning(move || {
+            .expect_read_typed_documents_in_data_dir()
+            .withf(|request| request.path == "private/resources")
+            .returning(move |_| {
                 let document = |document: &Resource| TypedDocument {
                     path: "all.yaml".to_string(),
                     document: document.clone(),
@@ -405,24 +497,37 @@ mod tests {
                 Ok(resources.iter().map(document).collect())
             });
 
-        reads
-            .expect_read_file_in_resources_dir()
-            .returning(move |_| {
-                Ok(Some(FileContent {
-                    mode: 0o644,
-                    content: text.as_bytes().to_vec(),
-                }))
-            });
+        reads.expect_read_file_in_data_dir().returning(move |_| {
+            Ok(Some(FileContent {
+                mode: 0o644,
+                content: text.as_bytes().to_vec(),
+            }))
+        });
 
         ResourceControllerImpl::new(ResourceControllerPorts {
             reads: Arc::new(reads),
         })
     }
 
+    fn repositories() -> Vec<Repository> {
+        vec![repository("private", "laptop")]
+    }
+
+    fn repository(namespace: &str, profile: &str) -> Repository {
+        Repository {
+            address: String::new(),
+            namespace: namespace.to_string(),
+            profile: profile.to_string(),
+        }
+    }
+
     fn rendered(resources: Vec<Resource>, kind: &str, name: &str) -> Result<String, String> {
         let selection = Selection {
+            default_namespace: "private".to_string(),
             kind: kind.to_string(),
             name: name.to_string(),
+            namespace: String::new(),
+            repositories: repositories(),
         };
 
         vib(resources, "")
@@ -563,7 +668,11 @@ mod tests {
                 "Aliases",
                 "unknown kind \"Aliases\", expected expressionset, profile or resolver",
             ),
-            (vec![], "profile", "cannot find profile \"laptop\""),
+            (
+                vec![],
+                "profile",
+                "cannot find profile \"laptop\" in namespace \"private\"",
+            ),
             (
                 twice,
                 "profile",
@@ -584,8 +693,11 @@ mod tests {
             set("git", built_in("alias"), &[], &[]),
         ];
         let query = Query {
+            default_namespace: "team".to_string(),
             kind: kind.to_string(),
             names: names.iter().map(|name| name.to_string()).collect(),
+            namespace: "private".to_string(),
+            repositories: repositories(),
         };
 
         vib(resources, "")
@@ -629,12 +741,63 @@ mod tests {
         );
         assert_eq!(
             names_from_get("expressionset", &["git", "kubernetes"]),
-            Err("cannot find expression set \"kubernetes\"".to_string())
+            Err("cannot find expression set \"kubernetes\" in namespace \"private\"".to_string())
         );
         assert_eq!(
             names_from_get("profile", &["tools"]),
-            Err("cannot find profile \"tools\"".to_string())
+            Err("cannot find profile \"tools\" in namespace \"private\"".to_string())
         );
+        assert_eq!(
+            names_from_get("", &[]),
+            Err("missing kind, expected expressionset, profile or resolver".to_string())
+        );
+    }
+
+    #[test]
+    fn a_namespace_that_the_config_does_not_list_is_refused_with_the_known_ones() {
+        let two = vec![
+            repository("team-a", "linux"),
+            repository("private", "laptop"),
+        ];
+
+        assert_eq!(chosen("", "private", &two).ok(), Some("private"));
+        assert_eq!(chosen("team-a", "private", &two).ok(), Some("team-a"));
+
+        for (namespace, default_namespace, repositories, message) in [
+            (
+                "team-b",
+                "private",
+                two.as_slice(),
+                "unknown namespace \"team-b\", expected team-a, private",
+            ),
+            (
+                "",
+                "",
+                two.as_slice(),
+                "no namespace selected, use --namespace or set defaultNamespace in the config file",
+            ),
+            (
+                "private",
+                "private",
+                &[],
+                "no repositories configured, add repositories to the config file",
+            ),
+        ] {
+            assert_eq!(
+                chosen(namespace, default_namespace, repositories)
+                    .map_err(|error| error.to_string()),
+                Err(message.to_string())
+            );
+        }
+    }
+
+    fn search(pattern: &str) -> Search {
+        Search {
+            default_namespace: "private".to_string(),
+            namespace: String::new(),
+            pattern: pattern.to_string(),
+            repositories: repositories(),
+        }
     }
 
     #[test]
@@ -645,9 +808,7 @@ mod tests {
                 vec![profile("laptop", vec![])],
                 "# gs: git status\n# gp: git push\n",
             )
-            .grep(Search {
-                pattern: pattern.to_string(),
-            })
+            .grep(search(pattern))
             .map_err(|error| error.to_string())
         };
 
@@ -665,17 +826,13 @@ mod tests {
 
         assert_eq!(
             vib(vec![profile("laptop", vec![])], text)
-                .grep(Search {
-                    pattern: "git".to_string()
-                })
+                .grep(search("git"))
                 .map_err(|error| error.to_string()),
             Err("invalid file all.yaml:5:13: expression set \"git\" is listed twice".to_string())
         );
 
         let unreadable = vib(vec![profile("laptop", vec![])], "kind: Profile\n")
-            .grep(Search {
-                pattern: "git".to_string(),
-            })
+            .grep(search("git"))
             .map_err(|error| error.to_string());
 
         assert!(

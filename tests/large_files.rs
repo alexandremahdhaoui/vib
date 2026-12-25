@@ -19,6 +19,8 @@ use std::process::Command;
 
 const FOREIGN: &str = "apiVersion: vib.amahdha.com/v1alpha1\nkind: Profile\nmetadata:\n  name: laptop\nspec:\n  refs:\n    - name: git\n      namespace: team\n";
 
+const CONFIG: &str = "repositories:\n  - namespace: private\n    address: git@github.com:you/your-setup.git\n    profile: laptop\n";
+
 fn set(name: &str, entries: &str) -> String {
     format!("---\napiVersion: vib.amahdha.com/v1alpha1\nkind: ExpressionSet\nmetadata:\n  name: {name}\nspec:\n  resolverRef:\n    name: alias\n    namespace: vib-system\n  keyValues:\n{entries}")
 }
@@ -67,11 +69,13 @@ fn a_mistake_is_found_in_a_file_of_every_size() {
         )
         .expect("the test writes the resource file");
 
+        let config = home.join(".config/vib");
+
+        std::fs::create_dir_all(&config).expect("the directory of the config file is new");
+        std::fs::write(config.join("config.yaml"), CONFIG).expect("the test writes the config");
+
         let lint = printed_by_vib(&home, &["lint", &repository.to_string_lossy()]);
-        let render = printed_by_vib(
-            &home,
-            &["--namespace=private", "render", "profile", "laptop"],
-        );
+        let render = printed_by_vib(&home, &["render"]);
 
         std::fs::remove_dir_all(&home).expect("the test removes its home directory");
 
@@ -79,7 +83,7 @@ fn a_mistake_is_found_in_a_file_of_every_size() {
             assert_eq!(code, Some(1), "{name}: {printed}");
             assert!(
                 printed.contains(
-                    "all.yaml:8:18: cannot use resources from namespace \"team\": a repository can only use its own resources"
+                    "all.yaml:8:18: cannot use namespace \"team\" here: remove \"namespace\" to use a resource of this repository"
                 ),
                 "{name}: {printed}"
             );
