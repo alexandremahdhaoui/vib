@@ -17,9 +17,9 @@ kind: hexagonal
 version: 0.1.0
 description: Layers, config loader and main of the crate vib.
 language: rust
-generator: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/hexagonal-rust
+generator: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/hexagonal-rust@v0.61.0
 configGenerator:
-  engine: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/configgen-gen
+  engine: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/configgen-gen@v0.61.0
   outputDir: src/config
 openapi:
   specPath: ./api/resource.v1alpha1.yaml
