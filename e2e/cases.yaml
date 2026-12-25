@@ -133,7 +133,7 @@ lint_finds_each_entry_that_would_stop_the_entries_after_it:
   expect:
     exit: 1
     stdout: |
-      {dataDir}/private/resources/names.yaml:10:7: bash accepts no alias with the name g s, use letters, digits and _ - . , + : @ % ^ ! ~, and no - at the start
+      {dataDir}/private/resources/names.yaml:10:7: vib accepts no alias with the name g s, use letters, digits and _ - . , + : @ % ^ ! ~, and no - at the start
       {dataDir}/private/resources/open.yaml:10:13: the value opens ` and never closes it
       {dataDir}/private/resources/open.yaml:11:18: the value opens ${ and never closes it
       {dataDir}/private/resources/open.yaml:12:13: the value holds case inside $( ), and vib cannot be sure where the text ends, move the command into a function

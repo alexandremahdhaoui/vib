@@ -43,8 +43,9 @@ that holds `case`, `<<`, `$'` or a backtick, because vib cannot be sure where
 such a command ends. Move the command into a function and call the function
 inside `$( )`.
 
-vib does not know the full grammar of bash. A function with `if` and without
-`fi` passes `vib lint`, and bash then ignores every line after the function.
+vib does not know the full grammar of bash. A function with an open backtick,
+or with `if` and without `fi`, passes `vib lint`. bash then ignores every line
+after the function.
 
 ## Files of the crate
 

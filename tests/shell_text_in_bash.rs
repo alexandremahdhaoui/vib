@@ -158,6 +158,13 @@ fn each_copied_command_gives_the_value_that_bash_gives_without_vib() {
 }
 
 #[test]
+fn a_parenthesis_behind_the_process_number_starts_no_command() {
+    let quoted = double_quoted("$$(echo \")\")").expect("a text");
+
+    assert!(value_in_bash(&format!("A={quoted}")).ends_with("(echo \")\")"));
+}
+
+#[test]
 fn a_command_with_an_end_that_vib_cannot_find_is_refused_and_never_changed() {
     for command in REFUSED_COMMANDS {
         let refusal = double_quoted(&format!("$({command})")).expect_err(command);

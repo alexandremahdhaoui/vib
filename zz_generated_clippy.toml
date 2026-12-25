@@ -159,7 +159,7 @@ disallowed-methods = [
   { path = "std::path::Path::symlink_metadata", allow-invalid = true, reason = "a port of the kind readFile does this" },
   { path = "std::path::Path::try_exists", allow-invalid = true, reason = "a port of the kind readFile does this" },
   { path = "std::path::absolute", allow-invalid = true, reason = "only an adapter does this" },
-  { path = "std::process::Command::new", allow-invalid = true, reason = "a port of the kind gitBuildCommit or gitBuildMerge or gitClone or gitFetch or gitMoveBranch or gitPush or readCronTable or runProgram or writeCronTable does this" },
+  { path = "std::process::Command::new", allow-invalid = true, reason = "a port of the kind gitBuildCommit or gitBuildMerge or gitClone or gitFetch or gitMoveBranch or gitPush or readCronTable or readProgramOutput or runProgram or writeCronTable does this" },
   { path = "std::process::abort", allow-invalid = true, reason = "only an adapter does this" },
   { path = "std::process::exit", allow-invalid = true, reason = "only an adapter does this" },
   { path = "std::process::id", allow-invalid = true, reason = "only an adapter does this" },
@@ -208,7 +208,7 @@ disallowed-methods = [
   { path = "tokio::net::TcpStream::connect", allow-invalid = true, reason = "only an adapter does this" },
   { path = "tokio::net::UdpSocket::bind", allow-invalid = true, reason = "only an adapter does this" },
   { path = "tokio::net::lookup_host", allow-invalid = true, reason = "only an adapter does this" },
-  { path = "tokio::process::Command::new", allow-invalid = true, reason = "a port of the kind gitBuildCommit or gitBuildMerge or gitClone or gitFetch or gitMoveBranch or gitPush or readCronTable or runProgram or writeCronTable does this" },
+  { path = "tokio::process::Command::new", allow-invalid = true, reason = "a port of the kind gitBuildCommit or gitBuildMerge or gitClone or gitFetch or gitMoveBranch or gitPush or readCronTable or readProgramOutput or runProgram or writeCronTable does this" },
   { path = "tokio::spawn", allow-invalid = true, reason = "only an adapter does this" },
   { path = "tokio::task::spawn", allow-invalid = true, reason = "only an adapter does this" },
   { path = "tokio::task::spawn_blocking", allow-invalid = true, reason = "only an adapter does this" },
@@ -241,7 +241,7 @@ disallowed-types = [
   { path = "std::os::unix::net::UnixDatagram", allow-invalid = true, reason = "only an adapter does this" },
   { path = "std::os::unix::net::UnixListener", allow-invalid = true, reason = "only an adapter does this" },
   { path = "std::os::unix::net::UnixStream", allow-invalid = true, reason = "only an adapter does this" },
-  { path = "std::process::Command", allow-invalid = true, reason = "a port of the kind gitBuildCommit or gitBuildMerge or gitClone or gitFetch or gitMoveBranch or gitPush or readCronTable or runProgram or writeCronTable does this" },
+  { path = "std::process::Command", allow-invalid = true, reason = "a port of the kind gitBuildCommit or gitBuildMerge or gitClone or gitFetch or gitMoveBranch or gitPush or readCronTable or readProgramOutput or runProgram or writeCronTable does this" },
 ]
 
 disallowed-macros = [

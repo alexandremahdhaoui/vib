@@ -424,27 +424,16 @@ impl VibGrepConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: Vec<String> = Vec::new();
-        pairs.push(format!(
-            "{}:\"{}\"",
-            "\"dataDir\"",
-            json_escape(&self.data_dir)
-        ));
-        pairs.push(format!(
-            "{}:\"{}\"",
-            "\"namespace\"",
-            json_escape(&self.namespace)
-        ));
-        pairs.push(format!(
-            "{}:\"{}\"",
-            "\"pattern\"",
-            json_escape(&self.pattern)
-        ));
-        pairs.push(format!(
-            "{}:\"{}\"",
-            "\"resourcesDir\"",
-            json_escape(&self.resources_dir)
-        ));
+        let mut pairs: [String; 4] = [
+            format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
+            format!("{}:\"{}\"", "\"namespace\"", json_escape(&self.namespace)),
+            format!("{}:\"{}\"", "\"pattern\"", json_escape(&self.pattern)),
+            format!(
+                "{}:\"{}\"",
+                "\"resourcesDir\"",
+                json_escape(&self.resources_dir)
+            ),
+        ];
         pairs.sort();
 
         // Built by hand rather than with format! so the generator never has to
@@ -603,24 +592,17 @@ impl VibRenderConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: Vec<String> = Vec::new();
-        pairs.push(format!(
-            "{}:\"{}\"",
-            "\"dataDir\"",
-            json_escape(&self.data_dir)
-        ));
-        pairs.push(format!("{}:\"{}\"", "\"kind\"", json_escape(&self.kind)));
-        pairs.push(format!("{}:\"{}\"", "\"name\"", json_escape(&self.name)));
-        pairs.push(format!(
-            "{}:\"{}\"",
-            "\"namespace\"",
-            json_escape(&self.namespace)
-        ));
-        pairs.push(format!(
-            "{}:\"{}\"",
-            "\"resourcesDir\"",
-            json_escape(&self.resources_dir)
-        ));
+        let mut pairs: [String; 5] = [
+            format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
+            format!("{}:\"{}\"", "\"kind\"", json_escape(&self.kind)),
+            format!("{}:\"{}\"", "\"name\"", json_escape(&self.name)),
+            format!("{}:\"{}\"", "\"namespace\"", json_escape(&self.namespace)),
+            format!(
+                "{}:\"{}\"",
+                "\"resourcesDir\"",
+                json_escape(&self.resources_dir)
+            ),
+        ];
         pairs.sort();
 
         // Built by hand rather than with format! so the generator never has to
@@ -719,12 +701,11 @@ impl VibLspConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: Vec<String> = Vec::new();
-        pairs.push(format!(
+        let mut pairs: [String; 1] = [format!(
             "{}:\"{}\"",
             "\"handles\"",
             json_escape(&self.handles)
-        ));
+        )];
         pairs.sort();
 
         // Built by hand rather than with format! so the generator never has to
@@ -823,12 +804,11 @@ impl VibLintConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: Vec<String> = Vec::new();
-        pairs.push(format!(
+        let mut pairs: [String; 1] = [format!(
             "{}:\"{}\"",
             "\"projectDir\"",
             json_escape(&self.project_dir)
-        ));
+        )];
         pairs.sort();
 
         // Built by hand rather than with format! so the generator never has to

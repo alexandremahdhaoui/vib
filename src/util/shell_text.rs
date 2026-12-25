@@ -35,6 +35,8 @@ pub fn double_quoted(text: &str) -> Result<String, String> {
         let mut length = letter.len_utf8();
 
         match letter {
+            '$' if rest.starts_with("$$") => length = 2,
+            '$' if rest.starts_with("$[") => return Err(unsure("$[")),
             '$' if rest.starts_with("$(") => length = length_of_substitution(rest)?,
             '$' if rest.starts_with("${") => {
                 refuse_a_command_in_braces(rest)?;
@@ -114,6 +116,8 @@ fn length_of_substitution(text: &str) -> Result<usize, String> {
                 open.pop();
             }
             '"' => open.push(Open::DoubleQuote),
+            '$' if behind.starts_with('$') => length = 2,
+            '$' if behind.starts_with('[') => return Err(unsure("$[")),
             '$' if behind.starts_with('(') => {
                 open.push(Open::Parenthesis);
                 length = 2;
@@ -323,6 +327,8 @@ mod tests {
             ("$(echo ${ date; })", "a command inside ${ }"),
             ("${ date; }", "a command inside ${ }"),
             ("${x:-it's}", "' inside ${ }"),
+            ("cost $[1", "$["),
+            ("$(echo $[1)", "$["),
         ] {
             assert_eq!(double_quoted(text), Err(unsure(part)), "{text}");
         }

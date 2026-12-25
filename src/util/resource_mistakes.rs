@@ -202,7 +202,7 @@ fn wrong_entry(
         "alias" | "function" if !is_command_name(written) => Some(mistake_at(
             name,
             "command-name",
-            format!("bash accepts no {resolver} with the name {written}, use letters, digits and {SIGNS_IN_COMMAND_NAMES}, and no - at the start"),
+            format!("vib accepts no {resolver} with the name {written}, use letters, digits and {SIGNS_IN_COMMAND_NAMES}, and no - at the start"),
         )),
         "alias" if text.is_empty() => Some(mistake_at(
             name,
@@ -349,11 +349,11 @@ mod tests {
             ),
             (
                 set("function", "  keyValues:\n    - a b: echo\n"),
-                "7:7-10 command-name: bash accepts no function with the name a b, use letters, digits and _ - . , + : @ % ^ ! ~, and no - at the start",
+                "7:7-10 command-name: vib accepts no function with the name a b, use letters, digits and _ - . , + : @ % ^ ! ~, and no - at the start",
             ),
             (
                 set("alias", "  keyValues:\n    - x;echo hi: echo\n"),
-                "7:7-16 command-name: bash accepts no alias with the name x;echo hi, use letters, digits and _ - . , + : @ % ^ ! ~, and no - at the start",
+                "7:7-16 command-name: vib accepts no alias with the name x;echo hi, use letters, digits and _ - . , + : @ % ^ ! ~, and no - at the start",
             ),
             (
                 set("alias", "  keyValues:\n    - \"\": echo\n"),
