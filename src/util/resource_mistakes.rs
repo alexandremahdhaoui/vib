@@ -17,9 +17,20 @@ use std::collections::{HashMap, HashSet};
 use serde::Deserialize;
 use serde_saphyr::{Location, Spanned};
 
-use super::shell_text::{double_quoted, filled_template};
+use super::shell_text::{double_quoted, filled_template, open_function_body};
 
 pub const SYSTEM_NAMESPACE: &str = "vib-system";
+
+const SIGNS_IN_COMMAND_NAMES: &str = "_ - . , + : @ % ^ ! ~";
+
+const READONLY_VARIABLES: [&str; 6] = [
+    "BASHOPTS",
+    "BASH_VERSINFO",
+    "EUID",
+    "PPID",
+    "SHELLOPTS",
+    "UID",
+];
 
 pub const BUILT_IN_RESOLVERS: [(&str, &str, &[&str]); 5] = [
     ("alias", "alias %s=%l", &["key", "value"]),
@@ -185,16 +196,29 @@ fn wrong_entry(
     let text = value.map_or("", |value| value.value.as_str());
 
     match resolver {
+        "alias" | "function" | "environment" | "environment-exported" if written.is_empty() => {
+            Some(mistake_at(name, "missing-name", "the entry has no name, write NAME: VALUE".to_string()))
+        }
+        "alias" | "function" if !is_command_name(written) => Some(mistake_at(
+            name,
+            "command-name",
+            format!("bash accepts no {resolver} with the name {written}, use letters, digits and {SIGNS_IN_COMMAND_NAMES}, and no - at the start"),
+        )),
         "alias" if text.is_empty() => Some(mistake_at(
             name,
             "missing-value",
             format!("the alias {written} has no value and hides the command {written}, write {written}: VALUE below keyValues"),
         )),
-        "function" if text.trim().is_empty() => Some(mistake_at(
+        "function" if has_no_command(text) => Some(mistake_at(
             name,
             "missing-value",
-            format!("the function {written} has no body, and bash refuses an empty function, write {written}: COMMAND below keyValues"),
+            format!("the function {written} has no command, and bash refuses an empty function, write {written}: COMMAND below keyValues"),
         )),
+        "function" => {
+            let reason = open_function_body(text)?;
+
+            Some(mistake(value?.referenced, 1, "open-command", reason))
+        }
         "plain" if !text.is_empty() => Some(mistake_at(
             name,
             "useless-value",
@@ -205,6 +229,11 @@ fn wrong_entry(
             "variable-name",
             format!("the shell accepts no variable with the name {written}, use letters, digits and _, and no digit at the start"),
         )),
+        "environment" | "environment-exported" if READONLY_VARIABLES.contains(&written) => Some(mistake_at(
+            name,
+            "variable-name",
+            format!("bash never changes the variable {written}, choose another name"),
+        )),
         "environment" | "environment-exported" => {
             let reason = double_quoted(text).err()?;
 
@@ -212,6 +241,24 @@ fn wrong_entry(
         }
         _ => None,
     }
+}
+
+fn has_no_command(body: &str) -> bool {
+    body.lines()
+        .map(str::trim)
+        .all(|line| line.is_empty() || line.starts_with('#'))
+}
+
+fn is_command_name(name: &str) -> bool {
+    let is_sign = |letter: char| {
+        SIGNS_IN_COMMAND_NAMES
+            .split(' ')
+            .any(|sign| sign.starts_with(letter))
+    };
+
+    name.chars()
+        .all(|letter| letter.is_alphanumeric() || is_sign(letter))
+        && !name.starts_with('-')
 }
 
 fn is_variable_name(name: &str) -> bool {
@@ -264,6 +311,8 @@ mod tests {
             set("environment", "  arbitraryKeys:\n    - EMPTY\n  keyValues:\n    - _A1: $(date)\n"),
             set("plain", "  arbitraryKeys:\n    - set -o vi\n  keyValues:\n    - set -o nounset: \"\"\n"),
             set("function", ""),
+            set("function", "  keyValues:\n    - ..: |-\n        case $1 in\n          it) echo \"it's\";;\n        esac\n    - n: \"# a ' note\\necho\"\n"),
+            set("alias", "  keyValues:\n    - ~: cd ~\n    - ...: cd ../..\n    - \"7\": echo\n"),
             "kind: Resolver\nspec:\n  type: fmt\n  fmt:\n    template: export %s=%l\n    fmtArguments:\n      - key\n      - value\n".to_string(),
             "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: git\n      namespace: team\n".to_string(),
         ] {
@@ -288,7 +337,35 @@ mod tests {
             ),
             (
                 set("function", "  keyValues:\n    - note: \"\"\n"),
-                "7:7-11 missing-value: the function note has no body, and bash refuses an empty function, write note: COMMAND below keyValues",
+                "7:7-11 missing-value: the function note has no command, and bash refuses an empty function, write note: COMMAND below keyValues",
+            ),
+            (
+                set("function", "  keyValues:\n    - note: \"# later\"\n"),
+                "7:7-11 missing-value: the function note has no command, and bash refuses an empty function, write note: COMMAND below keyValues",
+            ),
+            (
+                set("function", "  keyValues:\n    - note: echo it's\n"),
+                "7:13-14 open-command: the command opens a quote or a parenthesis and never closes it",
+            ),
+            (
+                set("function", "  keyValues:\n    - a b: echo\n"),
+                "7:7-10 command-name: bash accepts no function with the name a b, use letters, digits and _ - . , + : @ % ^ ! ~, and no - at the start",
+            ),
+            (
+                set("alias", "  keyValues:\n    - x;echo hi: echo\n"),
+                "7:7-16 command-name: bash accepts no alias with the name x;echo hi, use letters, digits and _ - . , + : @ % ^ ! ~, and no - at the start",
+            ),
+            (
+                set("alias", "  keyValues:\n    - \"\": echo\n"),
+                "7:7-7 missing-name: the entry has no name, write NAME: VALUE",
+            ),
+            (
+                set("environment", "  keyValues:\n    - UID: \"0\"\n"),
+                "7:7-10 variable-name: bash never changes the variable UID, choose another name",
+            ),
+            (
+                set("environment", "  keyValues:\n    - A: it`s\n"),
+                "7:10-11 open-command: the value opens ` and never closes it",
             ),
             (
                 set("plain", "  keyValues:\n    - set -o vi: later\n"),

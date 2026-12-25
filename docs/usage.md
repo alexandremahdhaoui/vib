@@ -38,6 +38,14 @@ A template of an own resolver holds one place for each entry in `fmtArguments`.
 | `%l` | the text in single quotes. The shell changes nothing |
 | `%%` | a percent sign |
 
+vib never changes the text inside `$( )`. vib refuses a command inside `$( )`
+that holds `case`, `<<`, `$'` or a backtick, because vib cannot be sure where
+such a command ends. Move the command into a function and call the function
+inside `$( )`.
+
+vib does not know the full grammar of bash. A function with `if` and without
+`fi` passes `vib lint`, and bash then ignores every line after the function.
+
 ## Files of the crate
 
 A person writes these files. Every other file below `src` is generated.

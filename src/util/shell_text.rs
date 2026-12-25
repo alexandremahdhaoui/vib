@@ -12,12 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-const WORDS_BEFORE_A_COMMAND: [&str; 7] = ["do", "elif", "else", "if", "then", "until", "while"];
+const BRACES_OF_A_COMMAND: [&str; 4] = ["${ ", "${\t", "${\n", "${|"];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Open {
     Parenthesis,
-    Case,
+    Brace,
     DoubleQuote,
 }
 
@@ -28,76 +28,131 @@ pub fn single_quoted(text: &str) -> String {
 pub fn double_quoted(text: &str) -> Result<String, String> {
     let mut quoted = String::from("\"");
     let mut rest = text;
+    let mut braces = 0;
+    let mut braces_before_the_backtick = None;
 
     while let Some(letter) = rest.chars().next() {
-        let length = if rest.starts_with("$(") {
-            length_of_substitution(rest)?
-        } else {
-            letter.len_utf8()
-        };
+        let mut length = letter.len_utf8();
 
-        if matches!(letter, '"' | '\\') {
-            quoted.push('\\');
+        match letter {
+            '$' if rest.starts_with("$(") => length = length_of_substitution(rest)?,
+            '$' if rest.starts_with("${") => {
+                refuse_a_command_in_braces(rest)?;
+                braces += 1;
+            }
+            '}' if braces > 0 => braces -= 1,
+            '\'' if braces > 0 => return Err(unsure("' inside ${ }")),
+            '`' => match braces_before_the_backtick.take() {
+                None => braces_before_the_backtick = Some(braces),
+                Some(before) if before == braces => {}
+                Some(_) => return Err(unclosed("${")),
+            },
+            '"' | '\\' => quoted.push('\\'),
+            _ => {}
         }
 
         quoted.push_str(&rest[..length]);
         rest = &rest[length..];
     }
 
+    if braces_before_the_backtick.is_some() {
+        return Err(unclosed("`"));
+    }
+
+    if braces > 0 {
+        return Err(unclosed("${"));
+    }
+
     Ok(quoted + "\"")
 }
 
+pub fn open_function_body(body: &str) -> Option<String> {
+    let trailing = body
+        .chars()
+        .rev()
+        .take_while(|letter| *letter == '\\')
+        .count();
+
+    if trailing % 2 == 1 {
+        return Some(
+            "the command ends with \\, which joins the next line, remove the \\".to_string(),
+        );
+    }
+
+    let command = format!("$({body}\n)");
+
+    match length_of_substitution(&command) {
+        Ok(length) if length < command.len() => {
+            Some("the command closes a parenthesis that it never opens".to_string())
+        }
+        Err(reason) if reason == unclosed("$(") => {
+            Some("the command opens a quote or a parenthesis and never closes it".to_string())
+        }
+        _ => None,
+    }
+}
+
 fn length_of_substitution(text: &str) -> Result<usize, String> {
-    let unclosed = || "the value opens $( and never closes it".to_string();
     let mut open = vec![Open::Parenthesis];
     let mut at = 2;
-    let mut starts_a_command = true;
 
     while let Some(state) = open.last().copied() {
         let rest = &text[at..];
-        let letter = rest.chars().next().ok_or_else(unclosed)?;
+        let letter = rest.chars().next().ok_or_else(|| unclosed("$("))?;
+        let behind = &rest[letter.len_utf8()..];
+        let mut quotes = open
+            .iter()
+            .rev()
+            .take_while(|part| **part != Open::Parenthesis);
+        let in_quotes = quotes.any(|part| *part == Open::DoubleQuote);
         let mut length = letter.len_utf8();
 
         match letter {
-            '\\' => length += rest[1..].chars().next().ok_or_else(unclosed)?.len_utf8(),
+            '\\' => length += behind.chars().next().map_or(0, char::len_utf8),
+            '`' => return Err(unsure("a backtick inside $( )")),
             '"' if state == Open::DoubleQuote => {
                 open.pop();
             }
-            '$' if rest.starts_with("$(") => {
+            '"' => open.push(Open::DoubleQuote),
+            '$' if behind.starts_with('(') => {
                 open.push(Open::Parenthesis);
                 length = 2;
             }
-            _ if state == Open::DoubleQuote => {}
-            '"' => open.push(Open::DoubleQuote),
-            '\'' => length = 2 + rest[1..].find('\'').ok_or_else(unclosed)?,
-            '#' if text[..at].ends_with([' ', '\t', '\n', ';', '(', ')', '|', '&']) => {
-                length = rest.find('\n').ok_or_else(unclosed)?;
+            '$' if behind.starts_with('{') => {
+                refuse_a_command_in_braces(rest)?;
+                open.push(Open::Brace);
+                length = 2;
             }
-            '(' => open.push(Open::Parenthesis),
-            ')' if state == Open::Parenthesis => {
+            '$' if behind.starts_with('\'') && !in_quotes => return Err(unsure("$' inside $( )")),
+            '$' => length += first_word(behind).len(),
+            '\'' if state == Open::Brace && in_quotes => return Err(unsure("' inside \"${ }\"")),
+            '\'' if !in_quotes => length = 2 + behind.find('\'').ok_or_else(|| unclosed("$("))?,
+            '}' if state == Open::Brace => {
                 open.pop();
             }
-            _ => {}
-        }
-
-        let word = first_word(rest);
-
-        if state != Open::DoubleQuote && !word.is_empty() {
-            length = word.len();
-
-            match word {
-                "case" if starts_a_command => open.push(Open::Case),
-                "esac" if starts_a_command && state == Open::Case => {
-                    open.pop();
+            _ if state != Open::Parenthesis => {}
+            '#' if text[..at].ends_with("\\\n") => return Err(unsure("# behind \\ inside $( )")),
+            '#' if text[..at].ends_with([' ', '\t', '\n', ';', '(', ')', '|', '&']) => {
+                if text[..at].contains("$((") {
+                    return Err(unsure("# inside $(( ))"));
                 }
-                _ => {}
-            }
-        }
 
-        if !matches!(letter, ' ' | '\t') {
-            let opens = rest.starts_with("$(")
-                || matches!(letter, ';' | '|' | '&' | '(' | ')' | '\n' | '{' | '!');
-            starts_a_command = opens || starts_a_command && WORDS_BEFORE_A_COMMAND.contains(&word);
+                length = rest.find('\n').ok_or_else(|| unclosed("$("))?;
+            }
+            '<' if rest.starts_with("<<<") => length = 3,
+            '<' if behind.starts_with('<') => return Err(unsure("<< inside $( )")),
+            '[' if !closes_the_subscript(behind) && text[..at].ends_with(is_part_of_a_word) => {
+                return Err(unsure("an open [ inside $( )"));
+            }
+            '(' => open.push(Open::Parenthesis),
+            ')' => {
+                open.pop();
+            }
+            _ => match first_word(rest) {
+                "" => {}
+                "case" => return Err(unsure("case inside $( )")),
+                word => length = word.len(),
+            },
         }
 
         at += length;
@@ -106,12 +161,37 @@ fn length_of_substitution(text: &str) -> Result<usize, String> {
     Ok(at)
 }
 
+fn refuse_a_command_in_braces(text: &str) -> Result<(), String> {
+    match BRACES_OF_A_COMMAND
+        .iter()
+        .find(|start| text.starts_with(**start))
+    {
+        Some(_) => Err(unsure("a command inside ${ }")),
+        None => Ok(()),
+    }
+}
+
+fn unclosed(start: &str) -> String {
+    format!("the value opens {start} and never closes it")
+}
+
+fn unsure(part: &str) -> String {
+    format!("the value holds {part}, and vib cannot be sure where the text ends, move the command into a function")
+}
+
+fn closes_the_subscript(text: &str) -> bool {
+    text.split_once(']')
+        .is_some_and(|(subscript, _)| !subscript.contains(['(', ')', '"', '\'', '\\']))
+}
+
 fn first_word(text: &str) -> &str {
-    let end = text.find(|letter: char| {
-        !letter.is_alphanumeric() && !matches!(letter, '_' | '-' | '.' | '/' | '=')
-    });
+    let end = text.find(|letter: char| !is_part_of_a_word(letter));
 
     &text[..end.unwrap_or(text.len())]
+}
+
+fn is_part_of_a_word(letter: char) -> bool {
+    letter.is_alphanumeric() || matches!(letter, '_' | '-' | '.' | '/' | '=')
 }
 
 pub fn filled_template(template: &str, arguments: &[&str]) -> Result<String, String> {
@@ -201,11 +281,12 @@ mod tests {
             r#"$(printf '%s)' "$(echo ")")")"#,
             "$(echo a # it's a ) comment\n)",
             r"$(echo \) \')",
-            "$(case $1 in a) echo b ;; (c) echo d ;; esac)",
-            "$(if true; then case x in x) echo \"y\" ;; esac; fi)",
-            "$(echo case; echo \"y\")",
+            "$(echo \"case\" $case; echo \"y\")",
             "$((1 + (2 * 3)))",
             "$(echo ${#HOME} $#)",
+            "$(echo ${x%)*} \"b\")",
+            "$(echo \"${x:-\")\"}\" \"b\")",
+            "$(wc -l <<<\"a)\")",
         ] {
             let quoted = double_quoted(&format!("\"{command}\\"));
 
@@ -214,19 +295,36 @@ mod tests {
     }
 
     #[test]
-    fn a_command_that_never_ends_is_refused() {
-        for text in [
-            "$(date",
-            "$(echo 'a)",
-            "$(echo \"a)",
-            "$(echo # a)",
-            "$(case x in x) echo",
-            "$(echo \\",
+    fn a_text_that_never_ends_is_refused() {
+        for (text, start) in [
+            ("$(date", "$("),
+            ("$(echo 'a)", "$("),
+            ("$(echo \"a)", "$("),
+            ("$(echo # a)", "$("),
+            ("$(echo \\", "$("),
+            ("$(echo ${x)", "$("),
+            ("it`s", "`"),
+            ("${HOME", "${"),
+            ("`echo ${x`}", "${"),
         ] {
-            assert_eq!(
-                double_quoted(text),
-                Err("the value opens $( and never closes it".to_string())
-            );
+            assert_eq!(double_quoted(text), Err(unclosed(start)), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_text_whose_end_is_not_sure_is_refused_with_the_part_that_hides_the_end() {
+        for (text, part) in [
+            ("$(case x in x) echo b;; esac)", "case inside $( )"),
+            ("$(cat <<E\n)\nE\n)", "<< inside $( )"),
+            ("$(echo `echo b`)", "a backtick inside $( )"),
+            (r"$(echo $'it\'s')", "$' inside $( )"),
+            ("$(echo \"${x#'\"'}\")", "' inside \"${ }\""),
+            ("$(echo a\\\n#b\n)", "# behind \\ inside $( )"),
+            ("$(echo ${ date; })", "a command inside ${ }"),
+            ("${ date; }", "a command inside ${ }"),
+            ("${x:-it's}", "' inside ${ }"),
+        ] {
+            assert_eq!(double_quoted(text), Err(unsure(part)), "{text}");
         }
     }
 
