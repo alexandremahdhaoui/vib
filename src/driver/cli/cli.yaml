@@ -15,14 +15,37 @@
 parameters:
   kind:
     type: string
-    description: Kind of the resource in small or capital letters, expressionset or profile
+    description: Kind of the resource in small or capital letters, such as expressionset or profile
   name:
     type: string
     description: Name of the resource
+  names:
+    type: array
+    items:
+      type: string
+    default: []
+    description: Names of the resources, without a name the command prints every resource of the kind
   pattern:
     type: string
     description: Regular expression to search for
 commands:
+  get:
+    description: Print the resources of one kind
+    arguments:
+      - kind
+      - names
+    calls: Resource.get
+    formatting:
+      default: yaml
+      formats:
+        - json
+        - table
+        - yaml
+      columns:
+        - name: NAME
+          value: metadata.name
+        - name: KIND
+          value: kind
   grep:
     description: Print every line of the resource files that fits a regular expression
     arguments:

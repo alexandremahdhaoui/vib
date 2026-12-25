@@ -32,6 +32,7 @@ components:
           minLength: 1
           type: string
           x-commands:
+          - get
           - grep
           - render
           x-env: VIB_DATA_DIR
@@ -52,12 +53,14 @@ components:
           x-env: HOME
           x-general: true
         kind:
-          description: Kind of the resource in small or capital letters, expressionset
+          description: Kind of the resource in small or capital letters, such as expressionset
             or profile
           type: string
           x-argument-of:
+          - get
           - render
           x-commands:
+          - get
           - render
           x-env: VIB_KIND
         name:
@@ -68,10 +71,23 @@ components:
           x-commands:
           - render
           x-env: VIB_NAME
+        names:
+          default: []
+          description: Names of the resources, without a name the command prints every
+            resource of the kind
+          items:
+            type: string
+          type: array
+          x-argument-of:
+          - get
+          x-commands:
+          - get
+          x-env: VIB_NAMES
         namespace:
           description: Namespace that holds the resources
           type: string
           x-commands:
+          - get
           - grep
           - render
           x-env: VIB_NAMESPACE
@@ -99,6 +115,7 @@ components:
           minLength: 1
           type: string
           x-commands:
+          - get
           - grep
           - render
           x-env: VIB_RESOURCES_DIR
@@ -112,6 +129,7 @@ components:
       - projectDir
       type: object
       x-commands:
+      - get
       - grep
       - render
       - lsp

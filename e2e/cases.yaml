@@ -12,6 +12,206 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+get_prints_the_complete_resources_of_one_kind_sorted_by_name:
+  files:
+    resourcesDir/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Resolver
+      metadata:
+        name: verbatim
+      spec:
+        type: plain
+        plain: true
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Resolver
+      metadata:
+        name: fish
+        labels:
+          shell: fish
+      spec:
+        type: fmt
+        fmt:
+          template: abbr %s %l
+          fmtArguments:
+            - key
+            - value
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs: []
+  run:
+    - --namespace=private
+    - get
+    - RESOLVER
+  expect:
+    stdout: |
+      - apiVersion: vib.amahdha.com/v1alpha1
+        kind: Resolver
+        metadata:
+          labels:
+            shell: fish
+          name: fish
+        spec:
+          fmt:
+            fmtArguments:
+            - key
+            - value
+            template: abbr %s %l
+          type: fmt
+      - apiVersion: vib.amahdha.com/v1alpha1
+        kind: Resolver
+        metadata:
+          name: verbatim
+        spec:
+          plain: true
+          type: plain
+get_shows_the_asked_names_in_a_table:
+  files:
+    resourcesDir/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: server
+      spec:
+        refs: []
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs: []
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: desk
+      spec:
+        refs: []
+  run:
+    - --namespace=private
+    - get
+    - profile
+    - server
+    - desk
+    - --output=table
+  expect:
+    stdout: |
+      NAME     KIND
+      desk     Profile
+      server   Profile
+get_prints_an_empty_json_list_when_the_repository_holds_no_resource_of_the_kind:
+  files:
+    resourcesDir/desk.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: desk
+      spec:
+        refs: []
+  run:
+    - --namespace=private
+    - get
+    - expressionset
+    - --output=json
+  expect:
+    stdout: |
+      []
+get_prints_every_part_of_a_set_as_json_and_leaves_out_empty_keys:
+  files:
+    resourcesDir/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+        annotations:
+          note: café & more
+      spec:
+        resolverRef:
+          name: environment
+          namespace: vib-system
+        arbitraryKeys:
+          - EMPTY
+        keyValues:
+          - GREETING: salt & pepper
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: tools
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+  run:
+    - --namespace=private
+    - get
+    - expressionset
+    - --output=json
+  expect:
+    stdout: |
+      [
+        {
+          "apiVersion": "vib.amahdha.com/v1alpha1",
+          "kind": "ExpressionSet",
+          "metadata": {
+            "annotations": {
+              "note": "café & more"
+            },
+            "name": "git"
+          },
+          "spec": {
+            "arbitraryKeys": [
+              "EMPTY"
+            ],
+            "keyValues": [
+              {
+                "GREETING": "salt & pepper"
+              }
+            ],
+            "resolverRef": {
+              "name": "environment",
+              "namespace": "vib-system"
+            }
+          }
+        },
+        {
+          "apiVersion": "vib.amahdha.com/v1alpha1",
+          "kind": "ExpressionSet",
+          "metadata": {
+            "name": "tools"
+          },
+          "spec": {
+            "resolverRef": {
+              "name": "alias",
+              "namespace": "vib-system"
+            }
+          }
+        }
+      ]
+get_refuses_a_missing_name_beside_a_known_name:
+  files:
+    resourcesDir/desk.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: desk
+      spec:
+        refs: []
+  run:
+    - --namespace=private
+    - get
+    - profile
+    - desk
+    - server
+  expect:
+    exit: 1
+    stderr: |
+      vib: running get: no resource file holds the profile "server", and the command get asks for it
 grep_prints_each_line_that_fits_in_the_order_of_the_files:
   files:
     resourcesDir/git.yaml: |
@@ -203,7 +403,7 @@ render_refuses_an_unknown_kind:
   expect:
     exit: 1
     stderr: |
-      vib: running render: the kind "aliases" is unknown, the kinds with a shell text are expressionset and profile
+      vib: running render: the kind "aliases" is unknown, the kinds are expressionset, profile and resolver
 render_refuses_a_missing_namespace_by_name:
   run:
     - render

@@ -26,11 +26,13 @@ pub mod zz_generated_expression_set;
 pub mod zz_generated_expression_set_spec;
 pub mod zz_generated_finding;
 pub mod zz_generated_fmt_resolver;
+pub mod zz_generated_formatting;
 pub mod zz_generated_found_line;
 pub mod zz_generated_metadata;
 pub mod zz_generated_plain_resolver;
 pub mod zz_generated_profile;
 pub mod zz_generated_profile_spec;
+pub mod zz_generated_query;
 pub mod zz_generated_reference;
 pub mod zz_generated_resolver;
 pub mod zz_generated_resolver_spec;
@@ -39,6 +41,11 @@ pub mod zz_generated_resource_ports;
 pub mod zz_generated_run;
 pub mod zz_generated_search;
 pub mod zz_generated_selection;
+pub mod zz_generated_shown_metadata;
+pub mod zz_generated_shown_reference;
+pub mod zz_generated_shown_resource;
+pub mod zz_generated_shown_spec;
+pub mod zz_generated_shown_template;
 pub mod zz_generated_template;
 pub mod zz_generated_text;
 
@@ -52,6 +59,8 @@ pub use zz_generated_finding as finding;
 
 pub use zz_generated_fmt_resolver as fmt_resolver;
 
+pub use zz_generated_formatting as formatting;
+
 pub use zz_generated_found_line as found_line;
 
 pub use zz_generated_metadata as metadata;
@@ -61,6 +70,8 @@ pub use zz_generated_plain_resolver as plain_resolver;
 pub use zz_generated_profile as profile;
 
 pub use zz_generated_profile_spec as profile_spec;
+
+pub use zz_generated_query as query;
 
 pub use zz_generated_reference as reference;
 
@@ -77,6 +88,16 @@ pub use zz_generated_run as run;
 pub use zz_generated_search as search;
 
 pub use zz_generated_selection as selection;
+
+pub use zz_generated_shown_metadata as shown_metadata;
+
+pub use zz_generated_shown_reference as shown_reference;
+
+pub use zz_generated_shown_resource as shown_resource;
+
+pub use zz_generated_shown_spec as shown_spec;
+
+pub use zz_generated_shown_template as shown_template;
 
 pub use zz_generated_template as template;
 

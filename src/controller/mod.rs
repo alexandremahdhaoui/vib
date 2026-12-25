@@ -22,6 +22,9 @@
 )]
 
 pub mod zz_generated_controller_error;
+pub mod zz_generated_formatting_controller;
+#[cfg(feature = "layer-controller")]
+pub mod zz_generated_formatting_controller_impl;
 #[cfg(feature = "layer-controller")]
 pub mod zz_generated_port_errors;
 pub mod zz_generated_resource_controller;
@@ -38,6 +41,13 @@ mod resource_controller;
 mod validation_controller;
 
 pub use zz_generated_controller_error::{ControllerError, ErrorKind, PortError};
+
+pub use zz_generated_formatting_controller::FormattingController;
+
+#[cfg(feature = "layer-controller")]
+pub use zz_generated_formatting_controller_impl::{
+    FormattingControllerImpl, FormattingControllerPorts,
+};
 
 #[cfg(feature = "layer-controller")]
 pub use zz_generated_port_errors as port_errors;

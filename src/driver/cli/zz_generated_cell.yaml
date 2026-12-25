@@ -20,6 +20,29 @@ provides:
   tool:
     commands:
     - arguments:
+      - kind
+      - names
+      calls: Resource.get
+      description: Print the resources of one kind
+      formatting:
+        columns:
+        - name: NAME
+          value: metadata.name
+        - name: KIND
+          value: kind
+        default: yaml
+        formats:
+        - json
+        - table
+        - yaml
+      input:
+      - kind
+      - names
+      name: get
+      parameters:
+      - kind
+      - names
+    - arguments:
       - pattern
       calls: Resource.grep
       description: Print every line of the resource files that fits a regular expression
@@ -44,12 +67,19 @@ provides:
     name: vib
     parameters:
       kind:
-        description: Kind of the resource in small or capital letters, expressionset
+        description: Kind of the resource in small or capital letters, such as expressionset
           or profile
         type: string
       name:
         description: Name of the resource
         type: string
+      names:
+        default: []
+        description: Names of the resources, without a name the command prints every
+          resource of the kind
+        items:
+          type: string
+        type: array
       pattern:
         description: Regular expression to search for
         type: string

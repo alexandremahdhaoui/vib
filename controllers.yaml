@@ -41,11 +41,55 @@ types:
     path: string
     line: integer
     text: string
+  Query:
+    kind: string
+    names:
+      list: string
   Search:
     pattern: string
   Selection:
     kind: string
     name: string
+  ShownMetadata:
+    annotations:
+      optional:
+        map: string
+    labels:
+      optional:
+        map: string
+    name: string
+  ShownReference:
+    name: string
+    namespace:
+      optional: string
+  ShownResource:
+    apiVersion: string
+    kind: string
+    metadata: ShownMetadata
+    spec: ShownSpec
+  ShownSpec:
+    arbitraryKeys:
+      optional:
+        list: string
+    fmt:
+      optional: ShownTemplate
+    keyValues:
+      optional:
+        list:
+          map: string
+    plain:
+      optional: boolean
+    refs:
+      optional:
+        list: ShownReference
+    resolverRef:
+      optional: ShownReference
+    type:
+      optional: string
+  ShownTemplate:
+    fmtArguments:
+      list: string
+    template: string
   Text:
     text: string
 controllers:
@@ -59,6 +103,10 @@ controllers:
         spec:
           directory: resourcesDir
     methods:
+      get:
+        input: Query
+        answer:
+          list: ShownResource
       grep:
         input: Search
         answer:
@@ -78,7 +126,7 @@ errors:
     message: the kind {kind} has no shell text, write expressionset or profile
   kindIsUnknown:
     kind: invalid
-    message: the kind "{kind}" is unknown, the kinds with a shell text are expressionset and profile
+    message: the kind "{kind}" is unknown, the kinds are expressionset, profile and resolver
   namespaceIsNotRead:
     kind: invalid
     message: the namespace "{namespace}" in {path} is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace

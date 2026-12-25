@@ -28,6 +28,8 @@ pub struct Command {
     pub arguments: &'static [Argument],
     pub flags: &'static [Flag],
     pub asks: bool,
+    pub formats: &'static [&'static str],
+    pub format: &'static str,
 }
 
 pub struct Argument {
@@ -52,4 +54,5 @@ pub struct Invocation {
     pub command: String,
     pub arguments: Vec<String>,
     pub force: bool,
+    pub format: String,
 }

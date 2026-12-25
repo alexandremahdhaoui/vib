@@ -15,6 +15,7 @@
 // limitations under the License.
 
 pub mod zz_generated_command_line;
+pub mod zz_generated_data;
 pub mod zz_generated_program;
 pub mod zz_generated_screen;
 
@@ -25,6 +26,46 @@ pub use zz_generated_program as program;
 pub use zz_generated_screen as screen;
 
 use zz_generated_screen::{DriverError, Screen};
+
+pub struct GetDriver {
+    controller: Arc<dyn crate::controller::ResourceController>,
+    formatting: Arc<dyn crate::controller::FormattingController>,
+    screen: Screen,
+}
+
+impl GetDriver {
+    pub fn new(
+        controller: Arc<dyn crate::controller::ResourceController>,
+        formatting: Arc<dyn crate::controller::FormattingController>,
+        screen: Screen,
+    ) -> Self {
+        Self {
+            controller,
+            formatting,
+            screen,
+        }
+    }
+
+    pub fn run(
+        &self,
+        input: crate::types::query::Query,
+        format: crate::types::formatting::Format,
+    ) -> Result<i32, DriverError> {
+        let answer = self
+            .controller
+            .get(input)
+            .map_err(|error| self.screen.error(Some("running get"), &error))?;
+
+        let text = self
+            .formatting
+            .formatted(self.screen.without_secrets(answer.into()), format)
+            .map_err(|error| self.screen.error(Some("running get"), &error))?;
+
+        self.screen.print_formatted(&text)?;
+
+        Ok(0)
+    }
+}
 
 pub struct GrepDriver {
     controller: Arc<dyn crate::controller::ResourceController>,

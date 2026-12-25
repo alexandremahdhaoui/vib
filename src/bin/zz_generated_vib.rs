@@ -74,6 +74,33 @@ static PROGRAM: Program = Program {
     ],
     commands: &[
         Command {
+            name: "get",
+            about: "Print the resources of one kind",
+            arguments: &[
+                Argument {
+                    name: "kind",
+                    value: "KIND",
+                    required: true,
+                    repeats: false,
+                    secret: false,
+                    help: "Kind of the resource in small or capital letters, such as expressionset or profile [env: VIB_KIND] [required]",
+                },
+                Argument {
+                    name: "names",
+                    value: "NAMES",
+                    required: false,
+                    repeats: true,
+                    secret: false,
+                    help: "Names of the resources, without a name the command prints every resource of the kind [each word is one more entry] [env: VIB_NAMES] [default: empty]",
+                },
+            ],
+            flags: &[
+            ],
+            asks: false,
+            formats: &["json", "table", "yaml"],
+            format: "yaml",
+        },
+        Command {
             name: "grep",
             about: "Print every line of the resource files that fits a regular expression",
             arguments: &[
@@ -89,6 +116,8 @@ static PROGRAM: Program = Program {
             flags: &[
             ],
             asks: false,
+            formats: &[],
+            format: "",
         },
         Command {
             name: "render",
@@ -100,7 +129,7 @@ static PROGRAM: Program = Program {
                     required: true,
                     repeats: false,
                     secret: false,
-                    help: "Kind of the resource in small or capital letters, expressionset or profile [env: VIB_KIND] [required]",
+                    help: "Kind of the resource in small or capital letters, such as expressionset or profile [env: VIB_KIND] [required]",
                 },
                 Argument {
                     name: "name",
@@ -114,6 +143,8 @@ static PROGRAM: Program = Program {
             flags: &[
             ],
             asks: false,
+            formats: &[],
+            format: "",
         },
         Command {
             name: "lsp",
@@ -130,6 +161,8 @@ static PROGRAM: Program = Program {
         },
             ],
             asks: false,
+            formats: &[],
+            format: "",
         },
         Command {
             name: "lint",
@@ -147,6 +180,8 @@ static PROGRAM: Program = Program {
             flags: &[
             ],
             asks: false,
+            formats: &[],
+            format: "",
         },
     ],
 };
@@ -157,7 +192,7 @@ fn main() {
         Err(code) => std::process::exit(code),
     };
 
-    let ended = run(&called.command, &called.arguments);
+    let ended = run(&called.command, &called.arguments, &called.format);
     let code = ended.unwrap_or_else(|error| {
         eprintln!("vib: {}", error_chain(&*error));
         1
@@ -182,14 +217,56 @@ fn directory(parameter: &str, path: &str) -> anyhow::Result<std::path::PathBuf> 
     std::path::absolute(path).with_context(|| format!("reading the parameter {parameter}"))
 }
 
-fn run(command: &str, arguments: &[String]) -> anyhow::Result<i32> {
+fn run(command: &str, arguments: &[String], format: &str) -> anyhow::Result<i32> {
     match command {
+        "get" => run_get(arguments, format),
         "grep" => run_grep(arguments),
         "render" => run_render(arguments),
         "lsp" => run_lsp(arguments),
         "lint" => run_lint(arguments),
         other => bail!("running {other:?}: vib has no such command"),
     }
+}
+
+fn run_get(arguments: &[String], format: &str) -> anyhow::Result<i32> {
+    let config = vib::config::VibGetConfig::load(arguments).context("loading the configuration")?;
+
+    let resource_settings = ResourceSettings {
+        resources_dir: directory("resourcesDir", &config.resources_dir)?,
+    };
+    let resource_controller: Arc<dyn ResourceController + Send + Sync> =
+        Arc::new(ResourceControllerImpl::new(ResourceControllerPorts {
+            reads: Arc::new(ResourceReadsSystem::new(resource_settings)),
+        }));
+
+    let screen = tool::screen::Screen::new(None);
+    let input = vib::types::query::Query {
+        kind: config.kind.clone(),
+        names: config.names.clone(),
+    };
+
+    let formatting = Arc::new(vib::controller::FormattingControllerImpl::new(
+        vib::controller::FormattingControllerPorts {
+            json: Arc::new(vib::adapter::json_formatter::JsonFormatter),
+            table: Arc::new(vib::adapter::table_formatter::TableFormatter::new(vec![
+                vib::adapter::table_formatter::Column {
+                    title: "NAME",
+                    place: &["metadata", "name"],
+                },
+                vib::adapter::table_formatter::Column {
+                    title: "KIND",
+                    place: &["kind"],
+                },
+            ])),
+            yaml: Arc::new(vib::adapter::yaml_formatter::YamlFormatter),
+        },
+    ));
+    let format = format
+        .parse()
+        .map_err(anyhow::Error::msg)
+        .context("reading the flag --output")?;
+
+    Ok(tool::GetDriver::new(resource_controller, formatting, screen).run(input, format)?)
 }
 
 fn run_grep(arguments: &[String]) -> anyhow::Result<i32> {

@@ -26,28 +26,32 @@ pub struct Screen {
 
 impl Screen {
     pub fn new(read: Option<Vec<String>>) -> Self {
-        let mut secrets = read.unwrap_or_default();
-        secrets.retain(|secret| !secret.is_empty());
-
-        for at in 0..secrets.len() {
-            let quoted = format!("{:?}", secrets[at]);
-            secrets.push(quoted[1..quoted.len() - 1].to_string());
+        Self {
+            secrets: read.unwrap_or_default(),
         }
-
-        secrets.sort_by_key(|secret| std::cmp::Reverse(secret.len()));
-
-        Self { secrets }
     }
 
     pub fn print(&self, text: impl std::fmt::Display) -> Result<(), DriverError> {
         let text = self.hide(&text.to_string());
+
+        self.print_formatted(&text)
+    }
+
+    pub fn without_secrets(
+        &self,
+        data: crate::types::formatting::Data,
+    ) -> crate::types::formatting::Data {
+        data.with_texts(&|text| self.hide(text))
+    }
+
+    pub fn print_formatted(&self, text: &str) -> Result<(), DriverError> {
         let end = if text.is_empty() || text.ends_with('\n') {
             ""
         } else {
             "\n"
         };
 
-        self.write(&[&text, end].concat())
+        self.write(&[text, end].concat())
     }
 
     pub fn warn(&self, text: Option<String>) {

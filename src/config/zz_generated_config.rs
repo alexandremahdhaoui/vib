@@ -46,7 +46,7 @@ impl std::fmt::Display for ConfigError {
 
 impl std::error::Error for ConfigError {}
 
-type Flags = HashMap<String, String>;
+type Flags = HashMap<String, Vec<String>>;
 
 struct Source {
     key: &'static str,
@@ -57,7 +57,7 @@ struct Source {
 
 impl Source {
     fn read(&self, flags: &Flags) -> Result<Option<String>, ConfigError> {
-        match flags.get(self.flag) {
+        match flags.get(self.flag).and_then(|values| values.last()) {
             Some(text) => Ok(Some(text.clone())),
             None => self.read_variable(flags),
         }
@@ -78,6 +78,35 @@ impl Source {
             Some(text) if text.is_empty() => Err(self.refuse(flags, "the value is empty")),
             found => Ok(found),
         }
+    }
+
+    fn read_entries(&self, flags: &Flags) -> Result<Option<Vec<String>>, ConfigError> {
+        let (entries, place) = match (flags.get(self.flag), self.read_variable(flags)) {
+            (Some(values), _) if self.argument => (values.clone(), "among the words"),
+            (Some(values), _) => (values.clone(), "of a repeated flag"),
+            (None, Ok(Some(raw))) => (
+                raw.split(',').map(str::to_string).collect(),
+                "between two commas",
+            ),
+            (None, Ok(None)) => return Ok(None),
+            (None, Err(error)) => return Err(error),
+        };
+
+        if entries == [""] && place != "among the words" {
+            return Ok(Some(Vec::new()));
+        }
+
+        if entries.iter().any(String::is_empty) {
+            let cause = format!(
+                "parsing {} {:?}: an entry {place} is empty",
+                self.key,
+                entries.join(",")
+            );
+
+            return Err(self.refuse(flags, cause));
+        }
+
+        Ok(Some(entries))
     }
 
     fn place(&self, flags: &Flags) -> String {
@@ -137,8 +166,8 @@ fn parse_bool(raw: &str) -> Result<bool, ConfigError> {
 fn parse_flags(
     args: &[String],
     known: &HashMap<&str, bool>,
-) -> Result<HashMap<String, String>, ConfigError> {
-    let mut out = HashMap::new();
+) -> Result<HashMap<String, Vec<String>>, ConfigError> {
+    let mut out: HashMap<String, Vec<String>> = HashMap::new();
     let mut i = 0;
 
     while i < args.len() {
@@ -163,14 +192,14 @@ fn parse_flags(
 
         match value {
             Some(v) => {
-                out.insert(name, v);
+                out.entry(name).or_default().push(v);
             }
             None if is_bool => {
-                out.insert(name, "true".to_string());
+                out.entry(name).or_default().push("true".to_string());
             }
             None if i + 1 < args.len() => {
                 i += 1;
-                out.insert(name, args[i].clone());
+                out.entry(name).or_default().push(args[i].clone());
             }
             None => {
                 return Err(ConfigError::Parse(format!(
@@ -203,6 +232,16 @@ fn json_escape(s: &str) -> String {
     out
 }
 
+fn json_string(s: &str) -> String {
+    format!("\"{}\"", json_escape(s))
+}
+
+fn json_list(values: &[String]) -> String {
+    let items: Vec<String> = values.iter().map(|value| json_string(value)).collect();
+
+    ["[", &items.join(","), "]"].concat()
+}
+
 fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -222,6 +261,8 @@ struct VibFile {
     kind: Option<String>,
     #[serde(rename = "name", deserialize_with = "present")]
     name: Option<String>,
+    #[serde(rename = "names", deserialize_with = "present")]
+    names: Option<Vec<String>>,
     #[serde(rename = "namespace", deserialize_with = "present")]
     namespace: Option<String>,
     #[serde(rename = "pattern", deserialize_with = "present")]
@@ -292,6 +333,170 @@ impl VibFile {
         }
 
         Ok(file)
+    }
+}
+
+/// Config for the command get of vib.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VibGetConfig {
+    /// Directory that holds one git repository for each namespace
+    pub data_dir: String,
+    /// Kind of the resource in small or capital letters, such as expressionset or profile
+    pub kind: String,
+    /// Names of the resources, without a name the command prints every resource of the kind
+    pub names: Vec<String>,
+    /// Namespace that holds the resources
+    pub namespace: String,
+    /// Directory that holds the resource files of the namespace
+    pub resources_dir: String,
+}
+
+impl VibGetConfig {
+    /// Resolve config from flags then env then the config file then defaults.
+    pub fn load(args: &[String]) -> Result<Self, ConfigError> {
+        let mut known: HashMap<&str, bool> = HashMap::new();
+        known.insert("config-file", false);
+        known.insert("data-dir", false);
+        known.insert("home-dir", false);
+        known.insert("kind", false);
+        known.insert("names", false);
+        known.insert("namespace", false);
+        known.insert("resources-dir", false);
+
+        let flags = parse_flags(args, &known)?;
+
+        let from_home_dir = Source {
+            key: "homeDir",
+            flag: "home-dir",
+            variable: "HOME",
+            argument: false,
+        };
+        let raw_home_dir: Option<String> = from_home_dir.read(&flags)?;
+        let raw_home_dir = raw_home_dir.unwrap_or_default();
+        let from_config_file = Source {
+            key: "configFile",
+            flag: "config-file",
+            variable: "VIB_CONFIG_FILE",
+            argument: false,
+        };
+        let raw_config_file: Option<String> = from_config_file.read_filled(&flags)?;
+        let named = raw_config_file.is_some();
+        let raw_config_file = raw_config_file.unwrap_or_else(|| {
+            if raw_home_dir.is_empty() {
+                String::new()
+            } else {
+                [raw_home_dir.as_str(), "/.config/vib/config.yaml"].concat()
+            }
+        });
+        let file = VibFile::read(&raw_config_file, named)?;
+        let from_data_dir = Source {
+            key: "dataDir",
+            flag: "data-dir",
+            variable: "VIB_DATA_DIR",
+            argument: false,
+        };
+        let raw_data_dir: Option<String> = from_data_dir
+            .read_filled(&flags)?
+            .or_else(|| file.data_dir.clone());
+        let raw_data_dir = match raw_data_dir {
+            Some(v) => v,
+            None if raw_home_dir.is_empty() => return Err(ConfigError::MissingRequired("dataDir: its default needs homeDir, set dataDir with --data-dir, VIB_DATA_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
+            None => [raw_home_dir.as_str(), "/.local/share/vib"].concat(),
+        };
+        let from_kind = Source {
+            key: "kind",
+            flag: "kind",
+            variable: "VIB_KIND",
+            argument: true,
+        };
+        let raw_kind: Option<String> = from_kind.read(&flags)?.or_else(|| file.kind.clone());
+        let raw_kind = match raw_kind {
+            Some(v) => v,
+            None => {
+                return Err(ConfigError::MissingRequired(
+                    "kind: set it with the argument kind, VIB_KIND or the config file".to_string(),
+                ))
+            }
+        };
+        let from_names = Source {
+            key: "names",
+            flag: "names",
+            variable: "VIB_NAMES",
+            argument: true,
+        };
+        let raw_names = from_names
+            .read_entries(&flags)?
+            .or_else(|| file.names.clone());
+        let raw_names = raw_names.unwrap_or_default();
+        let from_namespace = Source {
+            key: "namespace",
+            flag: "namespace",
+            variable: "VIB_NAMESPACE",
+            argument: false,
+        };
+        let raw_namespace: Option<String> = from_namespace
+            .read(&flags)?
+            .or_else(|| file.namespace.clone());
+        let raw_namespace = match raw_namespace {
+            Some(v) => v,
+            None => {
+                return Err(ConfigError::MissingRequired(
+                    "namespace: set it with --namespace, VIB_NAMESPACE or the config file"
+                        .to_string(),
+                ))
+            }
+        };
+        let from_resources_dir = Source {
+            key: "resourcesDir",
+            flag: "resources-dir",
+            variable: "VIB_RESOURCES_DIR",
+            argument: false,
+        };
+        let raw_resources_dir: Option<String> = from_resources_dir
+            .read_filled(&flags)?
+            .or_else(|| file.resources_dir.clone());
+        let raw_resources_dir = match raw_resources_dir {
+            Some(v) => v,
+            None => [
+                raw_data_dir.as_str(),
+                "/",
+                raw_namespace.as_str(),
+                "/resources",
+            ]
+            .concat(),
+        };
+
+        Ok(Self {
+            data_dir: raw_data_dir,
+            kind: raw_kind,
+            names: raw_names,
+            namespace: raw_namespace,
+            resources_dir: raw_resources_dir,
+        })
+    }
+
+    /// Render the resolved config in the canonical cross language form.
+    pub fn json(&self) -> String {
+        let mut pairs: [String; 5] = [
+            format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
+            format!("{}:\"{}\"", "\"kind\"", json_escape(&self.kind)),
+            format!("{}:{}", "\"names\"", json_list(&self.names)),
+            format!("{}:\"{}\"", "\"namespace\"", json_escape(&self.namespace)),
+            format!(
+                "{}:\"{}\"",
+                "\"resourcesDir\"",
+                json_escape(&self.resources_dir)
+            ),
+        ];
+        pairs.sort();
+
+        // Built by hand rather than with format! so the generator never has to
+        // escape braces through a Go template.
+        let mut out = String::from("{");
+        out.push_str(&pairs.join(","));
+        out.push('}');
+
+        out
     }
 }
 
@@ -451,7 +656,7 @@ impl VibGrepConfig {
 pub struct VibRenderConfig {
     /// Directory that holds one git repository for each namespace
     pub data_dir: String,
-    /// Kind of the resource in small or capital letters, expressionset or profile
+    /// Kind of the resource in small or capital letters, such as expressionset or profile
     pub kind: String,
     /// Name of the resource
     pub name: String,

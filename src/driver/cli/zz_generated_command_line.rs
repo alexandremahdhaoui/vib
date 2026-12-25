@@ -21,6 +21,7 @@ use clap::error::{ContextKind, ErrorKind};
 use super::zz_generated_program::{Argument, Command, Flag, Invocation, Program};
 
 const FORCE: &str = "force";
+const OUTPUT: &str = "output";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Usage {
@@ -103,7 +104,16 @@ pub fn read(program: &'static Program, words: Vec<OsString>) -> Result<Invocatio
             .chain(names(command).flat_map(|name| given(name, words)))
             .collect(),
         force: command.asks && words.get_flag(FORCE),
+        format: chosen_format(command, words),
     })
+}
+
+fn chosen_format(command: &Command, words: &clap::ArgMatches) -> String {
+    if command.formats.is_empty() {
+        return String::new();
+    }
+
+    words.get_one::<String>(OUTPUT).cloned().unwrap_or_default()
 }
 
 fn called(program: &'static Program, words: &[&str]) -> Option<(usize, &'static Command)> {
@@ -115,8 +125,8 @@ fn called(program: &'static Program, words: &[&str]) -> Option<(usize, &'static 
     };
     let mut at = 0;
 
-    while let Some(name) = words.get(at)?.strip_prefix("--") {
-        let takes_a_word = flags().any(|flag| flag.name == name && !flag.switch);
+    while let Some(name) = flag_of(words.get(at)?) {
+        let takes_a_word = name == OUTPUT || flags().any(|flag| flag.name == name && !flag.switch);
         at += if takes_a_word { 2 } else { 1 };
     }
 
@@ -135,15 +145,24 @@ fn misplaced(program: &'static Program, words: &[&str]) -> Option<(&'static str,
         .flags
         .iter()
         .map(|flag| flag.name)
-        .chain(command.asks.then_some(FORCE));
+        .chain(command.asks.then_some(FORCE))
+        .chain((!command.formats.is_empty()).then_some(OUTPUT));
     let names = || {
         words[..at]
             .iter()
-            .filter_map(|word| word.strip_prefix("--")?.split('=').next())
+            .filter_map(|word| flag_of(word)?.split('=').next())
     };
 
     own.find(|flag| names().any(|name| name == *flag))
         .map(|flag| (flag, command.name))
+}
+
+fn flag_of(word: &str) -> Option<&str> {
+    match word.strip_prefix("-o") {
+        Some("") => Some(OUTPUT),
+        Some(_) => Some("output="),
+        None => word.strip_prefix("--"),
+    }
 }
 
 fn false_follows_force(command: &Command, words: &clap::ArgMatches) -> bool {
@@ -236,6 +255,17 @@ fn command(command: &'static Command, usage: Usage) -> clap::Command {
         )
         .args(command.flags.iter().map(flag))
         .args(command.asks.then(force))
+        .args((!command.formats.is_empty()).then(|| output(command)))
+}
+
+fn output(command: &'static Command) -> clap::Arg {
+    clap::Arg::new(OUTPUT)
+        .long(OUTPUT)
+        .short('o')
+        .value_name("FORMAT")
+        .help("Format of the output")
+        .value_parser(clap::builder::PossibleValuesParser::new(command.formats))
+        .default_value(command.format)
 }
 
 fn argument(argument: &'static Argument, usage: Usage) -> clap::Arg {

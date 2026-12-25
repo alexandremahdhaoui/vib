@@ -59,7 +59,10 @@ impl ControllerError {
     pub fn kind_is_unknown(kind: impl std::fmt::Display) -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
-            message: format!("the kind \"{}\" is unknown, the kinds with a shell text are expressionset and profile", escaped(&kind)),
+            message: format!(
+                "the kind \"{}\" is unknown, the kinds are expressionset, profile and resolver",
+                escaped(&kind)
+            ),
         })
     }
 
