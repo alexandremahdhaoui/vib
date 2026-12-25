@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use regex::Regex;
 
-use crate::controller::{ControllerError, ResourceController, ResourceControllerImpl};
+use crate::controller::{ControllerError, ResourceControllerImpl, ResourceMethods, ResourcePorts};
 use crate::types::expression_set::ExpressionSet;
 use crate::types::found_line::FoundLine;
 use crate::types::query::Query;
@@ -46,8 +46,8 @@ struct Form<'a> {
     arguments: Vec<&'a str>,
 }
 
-impl ResourceController for ResourceControllerImpl {
-    fn get(&self, input: Query) -> Result<Vec<Resource>, ControllerError> {
+impl ResourceMethods for ResourceControllerImpl {
+    fn get(&self, ports: &ResourcePorts, input: Query) -> Result<Vec<Resource>, ControllerError> {
         let kind = input.kind.to_lowercase();
 
         if kind.is_empty() {
@@ -64,10 +64,14 @@ impl ResourceController for ResourceControllerImpl {
             &input.repositories,
         )?;
 
-        self.store(namespace)?.selected(&kind, &input.names)
+        self.store(ports, namespace)?.selected(&kind, &input.names)
     }
 
-    fn grep(&self, input: Search) -> Result<Vec<FoundLine>, ControllerError> {
+    fn grep(
+        &self,
+        ports: &ResourcePorts,
+        input: Search,
+    ) -> Result<Vec<FoundLine>, ControllerError> {
         let pattern = Regex::new(&input.pattern).map_err(|error| {
             let text = error.to_string();
             let reason = text.lines().last().unwrap_or_default();
@@ -80,7 +84,7 @@ impl ResourceController for ResourceControllerImpl {
             &input.default_namespace,
             &input.repositories,
         )?;
-        let store = self.store(namespace)?;
+        let store = self.store(ports, namespace)?;
         let lines = store.texts.iter().flat_map(|(path, text)| {
             (1..).zip(text.lines()).map(|(line, text)| FoundLine {
                 path: path.clone(),
@@ -92,11 +96,11 @@ impl ResourceController for ResourceControllerImpl {
         Ok(lines.filter(|line| pattern.is_match(&line.text)).collect())
     }
 
-    fn render(&self, input: Selection) -> Result<Text, ControllerError> {
+    fn render(&self, ports: &ResourcePorts, input: Selection) -> Result<Text, ControllerError> {
         let kind = input.kind.to_lowercase();
 
         match kind.as_str() {
-            "" if input.name.is_empty() => return self.text_of_the_config(&input),
+            "" if input.name.is_empty() => return self.text_of_the_config(ports, &input),
             "" => return Err(ControllerError::missing_kind()),
             "expressionset" | "profile" if input.name.is_empty() => {
                 return Err(ControllerError::missing_name(kind));
@@ -111,7 +115,7 @@ impl ResourceController for ResourceControllerImpl {
             &input.default_namespace,
             &input.repositories,
         )?;
-        let store = self.store(namespace)?;
+        let store = self.store(ports, namespace)?;
 
         let text = if kind == "profile" {
             store.text_of_profile(&input.name)?
@@ -124,7 +128,11 @@ impl ResourceController for ResourceControllerImpl {
 }
 
 impl ResourceControllerImpl {
-    fn text_of_the_config(&self, input: &Selection) -> Result<Text, ControllerError> {
+    fn text_of_the_config(
+        &self,
+        ports: &ResourcePorts,
+        input: &Selection,
+    ) -> Result<Text, ControllerError> {
         if input.repositories.is_empty() || !input.namespace.is_empty() {
             chosen(&input.namespace, "", &input.repositories)?;
         }
@@ -134,7 +142,7 @@ impl ResourceControllerImpl {
             .iter()
             .filter(|entry| input.namespace.is_empty() || entry.namespace == input.namespace)
             .map(|entry| {
-                self.store(&entry.namespace)?
+                self.store(ports, &entry.namespace)?
                     .text_of_profile(&entry.profile)
             })
             .collect();
@@ -144,8 +152,8 @@ impl ResourceControllerImpl {
         })
     }
 
-    fn store(&self, namespace: &str) -> Result<Store, ControllerError> {
-        let documents = self
+    fn store(&self, ports: &ResourcePorts, namespace: &str) -> Result<Store, ControllerError> {
+        let documents = ports
             .reads
             .read_typed_documents_in_data_dir(ReadTypedDocuments {
                 path: format!("{namespace}/resources"),
@@ -418,7 +426,9 @@ fn form_of_resolver(resolver: &Resolver) -> Form<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::controller::ResourceControllerPorts;
+    use crate::controller::{
+        ResourceController, ResourceControllerPorts, ResourceControllerWithPorts,
+    };
     use crate::port::resource_reads::MockResourceReads;
     use crate::types::expression_set_spec::ExpressionSetSpec;
     use crate::types::fmt_resolver::FmtResolver;
@@ -481,14 +491,14 @@ mod tests {
         reference(name, Some(SYSTEM_NAMESPACE))
     }
 
-    fn vib(resources: Vec<Resource>, text: &'static str) -> ResourceControllerImpl {
+    fn vib(resources: Vec<Resource>, text: &'static str) -> ResourceControllerWithPorts {
         vib_with_repositories(vec![("private", resources)], text)
     }
 
     fn vib_with_repositories(
         repositories: Vec<(&'static str, Vec<Resource>)>,
         text: &'static str,
-    ) -> ResourceControllerImpl {
+    ) -> ResourceControllerWithPorts {
         let mut reads = MockResourceReads::new();
 
         for (namespace, resources) in repositories {
@@ -506,7 +516,7 @@ mod tests {
                 });
         }
 
-        ResourceControllerImpl::new(ResourceControllerPorts {
+        ResourceControllerWithPorts::new(ResourceControllerPorts {
             reads: Arc::new(reads),
         })
     }

@@ -16,19 +16,62 @@
 
 use std::sync::Arc;
 
+use crate::controller::ControllerError;
+use crate::controller::ResourceController;
 use crate::port::resource_reads::ResourceReads;
+use crate::types::found_line::FoundLine;
+use crate::types::query::Query;
+use crate::types::resource::Resource;
+use crate::types::search::Search;
+use crate::types::selection::Selection;
+use crate::types::text::Text;
+
+pub struct ResourcePorts<'a> {
+    pub reads: &'a dyn ResourceReads,
+}
+
+pub trait ResourceMethods {
+    fn get(&self, ports: &ResourcePorts, input: Query) -> Result<Vec<Resource>, ControllerError>;
+    fn grep(&self, ports: &ResourcePorts, input: Search)
+        -> Result<Vec<FoundLine>, ControllerError>;
+    fn render(&self, ports: &ResourcePorts, input: Selection) -> Result<Text, ControllerError>;
+}
+
+pub struct ResourceControllerImpl;
 
 pub struct ResourceControllerPorts {
     pub reads: Arc<dyn ResourceReads>,
 }
 
-#[allow(dead_code)]
-pub struct ResourceControllerImpl {
-    pub(crate) reads: Arc<dyn ResourceReads>,
+pub struct ResourceControllerWithPorts {
+    ports: ResourceControllerPorts,
 }
 
-impl ResourceControllerImpl {
+impl ResourceControllerWithPorts {
     pub fn new(ports: ResourceControllerPorts) -> Self {
-        Self { reads: ports.reads }
+        Self { ports }
+    }
+
+    fn call<T>(
+        &self,
+        method: impl FnOnce(&ResourcePorts) -> Result<T, ControllerError>,
+    ) -> Result<T, ControllerError> {
+        method(&ResourcePorts {
+            reads: &*self.ports.reads,
+        })
+    }
+}
+
+impl ResourceController for ResourceControllerWithPorts {
+    fn get(&self, input: Query) -> Result<Vec<Resource>, ControllerError> {
+        self.call(|ports| ResourceMethods::get(&ResourceControllerImpl, ports, input))
+    }
+
+    fn grep(&self, input: Search) -> Result<Vec<FoundLine>, ControllerError> {
+        self.call(|ports| ResourceMethods::grep(&ResourceControllerImpl, ports, input))
+    }
+
+    fn render(&self, input: Selection) -> Result<Text, ControllerError> {
+        self.call(|ports| ResourceMethods::render(&ResourceControllerImpl, ports, input))
     }
 }

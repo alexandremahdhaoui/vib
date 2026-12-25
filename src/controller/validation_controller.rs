@@ -12,12 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::controller::{ControllerError, ValidationController, ValidationControllerImpl};
+use crate::controller::{ControllerError, ValidationControllerImpl, ValidationMethods};
 use crate::types::document::Document;
 use crate::types::finding::Finding;
 use crate::util::resource_mistakes::mistakes_in;
 
-impl ValidationController for ValidationControllerImpl {
+impl ValidationMethods for ValidationControllerImpl {
     fn lint(&self, input: Document) -> Result<Vec<Finding>, ControllerError> {
         let already_refused_by_the_schema = Vec::new();
         let mistakes = mistakes_in(&input.text).unwrap_or(already_refused_by_the_schema);
@@ -38,7 +38,6 @@ impl ValidationController for ValidationControllerImpl {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::controller::ValidationControllerPorts;
 
     #[test]
     fn a_mistake_becomes_a_finding_of_the_file_that_the_editor_shows() {
@@ -47,7 +46,7 @@ mod tests {
             text: "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: git\n".to_string(),
         };
 
-        let findings = ValidationControllerImpl::new(ValidationControllerPorts {})
+        let findings = ValidationControllerImpl
             .lint(document)
             .map_err(|error| error.to_string());
 
@@ -75,7 +74,7 @@ mod tests {
                 text: text.to_string(),
             };
 
-            let findings = ValidationControllerImpl::new(ValidationControllerPorts {})
+            let findings = ValidationControllerImpl
                 .lint(document)
                 .map_err(|error| error.to_string());
 

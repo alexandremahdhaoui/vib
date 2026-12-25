@@ -25,8 +25,10 @@ use std::sync::Arc;
 use anyhow::{bail, Context};
 
 use vib::adapter::resource_reads_system::ResourceReadsSystem;
-use vib::controller::{ResourceController, ResourceControllerImpl, ResourceControllerPorts};
-use vib::controller::{ValidationController, ValidationControllerImpl, ValidationControllerPorts};
+use vib::controller::{ResourceController, ResourceControllerPorts, ResourceControllerWithPorts};
+use vib::controller::{
+    ValidationController, ValidationControllerPorts, ValidationControllerWithPorts,
+};
 use vib::driver::cli as tool;
 use vib::driver::cli::program::{Argument, Command, Flag, Program};
 use vib::types::resource_ports::ResourceSettings;
@@ -235,7 +237,7 @@ fn run_get(arguments: &[String], format: &str) -> anyhow::Result<i32> {
         data_dir: directory("dataDir", &config.data_dir)?,
     };
     let resource_controller: Arc<dyn ResourceController + Send + Sync> =
-        Arc::new(ResourceControllerImpl::new(ResourceControllerPorts {
+        Arc::new(ResourceControllerWithPorts::new(ResourceControllerPorts {
             reads: Arc::new(ResourceReadsSystem::new(resource_settings)),
         }));
 
@@ -291,7 +293,7 @@ fn run_grep(arguments: &[String]) -> anyhow::Result<i32> {
         data_dir: directory("dataDir", &config.data_dir)?,
     };
     let resource_controller: Arc<dyn ResourceController + Send + Sync> =
-        Arc::new(ResourceControllerImpl::new(ResourceControllerPorts {
+        Arc::new(ResourceControllerWithPorts::new(ResourceControllerPorts {
             reads: Arc::new(ResourceReadsSystem::new(resource_settings)),
         }));
 
@@ -322,7 +324,7 @@ fn run_render(arguments: &[String]) -> anyhow::Result<i32> {
         data_dir: directory("dataDir", &config.data_dir)?,
     };
     let resource_controller: Arc<dyn ResourceController + Send + Sync> =
-        Arc::new(ResourceControllerImpl::new(ResourceControllerPorts {
+        Arc::new(ResourceControllerWithPorts::new(ResourceControllerPorts {
             reads: Arc::new(ResourceReadsSystem::new(resource_settings)),
         }));
 
@@ -349,8 +351,9 @@ fn run_render(arguments: &[String]) -> anyhow::Result<i32> {
 fn run_lsp(arguments: &[String]) -> anyhow::Result<i32> {
     let config = vib::config::VibLspConfig::load(arguments).context("loading the configuration")?;
 
-    let validation_controller: Arc<dyn ValidationController + Send + Sync> =
-        Arc::new(ValidationControllerImpl::new(ValidationControllerPorts {}));
+    let validation_controller: Arc<dyn ValidationController + Send + Sync> = Arc::new(
+        ValidationControllerWithPorts::new(ValidationControllerPorts {}),
+    );
 
     let language_controller = Arc::new(rust_lsp_common::controller::LanguageControllerImpl::new(
         vib::driver::lsp::file_kinds(),
@@ -381,8 +384,9 @@ fn run_lint(arguments: &[String]) -> anyhow::Result<i32> {
     let config =
         vib::config::VibLintConfig::load(arguments).context("loading the configuration")?;
 
-    let validation_controller: Arc<dyn ValidationController + Send + Sync> =
-        Arc::new(ValidationControllerImpl::new(ValidationControllerPorts {}));
+    let validation_controller: Arc<dyn ValidationController + Send + Sync> = Arc::new(
+        ValidationControllerWithPorts::new(ValidationControllerPorts {}),
+    );
 
     let language_controller = Arc::new(rust_lsp_common::controller::LanguageControllerImpl::new(
         vib::driver::lsp::file_kinds(),

@@ -14,12 +14,29 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use crate::controller::ControllerError;
+use crate::controller::ValidationController;
+use crate::types::document::Document;
+use crate::types::finding::Finding;
+
+pub trait ValidationMethods {
+    fn lint(&self, input: Document) -> Result<Vec<Finding>, ControllerError>;
+}
+
+pub struct ValidationControllerImpl;
+
 pub struct ValidationControllerPorts {}
 
-pub struct ValidationControllerImpl {}
+pub struct ValidationControllerWithPorts;
 
-impl ValidationControllerImpl {
+impl ValidationControllerWithPorts {
     pub fn new(_: ValidationControllerPorts) -> Self {
-        Self {}
+        Self
+    }
+}
+
+impl ValidationController for ValidationControllerWithPorts {
+    fn lint(&self, input: Document) -> Result<Vec<Finding>, ControllerError> {
+        ValidationMethods::lint(&ValidationControllerImpl, input)
     }
 }

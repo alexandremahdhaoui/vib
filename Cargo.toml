@@ -46,7 +46,7 @@ rust-lsp-common = { git = "https://github.com/alexandremahdhaoui/rust-lsp-common
 rustix = { workspace = true, features = ["fs", "process"], optional = true }
 serde = { workspace = true }
 serde-saphyr = { workspace = true }
-serde_json = { workspace = true }
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 thiserror = { workspace = true }
 
 [dev-dependencies]
