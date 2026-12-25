@@ -105,7 +105,10 @@ impl ResourceControllerImpl {
             let content = file.map(|file| file.content).unwrap_or_default();
             let text = String::from_utf8_lossy(&content).into_owned();
 
-            if let Some(mistake) = mistakes_in(&text).into_iter().next() {
+            let mistakes = mistakes_in(&text)
+                .map_err(|reason| ControllerError::resource_is_wrong(&document.path, reason))?;
+
+            if let Some(mistake) = mistakes.into_iter().next() {
                 let place = format!("{}:{}:{}", document.path, mistake.line, mistake.column);
 
                 return Err(ControllerError::resource_is_wrong(place, mistake.message));
@@ -183,6 +186,14 @@ impl Store {
         let mut texts = Vec::new();
 
         for reference in &profile.spec.refs {
+            if reference.namespace.is_some() {
+                return Err(ControllerError::resource_is_unknown(
+                    "expressionset",
+                    &reference.name,
+                    place,
+                ));
+            }
+
             texts.push(self.text_of_set(&reference.name, place)?);
         }
 
@@ -244,8 +255,9 @@ impl Store {
         };
 
         let form = match reference.namespace.as_deref() {
+            None => own(),
             Some(SYSTEM_NAMESPACE) => built_in(),
-            _ => own(),
+            Some(_) => None,
         };
 
         form.ok_or_else(|| ControllerError::resource_is_unknown("resolver", &reference.name, place))
@@ -491,6 +503,20 @@ mod tests {
                 ],
                 "no resource file holds the resolver \"fish\", and all.yaml asks for it",
             ),
+            (
+                vec![
+                    profile("laptop", vec![reference("git", Some("team"))]),
+                    set("git", built_in("alias"), &[], &[]),
+                ],
+                "no resource file holds the expressionset \"git\", and all.yaml asks for it",
+            ),
+            (
+                vec![
+                    profile("laptop", vec![reference("git", None)]),
+                    set("git", reference("alias", Some("team")), &[], &[]),
+                ],
+                "no resource file holds the resolver \"alias\", and all.yaml asks for it",
+            ),
         ] {
             assert_eq!(
                 rendered(resources, "profile", "laptop"),
@@ -595,7 +621,7 @@ mod tests {
         let grep = |pattern: &str| {
             vib(
                 vec![profile("laptop", vec![])],
-                "gs: git status\ngp: git push\n",
+                "# gs: git status\n# gp: git push\n",
             )
             .grep(Search {
                 pattern: pattern.to_string(),
@@ -606,7 +632,7 @@ mod tests {
         let found = FoundLine {
             path: "all.yaml".to_string(),
             line: 2,
-            text: "gp: git push".to_string(),
+            text: "# gp: git push".to_string(),
         };
 
         assert_eq!(grep("git p.*h$"), Ok(vec![found]));
@@ -620,6 +646,19 @@ mod tests {
                 .grep(Search { pattern: "git".to_string() })
                 .map_err(|error| error.to_string()),
             Err("a resource file holds a mistake at all.yaml:5:13, the profile names the set git twice, remove this entry".to_string())
+        );
+
+        let unreadable = vib(vec![profile("laptop", vec![])], "kind: Profile\n")
+            .grep(Search {
+                pattern: "git".to_string(),
+            })
+            .map_err(|error| error.to_string());
+
+        assert!(
+            unreadable.as_ref().is_err_and(
+                |error| error.starts_with("a resource file holds a mistake at all.yaml, ")
+            ),
+            "{unreadable:?}"
         );
     }
 }

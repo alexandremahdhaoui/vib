@@ -19,7 +19,10 @@ use crate::util::resource_mistakes::mistakes_in;
 
 impl ValidationController for ValidationControllerImpl {
     fn lint(&self, input: Document) -> Result<Vec<Finding>, ControllerError> {
-        let findings = mistakes_in(&input.text).into_iter().map(|mistake| Finding {
+        let already_refused_by_the_schema = Vec::new();
+        let mistakes = mistakes_in(&input.text).unwrap_or(already_refused_by_the_schema);
+
+        let findings = mistakes.into_iter().map(|mistake| Finding {
             path: input.path.clone(),
             line: mistake.line,
             column: mistake.column,
@@ -58,5 +61,25 @@ mod tests {
         };
 
         assert_eq!(findings, Ok(vec![finding]));
+    }
+
+    #[test]
+    fn a_text_that_the_schema_refuses_gives_no_second_message() {
+        for text in [
+            "kind: [",
+            "kind: Profile\n",
+            "kind: Profile\nspec:\n  refs: git\n",
+        ] {
+            let document = Document {
+                path: "laptop.yaml".to_string(),
+                text: text.to_string(),
+            };
+
+            let findings = ValidationControllerImpl::new(ValidationControllerPorts {})
+                .lint(document)
+                .map_err(|error| error.to_string());
+
+            assert_eq!(findings, Ok(Vec::new()), "{text}");
+        }
     }
 }

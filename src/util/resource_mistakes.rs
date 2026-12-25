@@ -81,15 +81,24 @@ struct Template {
     fmt_arguments: Vec<String>,
 }
 
-pub fn mistakes_in(text: &str) -> Vec<Mistake> {
-    let resources: Vec<Resource> = serde_saphyr::from_multiple(text).unwrap_or_default();
+pub fn mistakes_in(text: &str) -> Result<Vec<Mistake>, String> {
+    let like_the_typed_reader = serde_saphyr::options! {
+        budget: None,
+        null_as_string: true,
+        with_snippet: false,
+    };
+    let resources: Vec<Resource> =
+        serde_saphyr::from_multiple_with_options(text, like_the_typed_reader)
+            .map_err(|error| error.to_string())?;
+
     let mut found: Vec<Mistake> = resources
         .iter()
         .flat_map(|resource| mistakes_of(&resource.spec))
         .collect();
 
     found.sort_by_key(|mistake| (mistake.line, mistake.column));
-    found
+
+    Ok(found)
 }
 
 fn mistakes_of(spec: &Spec) -> Vec<Mistake> {
@@ -310,6 +319,7 @@ mod tests {
 
     fn places_and_messages(text: &str) -> Vec<String> {
         mistakes_in(text)
+            .expect("the text holds resources")
             .iter()
             .map(|found| {
                 format!(
@@ -333,7 +343,7 @@ mod tests {
             "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: tools\n".to_string(),
             "kind: ExpressionSet\nspec:\n  resolverRef:\n    name: fish\n".to_string(),
         ] {
-            assert_eq!(mistakes_in(&text), [], "{text}");
+            assert_eq!(mistakes_in(&text), Ok(Vec::new()), "{text}");
         }
     }
 
@@ -343,6 +353,10 @@ mod tests {
             (
                 set("alias", "  keyValues:\n    - ga: git add\n      gb: git branch\n"),
                 "8:7-9 names-in-entry: the entry holds the names ga and gb, write a dash in front of gb",
+            ),
+            (
+                set("alias", "  keyValues:\n    - ~: cd ~\n    - ga: git add\n      gb: git branch\n"),
+                "9:7-9 names-in-entry: the entry holds the names ga and gb, write a dash in front of gb",
             ),
             (
                 set("alias", "  keyValues:\n    - {}\n"),
@@ -429,20 +443,22 @@ mod tests {
             set("environment", "  arbitraryKeys:\n    - 1A\n    - my-mode\n")
         );
 
-        let lines: Vec<i64> = mistakes_in(&text).iter().map(|found| found.line).collect();
+        let found = mistakes_in(&text).expect("the text holds resources");
+        let lines: Vec<i64> = found.iter().map(|found| found.line).collect();
 
         assert_eq!(lines, [7, 15, 16]);
     }
 
     #[test]
-    fn a_text_that_the_schema_refuses_gives_no_second_message() {
+    fn a_text_that_nobody_can_read_is_an_error_and_never_a_text_without_mistakes() {
+        assert_eq!(mistakes_in(""), Ok(Vec::new()));
+
         for text in [
-            "",
             "kind: [",
             "kind: Profile\n",
             "kind: Profile\nspec:\n  refs: git\n",
         ] {
-            assert_eq!(mistakes_in(text), []);
+            assert!(mistakes_in(text).is_err(), "{text}");
         }
     }
 
