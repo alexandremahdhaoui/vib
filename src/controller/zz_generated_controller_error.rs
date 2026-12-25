@@ -66,16 +66,6 @@ impl ControllerError {
         })
     }
 
-    pub fn namespace_is_not_read(
-        namespace: impl std::fmt::Display,
-        path: impl std::fmt::Display,
-    ) -> Self {
-        Self(Reason::Refused {
-            kind: ErrorKind::Invalid,
-            message: format!("the namespace \"{}\" in {} is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace", escaped(&namespace), escaped(&path)),
-        })
-    }
-
     pub fn pattern_is_wrong(
         pattern: impl std::fmt::Display,
         reason: impl std::fmt::Display,

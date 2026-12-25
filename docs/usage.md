@@ -18,10 +18,10 @@ the directory `resources`. `vib render`, `vib get` and `vib grep` need the name 
 the namespace. Write the name into `~/.config/vib/config.yaml`, into the variable
 `VIB_NAMESPACE` or behind the flag `--namespace`.
 
-One run of `vib` reads one repository and the built-in resolvers. A profile that
-names a set of another namespace is refused by `vib render`, and `vib lint` does
-not find this mistake yet. Copy the set into your repository, or choose the other
-namespace with `--namespace`.
+One run of `vib` reads one repository and the built-in resolvers. A resource that
+names a set or a resolver of another namespace is a mistake. `vib lint` prints the
+mistake with its line, and the other commands refuse the file. Copy the resource
+into your repository, or choose the other namespace with `--namespace`.
 
 ## Resolvers
 

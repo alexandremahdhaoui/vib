@@ -71,7 +71,7 @@ struct Spec {
 #[derive(Deserialize)]
 struct Reference {
     name: Spanned<String>,
-    namespace: Option<String>,
+    namespace: Option<Spanned<String>>,
 }
 
 #[derive(Deserialize)]
@@ -93,16 +93,16 @@ pub fn mistakes_in(text: &str) -> Vec<Mistake> {
 }
 
 fn mistakes_of(spec: &Spec) -> Vec<Mistake> {
-    let resolver = spec
-        .resolver_ref
-        .as_ref()
-        .filter(|reference| reference.is_built_in());
+    let resolver = spec.resolver_ref.as_ref();
+    let built_in = resolver.filter(|reference| reference.is_built_in());
+    let other = resolver.filter(|reference| !reference.is_built_in());
 
     let mut found = repeated_sets(&spec.refs);
+    found.extend(spec.refs.iter().chain(other).filter_map(unread_namespace));
     found.extend(spec.fmt.iter().filter_map(wrong_template));
     found.extend(spec.key_values.iter().filter_map(wrong_number_of_names));
 
-    if let Some(reference) = resolver {
+    if let Some(reference) = built_in {
         found.extend(unknown_resolver(&reference.name));
         found.extend(
             spec.arbitrary_keys
@@ -122,8 +122,24 @@ fn mistakes_of(spec: &Spec) -> Vec<Mistake> {
 
 impl Reference {
     fn is_built_in(&self) -> bool {
-        self.namespace.as_deref() == Some(SYSTEM_NAMESPACE)
+        self.written_namespace() == Some(SYSTEM_NAMESPACE)
     }
+
+    fn written_namespace(&self) -> Option<&str> {
+        self.namespace
+            .as_ref()
+            .map(|namespace| namespace.value.as_str())
+    }
+}
+
+fn unread_namespace(reference: &Reference) -> Option<Mistake> {
+    let namespace = reference.namespace.as_ref()?;
+    let message = format!(
+        "the namespace {} is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace",
+        namespace.value
+    );
+
+    Some(mistake_at(namespace, "unread-namespace", message))
 }
 
 fn repeated_sets(references: &[Reference]) -> Vec<Mistake> {
@@ -131,7 +147,7 @@ fn repeated_sets(references: &[Reference]) -> Vec<Mistake> {
 
     references
         .iter()
-        .filter(|reference| !seen.insert((&reference.namespace, &reference.name.value)))
+        .filter(|reference| !seen.insert((reference.written_namespace(), &reference.name.value)))
         .map(|reference| {
             let message = format!(
                 "the profile names the set {} twice, remove this entry",
@@ -314,7 +330,8 @@ mod tests {
             set("function", "  keyValues:\n    - ..: |-\n        case $1 in\n          it) echo \"it's\";;\n        esac\n    - n: \"# a ' note\\necho\"\n"),
             set("alias", "  keyValues:\n    - ~: cd ~\n    - ...: cd ../..\n    - \"7\": echo\n"),
             "kind: Resolver\nspec:\n  type: fmt\n  fmt:\n    template: export %s=%l\n    fmtArguments:\n      - key\n      - value\n".to_string(),
-            "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: git\n      namespace: team\n".to_string(),
+            "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: tools\n".to_string(),
+            "kind: ExpressionSet\nspec:\n  resolverRef:\n    name: fish\n".to_string(),
         ] {
             assert_eq!(mistakes_in(&text), [], "{text}");
         }
@@ -390,6 +407,14 @@ mod tests {
             (
                 "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: tools\n    - name: git\n".to_string(),
                 "6:13-16 repeated-set: the profile names the set git twice, remove this entry",
+            ),
+            (
+                "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: git\n      namespace: team\n".to_string(),
+                "6:18-22 unread-namespace: the namespace team is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace",
+            ),
+            (
+                "kind: ExpressionSet\nspec:\n  resolverRef:\n    name: fish\n    namespace: team\n".to_string(),
+                "5:16-20 unread-namespace: the namespace team is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace",
             ),
         ] {
             assert_eq!(places_and_messages(&text), [want], "{text}");

@@ -183,10 +183,6 @@ impl Store {
         let mut texts = Vec::new();
 
         for reference in &profile.spec.refs {
-            if let Some(namespace) = &reference.namespace {
-                return Err(ControllerError::namespace_is_not_read(namespace, place));
-            }
-
             texts.push(self.text_of_set(&reference.name, place)?);
         }
 
@@ -248,9 +244,8 @@ impl Store {
         };
 
         let form = match reference.namespace.as_deref() {
-            None => own(),
             Some(SYSTEM_NAMESPACE) => built_in(),
-            Some(other) => return Err(ControllerError::namespace_is_not_read(other, place)),
+            _ => own(),
         };
 
         form.ok_or_else(|| ControllerError::resource_is_unknown("resolver", &reference.name, place))
@@ -496,19 +491,11 @@ mod tests {
                 ],
                 "no resource file holds the resolver \"fish\", and all.yaml asks for it",
             ),
-            (
-                vec![profile("laptop", vec![reference("git", Some("team"))])],
-                "the namespace \"team\" in all.yaml is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace",
-            ),
-            (
-                vec![
-                    profile("laptop", vec![reference("git", None)]),
-                    set("git", reference("fish", Some("team")), &[], &[]),
-                ],
-                "the namespace \"team\" in all.yaml is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace",
-            ),
         ] {
-            assert_eq!(rendered(resources, "profile", "laptop"), Err(message.to_string()));
+            assert_eq!(
+                rendered(resources, "profile", "laptop"),
+                Err(message.to_string())
+            );
         }
     }
 

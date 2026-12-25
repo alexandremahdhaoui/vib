@@ -87,9 +87,6 @@ errors:
   kindIsUnknown:
     kind: invalid
     message: the kind "{kind}" is unknown, the kinds are expressionset, profile and resolver
-  namespaceIsNotRead:
-    kind: invalid
-    message: the namespace "{namespace}" in {path} is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace
   patternIsWrong:
     kind: invalid
     message: the pattern "{pattern}" is no regular expression, {reason}

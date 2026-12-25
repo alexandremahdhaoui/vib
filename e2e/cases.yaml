@@ -360,6 +360,8 @@ lint_finds_each_mistake_in_every_namespace:
         refs:
           - name: git
           - name: git
+          - name: tools
+            namespace: private
   run:
     - lint
     - "{dataDir}"
@@ -369,6 +371,7 @@ lint_finds_each_mistake_in_every_namespace:
       {dataDir}/private/resources/morning.yaml:11:7: the entry holds the names morning and tea, write a dash in front of tea
       {dataDir}/team/resources/laptop.yaml:5:3: the key "namespace" is unknown, the keys are annotations, labels, name
       {dataDir}/team/resources/laptop.yaml:9:13: the profile names the set git twice, remove this entry
+      {dataDir}/team/resources/laptop.yaml:11:18: the namespace private is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace
 lint_finds_each_entry_that_would_stop_the_entries_after_it:
   files:
     dataDir/private/resources/names.yaml: |
@@ -2382,7 +2385,7 @@ render_profile_missing_namespace:
   expect:
     exit: 1
     stderr: |
-      vib: running render: the namespace "team-a" in profile.laptop.yaml is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace
+      vib: running render: a resource file holds a mistake at profile.laptop.yaml:8:18, the namespace team-a is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace
 render_profile_with_old_field_set_refs:
   files:
     resourcesDir/expressionset.git.yaml: |
@@ -2618,7 +2621,7 @@ render_namespaces_set_without_namespace_field:
   expect:
     exit: 1
     stderr: |
-      vib: running render: the namespace "team-a" in profile.laptop.yaml is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace
+      vib: running render: a resource file holds a mistake at profile.laptop.yaml:8:18, the namespace team-a is not read, one run of vib reads one repository, so copy the resource into your repository and leave the key namespace out, or choose the other namespace with --namespace
 render_custom_resolver_with_s:
   files:
     resourcesDir/expressionset.sample.yaml: |
