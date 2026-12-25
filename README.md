@@ -26,12 +26,13 @@ layout.
 ## Installation
 
 There is no release of the Rust version yet, so you have to build vib from
-source. A clone of this repository is not enough. The workspace files and the
-versions of all dependencies are in
-[devtools-factory](https://github.com/alexandremahdhaoui/devtools-factory), and
-[forge](https://github.com/alexandremahdhaoui/forge) runs the build.
+source. A clone of this repository is not enough, because the versions of all
+dependencies are in another repository. The README of
+[devtools-factory](https://github.com/alexandremahdhaoui/devtools-factory#create-the-workspace)
+shows the commands that install the tools, clone the workspace and build vib.
 
-The commands below expect `vib` in your `PATH`.
+The build writes the program to `target/release/vib` in the root directory of the
+workspace. The commands below expect `vib` in your `PATH`.
 
 ## Examples
 
