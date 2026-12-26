@@ -1,0 +1,19 @@
+---
+name: vib
+description: This skill should be used when the user asks to "add an alias", "write a script", "change my shell setup", "edit my dotfiles" or "add a cron job", when a task needs a script or an alias of the user, and before any change of a file with the text "Managed by vib".
+---
+
+# vib
+
+vib installs the aliases, scripts and files of the user from Git repositories in `~/.local/share/vib`.
+
+1. Find a script before you write a new one: `vib get scriptset -o json` prints all scripts with their descriptions, and `vib grep PATTERN` searches resource files, scripts and notes.
+2. Find the source of a file: `vib describe NAME` also accepts the path of an installed file and prints `Source`, a path below `~/.local/share/vib`.
+3. Edit the source and never the installed copy. `vib sync` stops if the copy was edited.
+4. Find mistakes: `vib lint ~/.local/share/vib` prints nothing if all files are valid.
+5. Show the user the output of `vib diff`, which changes nothing.
+6. Ask the user to run `vib sync`, which shows the changes again and asks before it installs them.
+
+- A new script needs a file in `scripts/SET` and an entry with `name` and `description` in its `ScriptSet`.
+- A function that runs `cd` or `export` in the current shell cannot become a script. Add it to an `ExpressionSet`.
+- cron uses a short `PATH`, so call a script in a cron entry with `$HOME/.local/bin/NAME`.

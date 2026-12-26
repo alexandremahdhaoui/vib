@@ -235,6 +235,15 @@ Edit the source and run `vib sync` again.
   still installed. Delete these files first.
 - If a change fails, vib undoes all changes before it.
 
+## Claude Code
+
+This repository contains a skill for Claude Code. With the skill, Claude finds your
+scripts, edits the source instead of the installed copy and shows you `vib diff`
+before anything changes. Run these two commands inside Claude Code:
+
+1. `/plugin marketplace add alexandremahdhaoui/vib`
+2. `/plugin install vib@vib`
+
 ## Documentation
 
 - [Usage guide](./docs/usage.md) for commands, namespaces and resolvers

@@ -1,0 +1,13 @@
+{
+  "name": "vib",
+  "owner": {
+    "name": "Alexandre Mahdhaoui"
+  },
+  "plugins": [
+    {
+      "name": "vib",
+      "source": "./",
+      "description": "Teaches Claude to find, change and install the aliases, scripts and files that vib manages."
+    }
+  ]
+}

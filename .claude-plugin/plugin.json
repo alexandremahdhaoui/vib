@@ -1,0 +1,9 @@
+{
+  "name": "vib",
+  "description": "Teaches Claude to find, change and install the aliases, scripts and files that vib manages.",
+  "author": {
+    "name": "Alexandre Mahdhaoui"
+  },
+  "repository": "https://github.com/alexandremahdhaoui/vib",
+  "license": "Apache-2.0"
+}
