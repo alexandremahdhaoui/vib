@@ -13,8 +13,8 @@ No command changes your files yet.
 | `vib lint DIRECTORY` | Check the files of one repository, or of all repositories in a directory |
 | `vib lsp` | Start the language server. Your editor runs this command |
 
-`KIND` is `expressionset`, `profile` or `resolver`. You can write it in upper or
-lower case.
+`KIND` is `expressionset`, `fileset`, `profile`, `resolver` or `scriptset`. You can
+write it in upper or lower case.
 
 `vib get` prints a table by default. Use `--output` to get `json`, `yaml` or `name`
 instead. If you give exactly one name, `json` and `yaml` print a single object.
