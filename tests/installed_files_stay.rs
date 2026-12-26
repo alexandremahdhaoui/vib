@@ -202,6 +202,58 @@ fn sync_stops_and_every_installed_file_stays_when_the_repository_is_not_complete
 }
 
 #[test]
+fn describe_finds_an_installed_file_by_its_complete_path_only() {
+    let home = Home::with_installed_files("describe by path");
+    home.bash("mkdir -p project/.config project/.local/bin; echo a > project/.config/conf");
+    let describe = |directory: &str, path: &str| {
+        let program = env!("CARGO_BIN_EXE_vib");
+
+        home.bash(&format!(
+            "export HOME=$PWD; cd {directory}; '{program}' describe {path} 2>&1 || true"
+        ))
+    };
+
+    for (directory, path) in [
+        (".", "~/.config/conf"),
+        (".", ".config/conf"),
+        (".", "./.config//conf"),
+        (".config", "./conf"),
+        ("project", "../.config/conf"),
+    ] {
+        let printed = describe(directory, path);
+
+        assert!(
+            printed.contains("Installed    ~/.config/conf\n") && printed.contains("up to date"),
+            "{directory} {path}: {printed}"
+        );
+    }
+
+    for (directory, path) in [
+        (".", "~/project/.config/conf"),
+        ("project", ".config/conf"),
+        ("project", "./.local/bin/morning"),
+        (".", "/etc/skel/.config/conf"),
+        (".", "/does/not/exist/.local/bin/morning"),
+    ] {
+        let printed = describe(directory, path);
+
+        assert!(
+            printed.starts_with("vib: no profile installs"),
+            "{directory} {path}: {printed}"
+        );
+    }
+
+    home.bash("rm -f .config/conf; mkdir .config/conf");
+    let printed = describe(".", "~/.config/conf");
+
+    assert!(
+        printed.contains("Source       private/files/tools/.config/conf\n")
+            && printed.contains("/.config/conf is a directory"),
+        "{printed}"
+    );
+}
+
+#[test]
 fn a_file_that_the_user_deleted_and_wrote_again_belongs_to_the_user() {
     let home = Home::with_installed_files("deleted and written again");
     home.bash("sed -i '/name: tools/d' code/setup/resources/profile.yaml; rm -f .config/conf");

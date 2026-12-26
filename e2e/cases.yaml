@@ -5127,7 +5127,7 @@ describe_accepts_that_a_program_changed_a_writable_file:
     homeDir/.claude/settings.json: "{\"theme\": \"dark\"}\n"
   run:
     - describe
-    - .claude/settings.json
+    - "{homeDir}/.claude/settings.json"
   expect:
     stdout: |
       Source       private/files/claude/.claude/settings.json
@@ -5141,7 +5141,7 @@ describe_shows_a_file_that_is_not_installed:
     dataDir/private/files/tools/.config/tool/config: "a\n"
   run:
     - describe
-    - private/files/tools/.config/tool/config
+    - "{homeDir}/.config/tool/config"
   expect:
     stdout: |
       Source       private/files/tools/.config/tool/config

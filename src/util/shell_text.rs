@@ -25,6 +25,16 @@ pub fn single_quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
 
+pub fn argument(text: &str) -> String {
+    let is_plain = |letter: char| letter.is_ascii_alphanumeric() || "_./+-".contains(letter);
+
+    if !text.is_empty() && text.chars().all(is_plain) {
+        text.to_string()
+    } else {
+        single_quoted(text)
+    }
+}
+
 pub fn double_quoted(text: &str) -> Result<String, String> {
     let mut quoted = String::from("\"");
     let mut rest = text;

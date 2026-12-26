@@ -34,7 +34,7 @@ use crate::util::config_text::{
     entries_in, has_a_user_or_a_password, mistakes_in_config, with_entry, Entry,
 };
 use crate::util::installed_file::{
-    installed_file, installed_script, InstalledFile, Origin, SourceFile,
+    installed_file, installed_script, without_dots, InstalledFile, Origin, SourceFile,
 };
 use crate::util::shell_block::{with_block, without_block, Edit, MissingMark};
 
@@ -51,6 +51,18 @@ done
 exit 3"#;
 
 const NO_SYSTEM_COMMAND: i32 = 3;
+
+const PATH_BELOW_HOME: &str = r#"case $1 in
+  /*) path=$1 ;;
+  *) path=${PWD%/}/$1 ;;
+esac
+home=${HOME%/}/
+case $path in
+  "$home"*) printf %s "${path#"$home"}" ;;
+  *) exit 3 ;;
+esac"#;
+
+const OUTSIDE_OF_HOME: i32 = 3;
 
 const SYSTEM_DIRECTORIES: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
 
@@ -75,13 +87,25 @@ impl MachineMethods for MachineControllerImpl {
         let is_asked = |repository: &&Repository| {
             input.namespace.is_empty() || input.namespace == repository.namespace
         };
+        let is_a_path = input.name.contains('/');
+        let path = if is_a_path {
+            path_in_home_directory(ports, &input.name)?
+        } else {
+            None
+        };
         let mut found = Vec::new();
 
         for repository in input.repositories.iter().filter(is_asked) {
             let store = store_of(ports, repository)?;
 
             for (_, file) in files_of(ports, repository, &store)? {
-                if file.is_called(&input.name) {
+                let is_described = if is_a_path {
+                    path.as_ref() == Some(&file.path)
+                } else {
+                    file.is_called(&input.name)
+                };
+
+                if is_described {
                     found.push(lines_of_file(ports, repository, &store, file)?);
                 }
             }
@@ -207,6 +231,28 @@ impl MachineMethods for MachineControllerImpl {
     }
 }
 
+fn path_in_home_directory(
+    ports: &MachinePorts,
+    path: &str,
+) -> Result<Option<String>, ControllerError> {
+    let output = ports
+        .reads
+        .read_output_of_shell_program(ReadProgramOutput {
+            arguments: ["-c", PATH_BELOW_HOME, "sh", path]
+                .map(String::from)
+                .to_vec(),
+            environment: Vec::new(),
+        })?;
+
+    match output.exit_code {
+        0 => Ok(std::str::from_utf8(&output.stdout)
+            .ok()
+            .and_then(without_dots)),
+        OUTSIDE_OF_HOME => Ok(None),
+        _ => Err(ControllerError::broken_shell()),
+    }
+}
+
 fn lines_of_file(
     ports: &MachinePorts,
     repository: &Repository,
@@ -215,14 +261,14 @@ fn lines_of_file(
 ) -> Result<Vec<(&'static str, String)>, ControllerError> {
     let parts: Vec<&str> = file.source.splitn(4, '/').collect();
     let (set, name) = (parts[2], parts[3]);
-    let present = read_home_file(ports, &file.path)?;
-    let state = match present {
-        None => "not installed, run vib sync",
-        Some(present) if present.content == file.content && present.mode == file.mode => {
+    let state = match read_home_file(ports, &file.path) {
+        Err(error) => &error.to_string(),
+        Ok(None) => "not installed, run vib sync",
+        Ok(Some(present)) if present.content == file.content && present.mode == file.mode => {
             "up to date"
         }
-        Some(_) if file.mode & OWNER_MAY_WRITE != 0 => "different from its source",
-        Some(_) => "different from its source, run vib diff",
+        Ok(Some(_)) if file.mode & OWNER_MAY_WRITE != 0 => "different from its source",
+        Ok(Some(_)) => "different from its source, run vib diff",
     };
     let description = store.description_of(set, name);
 

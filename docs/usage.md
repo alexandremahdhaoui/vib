@@ -23,6 +23,9 @@ you set neither.
 | `vib edit NAME` | Open the YAML file of a resource in your editor and report invalid resources afterwards |
 | `vib edit NAME FILE` | Open one file of a script set, file set or doc set, for example `vib edit common morning` |
 
+`vib describe` reads a text with a slash as a path from the current directory. A text
+without a slash is the name of a resource or of an installed file.
+
 `KIND` is `docset`, `expressionset`, `fileset`, `profile`, `resolver` or `scriptset`. You
 can write it in upper or lower case. `vib render` accepts only `expressionset` and
 `profile`.

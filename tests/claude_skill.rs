@@ -27,6 +27,9 @@ repositories:
   - namespace: private
     address: git@github.com:you/your-setup.git
     profile: laptop
+  - namespace: team
+    address: git@github.com:team/setup.git
+    profile: laptop
 EOF
 cat > .local/share/vib/private/resources/laptop.yaml <<'EOF'
 apiVersion: vib.amahdha.com/v1alpha1
@@ -48,6 +51,10 @@ spec:
       description: Say hello
 EOF
 echo 'echo hello' > .local/share/vib/private/scripts/common/morning
+cp -R .local/share/vib/private .local/share/vib/team
+cd .local/share/vib/team
+mv scripts/common/morning scripts/common/evening
+sed -i 's/morning/evening/; s/Say hello/Say good night/' resources/laptop.yaml
 "#;
 
 struct Home(PathBuf);
@@ -106,8 +113,8 @@ fn every_command_of_the_skill_runs() {
         .filter(|code| code.starts_with("vib "))
         .collect();
 
-    for name in ["get", "grep", "describe", "lint", "diff", "sync"] {
-        let start = format!("vib {name}");
+    for start in ["get", "grep", "describe", "lint", "diff", "sync"] {
+        let start = format!("vib {start}");
 
         assert!(
             commands.iter().any(|command| command.starts_with(&start)),
@@ -115,15 +122,29 @@ fn every_command_of_the_skill_runs() {
         );
     }
 
+    for name in ["get", "grep"] {
+        assert!(
+            commands.iter().any(|command| {
+                command.starts_with(&format!("vib {name}"))
+                    && command.ends_with("--namespace=NAMESPACE")
+            }),
+            "the skill does not search each repository with vib {name}"
+        );
+    }
+
     for command in commands {
         let script = command
+            .replace("=NAMESPACE", "=team")
             .replace("NAME", "morning")
             .replace("PATTERN", "hello");
         let printed = home.bash(&format!("yes | {{ {script}; }} || test $? = 141"));
-        let expected = match command.split(' ').nth(1) {
-            Some("get") => "\"description\": \"Say hello\"",
-            Some("grep") => "private/scripts/common/morning:1:echo hello",
-            Some("describe") => "private/scripts/common/morning",
+        let is_for_the_team = command.ends_with("--namespace=NAMESPACE");
+        let expected = match (command.split(' ').nth(1), is_for_the_team) {
+            (Some("get"), false) => "\"description\": \"Say hello\"",
+            (Some("get"), true) => "\"description\": \"Say good night\"",
+            (Some("grep"), false) => "private/scripts/common/morning:1:echo hello",
+            (Some("grep"), true) => "team/scripts/common/evening:1:echo hello",
+            (Some("describe"), _) => "private/scripts/common/morning",
             _ => "",
         };
 

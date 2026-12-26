@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use crate::util::shell_text::argument;
+
 const NO_COMMENT: &str = "none";
 
 const MARK: &str = " Managed by vib. Source: ";
@@ -71,6 +73,9 @@ pub struct Source<'a> {
     pub line: i64,
     pub end_column: i64,
     pub path: &'a str,
+    namespace: &'a str,
+    set: &'a str,
+    file: &'a str,
 }
 
 pub fn source_in(text: &str) -> Option<Source<'_>> {
@@ -78,35 +83,57 @@ pub fn source_in(text: &str) -> Option<Source<'_>> {
     let line = text.lines().nth(usize::from(has_an_interpreter))?;
     let (comment, path) = line.split_once(MARK)?;
     let is_a_comment = !comment.is_empty() && !comment.contains(char::is_alphanumeric);
+    let mut parts = path.splitn(4, '/');
+    let (namespace, directory) = (parts.next()?, parts.next()?);
+    let (set, file) = (parts.next()?, parts.next()?);
+    let is_a_name = |name: &str| !name.is_empty() && !name.starts_with('-');
+    let is_written_by_vib = is_a_comment
+        && ["files", "scripts"].contains(&directory)
+        && [namespace, set, file].into_iter().all(is_a_name)
+        && !path.contains(char::is_control);
 
-    is_a_comment.then(|| Source {
+    is_written_by_vib.then(|| Source {
         line: i64::from(has_an_interpreter) + 1,
         end_column: i64::try_from(line.chars().count()).unwrap_or(i64::MAX - 1) + 1,
         path,
+        namespace,
+        set,
+        file,
     })
 }
 
 impl Source<'_> {
     pub fn edit_command(&self, default_namespace: &str) -> String {
-        let parts: Vec<&str> = self.path.splitn(4, '/').collect();
+        let command = format!("vib edit {} {}", argument(self.set), argument(self.file));
 
-        match parts.as_slice() {
-            [namespace, _, set, file] if *namespace == default_namespace => {
-                format!("vib edit {set} {file}")
-            }
-            [namespace, _, set, file] => format!("vib edit {set} {file} --namespace={namespace}"),
-            _ => "vib edit".to_string(),
+        if self.namespace == default_namespace {
+            command
+        } else {
+            format!("{command} --namespace={}", argument(self.namespace))
         }
     }
 }
 
 impl InstalledFile {
     pub fn is_called(&self, name: &str) -> bool {
-        let file = self.source.splitn(4, '/').last().unwrap_or_default();
-        let is_path_of = |path: &str| name.ends_with(&format!("/{path}"));
-
-        name == file || name == self.source || is_path_of(&self.path) || is_path_of(&self.source)
+        self.source.splitn(4, '/').last() == Some(name)
     }
+}
+
+pub fn without_dots(path: &str) -> Option<String> {
+    let mut parts = Vec::new();
+
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            _ => parts.push(part),
+        }
+    }
+
+    Some(parts.join("/"))
 }
 
 fn with_origin(file: SourceFile, origin: &Origin) -> Result<Vec<u8>, String> {
@@ -198,31 +225,58 @@ mod tests {
             "",
             "#!/bin/sh",
             "The first line is: # Managed by vib. Source: a\n",
-            "\n# Managed by vib. Source: a\n",
+            "The first line is: # Managed by vib. Source: a/files/b/c\n",
+            "\n# Managed by vib. Source: a/files/b/c\n",
+            "# Managed by vib. Source: \n",
+            "# Managed by vib. Source: foo\n",
+            "# Managed by vib. Source: a/docs/b/c\n",
+            "# Managed by vib. Source: a/files//c\n",
+            "# Managed by vib. Source: a/files/b/\n",
+            "# Managed by vib. Source: a/files/b/--shell-program=/tmp/x\n",
+            "# Managed by vib. Source: a/files/b/c\u{1b}d\n",
         ] {
             assert_eq!(source_in(no_copy), None, "{no_copy}");
         }
     }
 
     #[test]
-    fn an_installed_file_has_a_name_and_two_paths() {
+    fn the_edit_command_quotes_each_name_for_the_shell() {
+        for (path, expected) in [
+            ("a/files/dots/my tool", "vib edit dots 'my tool'"),
+            ("a/files/v/a;rm -rf x", "vib edit v 'a;rm -rf x'"),
+            ("a/files/v/it's", r"vib edit v 'it'\''s'"),
+            ("a/files/v/.config/$(id)", "vib edit v '.config/$(id)'"),
+            ("b c/files/v/d", "vib edit v d --namespace='b c'"),
+        ] {
+            let text = format!("# Managed by vib. Source: {path}\n");
+
+            assert_eq!(source_in(&text).unwrap().edit_command("a"), expected);
+        }
+    }
+
+    #[test]
+    fn an_installed_file_is_called_by_its_name_and_not_by_a_path() {
         let installed = installed_script(file(0o644, "echo hi"), &ORIGIN).unwrap();
 
         for (name, expected) in [
             ("morning", true),
-            ("/home/ada/.local/bin/morning", true),
-            ("~/.local/bin/morning", true),
-            ("private/scripts/common/morning", true),
-            (
-                "/home/ada/.local/share/vib/private/scripts/common/morning",
-                true,
-            ),
             ("evening", false),
             ("common", false),
-            ("/tmp/morning", false),
-            ("bin/morning", false),
+            ("/tmp/.local/bin/morning", false),
+            (".local/bin/morning", false),
         ] {
             assert_eq!(installed.is_called(name), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_path_loses_its_dots_and_never_leaves_its_directory() {
+        for (path, expected) in [
+            ("project/../.tmux.conf", Some(".tmux.conf")),
+            ("./.local//bin/./morning", Some(".local/bin/morning")),
+            ("project/../../ada/.tmux.conf", None),
+        ] {
+            assert_eq!(without_dots(path).as_deref(), expected, "{path}");
         }
     }
 
