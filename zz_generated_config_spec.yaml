@@ -33,6 +33,8 @@ components:
           description: Namespace to use if you do not set --namespace
           type: string
           x-commands:
+          - lsp
+          - lint
           - diff
           - edit
           - get

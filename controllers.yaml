@@ -32,6 +32,7 @@ types:
       list: Repository
     repository: string
   Document:
+    defaultNamespace: string
     path: string
     text: string
     repositories:
@@ -88,6 +89,7 @@ types:
   Severity:
     enum:
       - error
+      - warning
       - info
   Text:
     text: string
@@ -169,7 +171,14 @@ controllers:
         input: Document
         answer:
           list: Finding
+      isCopy:
+        input: Document
+        answer: boolean
       lintConfig:
+        input: Document
+        answer:
+          list: Finding
+      warnInCopy:
         input: Document
         answer:
           list: Finding

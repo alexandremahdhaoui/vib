@@ -18,12 +18,18 @@ pub trait ValidationMethods {
         ports: &ValidationPorts,
         input: Document,
     ) -> Result<Vec<Finding>, ControllerError>;
+    fn is_copy(&self, ports: &ValidationPorts, input: Document) -> Result<bool, ControllerError>;
     fn lint(
         &self,
         ports: &ValidationPorts,
         input: Document,
     ) -> Result<Vec<Finding>, ControllerError>;
     fn lint_config(
+        &self,
+        ports: &ValidationPorts,
+        input: Document,
+    ) -> Result<Vec<Finding>, ControllerError>;
+    fn warn_in_copy(
         &self,
         ports: &ValidationPorts,
         input: Document,
@@ -62,11 +68,19 @@ impl ValidationController for ValidationControllerWithPorts {
         })
     }
 
+    fn is_copy(&self, input: Document) -> Result<bool, ControllerError> {
+        self.call(|ports| ValidationMethods::is_copy(&ValidationControllerImpl, ports, input))
+    }
+
     fn lint(&self, input: Document) -> Result<Vec<Finding>, ControllerError> {
         self.call(|ports| ValidationMethods::lint(&ValidationControllerImpl, ports, input))
     }
 
     fn lint_config(&self, input: Document) -> Result<Vec<Finding>, ControllerError> {
         self.call(|ports| ValidationMethods::lint_config(&ValidationControllerImpl, ports, input))
+    }
+
+    fn warn_in_copy(&self, input: Document) -> Result<Vec<Finding>, ControllerError> {
+        self.call(|ports| ValidationMethods::warn_in_copy(&ValidationControllerImpl, ports, input))
     }
 }

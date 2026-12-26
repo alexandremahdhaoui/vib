@@ -5,12 +5,15 @@ provides:
   drivers:
   - calls:
     - Validation.findOverriddenNames
+    - Validation.isCopy
     - Validation.lint
     - Validation.lintConfig
+    - Validation.warnInCopy
     command: lsp
     module: driver::lsp
     name: lsp
     parameters:
+    - defaultNamespace
     - repositories
     type: LspDriver
 version: "1"

@@ -666,6 +666,7 @@ fn run_lsp(arguments: &[String]) -> anyhow::Result<i32> {
         language_controller,
         validation_controller,
         vib::driver::lsp::Parameters {
+            default_namespace: config.default_namespace.clone(),
             repositories: config
                 .repositories
                 .iter()
@@ -721,6 +722,7 @@ fn run_lint(arguments: &[String]) -> anyhow::Result<i32> {
         language_controller,
         validation_controller,
         vib::driver::lsp::Parameters {
+            default_namespace: config.default_namespace.clone(),
             repositories: config
                 .repositories
                 .iter()

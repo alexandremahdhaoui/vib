@@ -25,6 +25,7 @@ use crate::types::resource::Resource;
 use crate::types::run::{ReadProgramOutput, ReadTypedDocuments, TypedDocument};
 use crate::types::severity::Severity;
 use crate::util::config_text::mistakes_in_config;
+use crate::util::installed_file::source_in;
 use crate::util::resource_mistakes::{
     defined_names_in, may_define_a_name_of, mistakes_in, repeated_names, sets_with_files_in,
     unknown_names, DefinedName, Mistake,
@@ -106,6 +107,34 @@ impl ValidationMethods for ValidationControllerImpl {
         mistakes.sort_by_key(|mistake| (mistake.line, mistake.column));
 
         Ok(errors_in(&input.path, mistakes))
+    }
+
+    fn is_copy(&self, _: &ValidationPorts, input: Document) -> Result<bool, ControllerError> {
+        Ok(source_in(&input.text).is_some())
+    }
+
+    fn warn_in_copy(
+        &self,
+        _: &ValidationPorts,
+        input: Document,
+    ) -> Result<Vec<Finding>, ControllerError> {
+        let Some(source) = source_in(&input.text) else {
+            return Ok(Vec::new());
+        };
+
+        Ok(vec![Finding {
+            path: input.path,
+            line: source.line,
+            column: 1,
+            end_column: source.end_column,
+            rule: "copy".to_string(),
+            message: format!(
+                "this file is a copy of {}, use {} to change it",
+                source.path,
+                source.edit_command(&input.default_namespace)
+            ),
+            severity: Severity::Warning,
+        }])
     }
 
     fn lint_config(
@@ -417,6 +446,7 @@ mod tests {
 
         controller(reads)
             .find_overridden_names(Document {
+                default_namespace: String::new(),
                 path: path.to_string(),
                 text: text.to_string(),
                 repositories,
@@ -605,6 +635,7 @@ mod tests {
     fn lint(path: &str, text: &str) -> Result<Vec<Finding>, String> {
         controller(MockValidationReads::new())
             .lint(Document {
+                default_namespace: String::new(),
                 path: path.to_string(),
                 text: text.to_string(),
                 repositories: Vec::new(),

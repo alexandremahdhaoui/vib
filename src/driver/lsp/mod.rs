@@ -298,6 +298,11 @@ pub fn file_kinds() -> Vec<FileKind> {
             described_by: None,
         },
         FileKind {
+            name: "copy".to_string(),
+            files: vec![],
+            described_by: None,
+        },
+        FileKind {
             name: "resource".to_string(),
             files: vec![
                 "resources/*.yaml".to_string(),
@@ -314,6 +319,7 @@ pub fn file_kinds() -> Vec<FileKind> {
 }
 
 pub struct Parameters {
+    pub default_namespace: String,
     pub repositories: Vec<crate::types::repository::Repository>,
 }
 
@@ -338,7 +344,16 @@ impl LspDriver {
     }
 
     pub fn kind_of(&self, path: &str) -> Result<Option<String>, CallError> {
-        Ok(self.language_controller.kind(path))
+        if let Some(kind) = self.language_controller.kind(path) {
+            return Ok(Some(kind));
+        }
+
+        let text = self.language_controller.text(path)?.unwrap_or_default();
+
+        self.calls.kind(&Document {
+            path: path.to_string(),
+            text,
+        })
     }
 
     pub fn lint(self, project: &str) -> Result<(String, i32), LanguageError> {
@@ -366,6 +381,22 @@ struct Calls {
 }
 
 impl ControllerCalls for Calls {
+    fn kind(&self, document: &Document) -> Result<Option<String>, CallError> {
+        if self
+            .validation_controller
+            .is_copy(crate::types::document::Document {
+                path: document.path.clone(),
+                text: document.text.clone(),
+                default_namespace: self.parameters.default_namespace.clone(),
+                repositories: self.parameters.repositories.clone(),
+            })?
+        {
+            return Ok(Some("copy".to_string()));
+        }
+
+        Ok(None)
+    }
+
     fn check(&self, kind: &str, document: &Document) -> Result<Vec<Finding>, CallError> {
         let answer = match kind {
             "config" => {
@@ -374,6 +405,7 @@ impl ControllerCalls for Calls {
                         .lint_config(crate::types::document::Document {
                             path: document.path.clone(),
                             text: document.text.clone(),
+                            default_namespace: self.parameters.default_namespace.clone(),
                             repositories: self.parameters.repositories.clone(),
                         })?;
 
@@ -387,12 +419,33 @@ impl ControllerCalls for Calls {
                         })?,
                 }
             }
+            "copy" => {
+                let answer =
+                    self.validation_controller
+                        .warn_in_copy(crate::types::document::Document {
+                            path: document.path.clone(),
+                            text: document.text.clone(),
+                            default_namespace: self.parameters.default_namespace.clone(),
+                            repositories: self.parameters.repositories.clone(),
+                        })?;
+
+                crate::driver::lsp::zz_generated_wire::Findings {
+                    entries: answer
+                        .into_iter()
+                        .map(crate::driver::lsp::zz_generated_wire::Finding::try_from)
+                        .collect::<Result<_, String>>()
+                        .map_err(|cause| {
+                            format!("reading the answer of Validation.warnInCopy: {cause}")
+                        })?,
+                }
+            }
             "resource" => {
                 let answer = self
                     .validation_controller
                     .lint(crate::types::document::Document {
                         path: document.path.clone(),
                         text: document.text.clone(),
+                        default_namespace: self.parameters.default_namespace.clone(),
                         repositories: self.parameters.repositories.clone(),
                     })?;
 
@@ -419,6 +472,7 @@ impl ControllerCalls for Calls {
                     crate::types::document::Document {
                         path: document.path.clone(),
                         text: document.text.clone(),
+                        default_namespace: self.parameters.default_namespace.clone(),
                         repositories: self.parameters.repositories.clone(),
                     },
                 )?;

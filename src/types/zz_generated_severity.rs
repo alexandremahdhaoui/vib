@@ -3,6 +3,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
     Error,
+    Warning,
     Info,
 }
 
@@ -10,6 +11,7 @@ impl Severity {
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Error => "error",
+            Self::Warning => "warning",
             Self::Info => "info",
         }
     }
@@ -21,8 +23,9 @@ impl std::str::FromStr for Severity {
     fn from_str(text: &str) -> Result<Self, String> {
         match text {
             "error" => Ok(Self::Error),
+            "warning" => Ok(Self::Warning),
             "info" => Ok(Self::Info),
-            _ => Err("the value is not one of error, info".to_string()),
+            _ => Err("the value is not one of error, warning, info".to_string()),
         }
     }
 }

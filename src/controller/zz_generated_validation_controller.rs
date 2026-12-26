@@ -7,6 +7,8 @@ use crate::types::finding::Finding;
 #[cfg_attr(test, mockall::automock)]
 pub trait ValidationController: Send + Sync {
     fn find_overridden_names(&self, input: Document) -> Result<Vec<Finding>, ControllerError>;
+    fn is_copy(&self, input: Document) -> Result<bool, ControllerError>;
     fn lint(&self, input: Document) -> Result<Vec<Finding>, ControllerError>;
     fn lint_config(&self, input: Document) -> Result<Vec<Finding>, ControllerError>;
+    fn warn_in_copy(&self, input: Document) -> Result<Vec<Finding>, ControllerError>;
 }

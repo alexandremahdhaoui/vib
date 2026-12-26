@@ -14,6 +14,8 @@
 
 const NO_COMMENT: &str = "none";
 
+const MARK: &str = " Managed by vib. Source: ";
+
 #[derive(Clone, Copy)]
 pub struct SourceFile<'a> {
     pub path: &'a str,
@@ -61,6 +63,40 @@ pub fn installed_file(
     })
 }
 
+#[derive(Debug, PartialEq)]
+pub struct Source<'a> {
+    pub line: i64,
+    pub end_column: i64,
+    pub path: &'a str,
+}
+
+pub fn source_in(text: &str) -> Option<Source<'_>> {
+    let has_an_interpreter = text.starts_with("#!");
+    let line = text.lines().nth(usize::from(has_an_interpreter))?;
+    let (comment, path) = line.split_once(MARK)?;
+    let is_a_comment = !comment.is_empty() && !comment.contains(char::is_alphanumeric);
+
+    is_a_comment.then(|| Source {
+        line: i64::from(has_an_interpreter) + 1,
+        end_column: i64::try_from(line.chars().count()).unwrap_or(i64::MAX - 1) + 1,
+        path,
+    })
+}
+
+impl Source<'_> {
+    pub fn edit_command(&self, default_namespace: &str) -> String {
+        let parts: Vec<&str> = self.path.splitn(4, '/').collect();
+
+        match parts.as_slice() {
+            [namespace, _, set, file] if *namespace == default_namespace => {
+                format!("vib edit {set} {file}")
+            }
+            [namespace, _, set, file] => format!("vib edit {set} {file} --namespace={namespace}"),
+            _ => "vib edit".to_string(),
+        }
+    }
+}
+
 fn with_origin(file: SourceFile, origin: &Origin) -> Result<Vec<u8>, String> {
     let Origin { directory, comment } = origin;
     let path = file.path;
@@ -72,7 +108,7 @@ fn with_origin(file: SourceFile, origin: &Origin) -> Result<Vec<u8>, String> {
     let text = std::str::from_utf8(file.content).map_err(|_| {
         format!("{directory}/{path} is not a text file, set comment to none in its set")
     })?;
-    let line = format!("{comment} Managed by vib. Source: {directory}/{path}\n");
+    let line = format!("{comment}{MARK}{directory}/{path}\n");
 
     let (first, rest) = match text.split_once('\n') {
         Some((first, rest)) if first.starts_with("#!") => (format!("{first}\n"), rest),
@@ -127,6 +163,32 @@ mod tests {
                 text(installed_script(file(0o644, content), &ORIGIN)),
                 expected
             );
+        }
+    }
+
+    #[test]
+    fn only_a_copy_with_the_comment_of_vib_names_its_source() {
+        for content in ["#!/bin/sh\necho hi\n", "echo hi\n"] {
+            let copy = text(installed_script(file(0o644, content), &ORIGIN));
+            let source = source_in(&copy).unwrap();
+
+            assert_eq!(source.line, i64::from(content.starts_with("#!")) + 1);
+            assert_eq!(source.path, "private/scripts/common/morning");
+            assert_eq!(source.edit_command("private"), "vib edit common morning");
+            assert_eq!(
+                source.edit_command("team"),
+                "vib edit common morning --namespace=private"
+            );
+            assert_eq!(source_in(content), None);
+        }
+
+        for no_copy in [
+            "",
+            "#!/bin/sh",
+            "The first line is: # Managed by vib. Source: a\n",
+            "\n# Managed by vib. Source: a\n",
+        ] {
+            assert_eq!(source_in(no_copy), None, "{no_copy}");
         }
     }
 

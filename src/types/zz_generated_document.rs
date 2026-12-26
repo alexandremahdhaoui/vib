@@ -2,6 +2,7 @@
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Document {
+    pub default_namespace: String,
     pub path: String,
     pub repositories: Vec<super::repository::Repository>,
     pub text: String,

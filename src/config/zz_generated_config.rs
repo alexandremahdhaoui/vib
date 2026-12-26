@@ -1835,6 +1835,8 @@ impl VibSyncConfig {
 pub struct VibLspConfig {
     /// Directory where the repositories are stored
     pub data_dir: String,
+    /// Namespace to use if you do not set --namespace
+    pub default_namespace: String,
     /// Print the type of this file instead of starting the server. Exits with 1 if the server does not support the file
     pub handles: String,
     /// Repositories that vib reads, with the profile to use from each one
@@ -1902,7 +1904,13 @@ impl VibLspConfig {
             variable: "VIB_DEFAULT_NAMESPACE",
             argument: false,
         };
-        from_default_namespace.read(&flags)?;
+        let raw_default_namespace: Option<String> = from_default_namespace
+            .read(&flags)?
+            .or_else(|| file.default_namespace.clone());
+        let raw_default_namespace = match raw_default_namespace {
+            Some(v) => v,
+            None => "".to_string(),
+        };
         let from_handles = Source {
             key: "handles",
             flag: "handles",
@@ -1947,6 +1955,7 @@ impl VibLspConfig {
 
         Ok(Self {
             data_dir: raw_data_dir,
+            default_namespace: raw_default_namespace,
             handles: raw_handles,
             repositories: raw_repositories,
             shell_program: raw_shell_program,
@@ -1955,8 +1964,13 @@ impl VibLspConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 4] = [
+        let mut pairs: [String; 5] = [
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
+            format!(
+                "{}:\"{}\"",
+                "\"defaultNamespace\"",
+                json_escape(&self.default_namespace)
+            ),
             format!("{}:\"{}\"", "\"handles\"", json_escape(&self.handles)),
             format!(
                 "{}:[{}]",
@@ -1990,6 +2004,8 @@ impl VibLspConfig {
 pub struct VibLintConfig {
     /// Directory where the repositories are stored
     pub data_dir: String,
+    /// Namespace to use if you do not set --namespace
+    pub default_namespace: String,
     /// Directory to check
     pub project_dir: String,
     /// Repositories that vib reads, with the profile to use from each one
@@ -2057,7 +2073,13 @@ impl VibLintConfig {
             variable: "VIB_DEFAULT_NAMESPACE",
             argument: false,
         };
-        from_default_namespace.read(&flags)?;
+        let raw_default_namespace: Option<String> = from_default_namespace
+            .read(&flags)?
+            .or_else(|| file.default_namespace.clone());
+        let raw_default_namespace = match raw_default_namespace {
+            Some(v) => v,
+            None => "".to_string(),
+        };
         let from_namespace = Source {
             key: "namespace",
             flag: "namespace",
@@ -2102,6 +2124,7 @@ impl VibLintConfig {
 
         Ok(Self {
             data_dir: raw_data_dir,
+            default_namespace: raw_default_namespace,
             project_dir: raw_project_dir,
             repositories: raw_repositories,
             shell_program: raw_shell_program,
@@ -2110,8 +2133,13 @@ impl VibLintConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 4] = [
+        let mut pairs: [String; 5] = [
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
+            format!(
+                "{}:\"{}\"",
+                "\"defaultNamespace\"",
+                json_escape(&self.default_namespace)
+            ),
             format!(
                 "{}:\"{}\"",
                 "\"projectDir\"",

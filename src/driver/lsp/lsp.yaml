@@ -18,6 +18,11 @@ documents:
       - "**/.config/vib/config.yaml"
     calls:
       lint: Validation.lintConfig
+  copy:
+    fileType: vib-copy
+    calls:
+      match: Validation.isCopy
+      lint: Validation.warnInCopy
   resource:
     files:
       - resources/*.yaml
