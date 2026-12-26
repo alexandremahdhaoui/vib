@@ -6,10 +6,16 @@
     clippy::disallowed_macros
 )]
 
+pub mod zz_generated_changes;
+#[cfg(feature = "layer-controller")]
+pub mod zz_generated_changes_run;
 pub mod zz_generated_controller_error;
 pub mod zz_generated_formatting_controller;
 #[cfg(feature = "layer-controller")]
 pub mod zz_generated_formatting_controller_impl;
+pub mod zz_generated_machine_controller;
+#[cfg(feature = "layer-controller")]
+pub mod zz_generated_machine_controller_impl;
 #[cfg(feature = "layer-controller")]
 pub mod zz_generated_port_errors;
 pub mod zz_generated_resource_controller;
@@ -20,10 +26,18 @@ pub mod zz_generated_validation_controller;
 pub mod zz_generated_validation_controller_impl;
 
 #[cfg(feature = "layer-controller")]
+mod machine_controller;
+
+#[cfg(feature = "layer-controller")]
 mod resource_controller;
 
 #[cfg(feature = "layer-controller")]
 mod validation_controller;
+
+pub use zz_generated_changes as changes;
+
+#[cfg(feature = "layer-controller")]
+pub use zz_generated_changes_run as changes_run;
 
 pub use zz_generated_controller_error::{ControllerError, ErrorKind, PortError};
 
@@ -32,6 +46,14 @@ pub use zz_generated_formatting_controller::FormattingController;
 #[cfg(feature = "layer-controller")]
 pub use zz_generated_formatting_controller_impl::{
     FormattingControllerImpl, FormattingControllerPorts,
+};
+
+pub use zz_generated_machine_controller::MachineController;
+
+#[cfg(feature = "layer-controller")]
+pub use zz_generated_machine_controller_impl::{
+    MachineControllerImpl, MachineControllerPorts, MachineControllerWithPorts, MachineMethods,
+    MachinePorts, MachineSyncChangesImpl,
 };
 
 #[cfg(feature = "layer-controller")]

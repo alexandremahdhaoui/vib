@@ -4316,3 +4316,329 @@ render_with_flag_after_name:
   expect:
     stdout: |
       alias gp='git push'
+sync_installs_the_scripts_and_files_of_the_profile:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/profile.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: common
+          - name: claude
+          - name: tools
+    dataDir/private/resources/sets.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: "#"
+        scripts:
+          - name: morning
+            description: Print the tasks of the day
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: claude
+      spec:
+        comment: none
+        writable: true
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: tools
+      spec:
+        comment: "#"
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: server
+      spec:
+        comment: "#"
+    dataDir/private/scripts/common/morning: "#!/bin/sh\necho hello\n"
+    dataDir/private/files/claude/.claude/settings.json: "{}\n"
+    dataDir/private/files/tools/.tmux.conf: "set -g mouse on\n"
+    dataDir/private/files/server/.motd: "not in the profile\n"
+  run:
+    - sync
+  stdin: "y\n"
+  expect:
+    stdout: "create managed {homeDir}/.local/bin/morning\n  + #!/bin/sh\n  + # Managed by vib. Source: private/scripts/common/morning\n  + echo hello\ncreate managed {homeDir}/.claude/settings.json\n  + {}\ncreate managed {homeDir}/.tmux.conf\n  + # Managed by vib. Source: private/files/tools/.tmux.conf\n  + set -g mouse on\nPerform these changes? [y/N] Done\n"
+    files:
+      homeDir/.claude/settings.json: "{}\n"
+      homeDir/.local/bin/morning: "#!/bin/sh\n# Managed by vib. Source: private/scripts/common/morning\necho hello\n"
+      homeDir/.tmux.conf: "# Managed by vib. Source: private/files/tools/.tmux.conf\nset -g mouse on\n"
+    modes:
+      homeDir/.local/bin/morning: "555"
+      homeDir/.tmux.conf: "444"
+sync_changes_nothing_the_second_time:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - sync
+  expect:
+    stdout: |
+      Nothing to do
+sync_changes_nothing_after_a_no:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    dataDir/private/scripts/common/morning: "#!/bin/sh\necho good morning\n"
+  run:
+    - sync
+  stdin: "n\n"
+  expect:
+    exit: 1
+    stdout: "change managed {homeDir}/.local/bin/morning\n  - echo hello\n  + echo good morning\nPerform this change? [y/N] "
+    stderr: |
+      vib: Canceled, nothing was changed
+sync_removes_the_files_that_left_the_profile:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    dataDir/private/resources/profile.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: common
+  run:
+    - sync
+    - --force
+  expect:
+    stdout: |
+      remove unused {homeDir}/.claude/settings.json
+        - {}
+      remove unused {homeDir}/.tmux.conf
+        - # Managed by vib. Source: private/files/tools/.tmux.conf
+        - set -g mouse on
+      Done
+    files:
+      homeDir/.claude/settings.json: null
+      homeDir/.tmux.conf: null
+sync_keeps_a_file_that_a_program_changed:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    homeDir/.claude/settings.json: "{\"model\": \"opus\"}\n"
+  run:
+    - sync
+  expect:
+    stdout: |
+      Nothing to do
+sync_refuses_to_overwrite_an_edited_copy:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    homeDir/.tmux.conf: "set -g mouse off\n"
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: refusing the changes: {homeDir}/.tmux.conf was edited after vib wrote it
+sync_refuses_to_overwrite_a_file_that_vib_did_not_write:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    homeDir/.tmux.conf: "my own file\n"
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: tools
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: tools
+      spec:
+        comment: "#"
+    dataDir/private/files/tools/.tmux.conf: "set -g mouse on\n"
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: refusing the changes: vib did not write {homeDir}/.tmux.conf
+sync_refuses_two_sets_with_the_same_file:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+        - namespace: team
+          address: git@github.com:team/setup.git
+          profile: linux
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: common
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: "#"
+        scripts:
+          - name: morning
+            description: Print the tasks of the day
+    dataDir/private/scripts/common/morning: "echo hello\n"
+    dataDir/team/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: linux
+      spec:
+        refs:
+          - name: shared
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: shared
+      spec:
+        comment: "#"
+    dataDir/team/files/shared/.local/bin/morning: "echo team\n"
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: invalid file team/resources/all.yaml: ~/.local/bin/morning is already installed by private/resources/all.yaml
+sync_refuses_a_listed_script_without_a_file:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: common
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: "#"
+        scripts:
+          - name: morning
+            description: Print the tasks of the day
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: invalid file private/resources/all.yaml: cannot find the script private/scripts/common/morning
+sync_refuses_a_script_that_the_set_does_not_list:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: common
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: "#"
+        scripts: []
+    dataDir/private/scripts/common/morning: "echo hello\n"
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: invalid file private/resources/all.yaml: missing script "morning", add its name and description or delete private/scripts/common/morning
+sync_refuses_a_file_set_without_files:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: tools
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: tools
+      spec:
+        comment: "#"
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: invalid file private/resources/all.yaml: cannot find any file in private/files/tools
+sync_refuses_a_namespace:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - --namespace=private
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: cannot use --namespace here, sync always installs the files of all repositories
+sync_without_repositories_removes_nothing:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories: []
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: no repositories configured, add repositories to the config file

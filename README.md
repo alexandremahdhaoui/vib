@@ -1,12 +1,12 @@
 # vib
 
-vib manages your shell aliases, functions and environment variables as YAML files
-in a Git repository, so that all your machines share the same setup.
+vib manages your shell aliases, functions, environment variables, scripts and
+config files in a Git repository, so that all your machines share the same setup.
 
-vib is being rewritten in Rust and does not change files yet. You write the YAML
-files yourself, and vib checks them and prints the shell code. The old version in
-Go is still available as release `v1.0.0`, but it uses a different directory
-layout.
+vib is being rewritten in Rust. You write the YAML files yourself. vib checks them,
+prints the shell code and installs your scripts and files. vib does not run Git
+yet, so you commit and push your repository yourself. The old version in Go is
+still available as release `v1.0.0`, but it uses a different directory layout.
 
 ## Commands
 
@@ -17,8 +17,8 @@ layout.
 | `grep` | available | Search your files with a regular expression |
 | `lint` | available | Check your files for errors |
 | `lsp` | available | Show the same errors in your editor |
+| `sync` | available | Install the scripts and files of your profiles. Commit, pull and push are planned |
 | `apply` | planned | Save a resource and install its files |
-| `sync` | planned | Commit, pull and push your repository, then update the machine |
 | `edit` | planned | Open a resource in your editor and check it afterwards |
 | `diff` | planned | Show what `sync` would change |
 | `setup` | planned | Set up vib on a new machine |
@@ -76,8 +76,7 @@ There are five kinds of resources.
 | `Profile` | The sets for one type of machine |
 | `Resolver` | A template that turns a name and a value into shell code |
 
-`NAME` is the name of the set. vib checks script sets and file sets, but does not
-install their files yet.
+`NAME` is the name of the set.
 
 Your repository is a directory in `~/.local/share/vib`. The name of that directory
 is called the namespace. The following example creates an expression set and a
@@ -134,6 +133,68 @@ Add this line to `~/.bashrc` or `~/.zshrc` to load your profiles in every new sh
 ```sh
 eval "$(vib render)"
 ```
+
+## Scripts and config files
+
+A `ScriptSet` lists scripts, and a `FileSet` installs every file of its directory.
+The following example adds the script `morning` and the file `~/.tmux.conf`.
+
+```sh
+cd ~/.local/share/vib/private
+mkdir -p scripts/common files/tools
+printf '#!/bin/sh\necho "Good morning"\n' > scripts/common/morning
+echo 'set -g mouse on' > files/tools/.tmux.conf
+cat > resources/scripts-and-files.yaml <<'EOF'
+apiVersion: vib.amahdha.com/v1alpha1
+kind: ScriptSet
+metadata:
+  name: common
+spec:
+  comment: "#"
+  scripts:
+    - name: morning
+      description: Say hello
+---
+apiVersion: vib.amahdha.com/v1alpha1
+kind: FileSet
+metadata:
+  name: tools
+spec:
+  comment: "#"
+EOF
+```
+
+Add the names of both sets to `refs` in your profile.
+
+```sh
+cat >> ~/.local/share/vib/private/resources/laptop.yaml <<'EOF'
+    - name: common
+    - name: tools
+EOF
+vib sync --force
+```
+
+```text
+create managed /home/you/.local/bin/morning
+  + #!/bin/sh
+  + # Managed by vib. Source: private/scripts/common/morning
+  + echo "Good morning"
+create managed /home/you/.tmux.conf
+  + # Managed by vib. Source: private/files/tools/.tmux.conf
+  + set -g mouse on
+Done
+```
+
+`vib sync` shows all changes and asks before it changes anything. `--force` skips
+the question. The comment in each installed file contains the path of its source.
+Edit the source and run `vib sync` again.
+
+- The installed files are read-only. Set `writable: true` in a `FileSet` if a
+  program changes the files itself.
+- vib never overwrites or deletes a file that you created or edited yourself. The
+  command stops and prints the path of the file.
+- vib deletes an installed file when the file is no longer in your profile.
+- If a change fails, vib undoes all changes before it.
 
 ## Documentation
 

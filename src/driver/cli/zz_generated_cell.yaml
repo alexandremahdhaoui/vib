@@ -69,6 +69,18 @@ provides:
       - name
       - namespace
       - repositories
+    - calls: Machine.sync
+      changes: true
+      description: Install the scripts and files of your profiles
+      input:
+      - defaultNamespace
+      - namespace
+      - repositories
+      name: sync
+      parameters:
+      - defaultNamespace
+      - namespace
+      - repositories
     description: Manage your shell configuration in a Git repository
     general:
     - defaultNamespace

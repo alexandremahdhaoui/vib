@@ -313,6 +313,8 @@ struct VibFile {
     project_dir: Option<String>,
     #[serde(rename = "repositories", deserialize_with = "present")]
     repositories: Option<Vec<RepositoriesEntry>>,
+    #[serde(rename = "stateDir", deserialize_with = "present")]
+    state_dir: Option<String>,
 }
 
 #[derive(Default, serde::Deserialize)]
@@ -338,6 +340,8 @@ struct VibFileStrings {
     project_dir: Option<String>,
     #[serde(rename = "repositories", deserialize_with = "present")]
     repositories: Option<Vec<RepositoriesEntry>>,
+    #[serde(rename = "stateDir", deserialize_with = "present")]
+    state_dir: Option<String>,
 }
 
 impl VibFile {
@@ -413,6 +417,10 @@ impl VibFile {
             ));
         }
 
+        if file.state_dir.as_ref().is_some_and(String::is_empty) {
+            return Err(refuse("entry \"stateDir\": the value is empty".to_string()));
+        }
+
         Ok(file)
     }
 }
@@ -432,6 +440,8 @@ pub struct VibGetConfig {
     pub namespace: String,
     /// Repositories that vib reads, with the profile to use from each one
     pub repositories: Vec<RepositoriesEntry>,
+    /// Directory that holds the lock, the log and the list of written files
+    pub state_dir: String,
 }
 
 impl VibGetConfig {
@@ -445,6 +455,7 @@ impl VibGetConfig {
         known.insert("kind", false);
         known.insert("names", false);
         known.insert("namespace", false);
+        known.insert("state-dir", false);
 
         let flags = parse_flags(args, &known)?;
 
@@ -534,6 +545,20 @@ impl VibGetConfig {
             None => "".to_string(),
         };
         let raw_repositories = file.repositories.clone().unwrap_or_default();
+        let from_state_dir = Source {
+            key: "stateDir",
+            flag: "state-dir",
+            variable: "VIB_STATE_DIR",
+            argument: false,
+        };
+        let raw_state_dir: Option<String> = from_state_dir
+            .read_filled(&flags)?
+            .or_else(|| file.state_dir.clone());
+        let raw_state_dir = match raw_state_dir {
+            Some(v) => v,
+            None if raw_home_dir.is_empty() => return Err(ConfigError::MissingRequired("stateDir: its default needs homeDir, set stateDir with --state-dir, VIB_STATE_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
+            None => [raw_home_dir.as_str(), "/.local/state/vib"].concat(),
+        };
 
         Ok(Self {
             data_dir: raw_data_dir,
@@ -542,12 +567,13 @@ impl VibGetConfig {
             names: raw_names,
             namespace: raw_namespace,
             repositories: raw_repositories,
+            state_dir: raw_state_dir,
         })
     }
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 6] = [
+        let mut pairs: [String; 7] = [
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
             format!(
                 "{}:\"{}\"",
@@ -566,6 +592,7 @@ impl VibGetConfig {
                     .collect::<Vec<_>>()
                     .join(",")
             ),
+            format!("{}:\"{}\"", "\"stateDir\"", json_escape(&self.state_dir)),
         ];
         pairs.sort();
 
@@ -592,6 +619,8 @@ pub struct VibGrepConfig {
     pub pattern: String,
     /// Repositories that vib reads, with the profile to use from each one
     pub repositories: Vec<RepositoriesEntry>,
+    /// Directory that holds the lock, the log and the list of written files
+    pub state_dir: String,
 }
 
 impl VibGrepConfig {
@@ -604,6 +633,7 @@ impl VibGrepConfig {
         known.insert("home-dir", false);
         known.insert("namespace", false);
         known.insert("pattern", false);
+        known.insert("state-dir", false);
 
         let flags = parse_flags(args, &known)?;
 
@@ -689,6 +719,20 @@ impl VibGrepConfig {
             }
         };
         let raw_repositories = file.repositories.clone().unwrap_or_default();
+        let from_state_dir = Source {
+            key: "stateDir",
+            flag: "state-dir",
+            variable: "VIB_STATE_DIR",
+            argument: false,
+        };
+        let raw_state_dir: Option<String> = from_state_dir
+            .read_filled(&flags)?
+            .or_else(|| file.state_dir.clone());
+        let raw_state_dir = match raw_state_dir {
+            Some(v) => v,
+            None if raw_home_dir.is_empty() => return Err(ConfigError::MissingRequired("stateDir: its default needs homeDir, set stateDir with --state-dir, VIB_STATE_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
+            None => [raw_home_dir.as_str(), "/.local/state/vib"].concat(),
+        };
 
         Ok(Self {
             data_dir: raw_data_dir,
@@ -696,12 +740,13 @@ impl VibGrepConfig {
             namespace: raw_namespace,
             pattern: raw_pattern,
             repositories: raw_repositories,
+            state_dir: raw_state_dir,
         })
     }
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 5] = [
+        let mut pairs: [String; 6] = [
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
             format!(
                 "{}:\"{}\"",
@@ -719,6 +764,7 @@ impl VibGrepConfig {
                     .collect::<Vec<_>>()
                     .join(",")
             ),
+            format!("{}:\"{}\"", "\"stateDir\"", json_escape(&self.state_dir)),
         ];
         pairs.sort();
 
@@ -747,6 +793,8 @@ pub struct VibRenderConfig {
     pub namespace: String,
     /// Repositories that vib reads, with the profile to use from each one
     pub repositories: Vec<RepositoriesEntry>,
+    /// Directory that holds the lock, the log and the list of written files
+    pub state_dir: String,
 }
 
 impl VibRenderConfig {
@@ -760,6 +808,7 @@ impl VibRenderConfig {
         known.insert("kind", false);
         known.insert("name", false);
         known.insert("namespace", false);
+        known.insert("state-dir", false);
 
         let flags = parse_flags(args, &known)?;
 
@@ -850,6 +899,20 @@ impl VibRenderConfig {
             None => "".to_string(),
         };
         let raw_repositories = file.repositories.clone().unwrap_or_default();
+        let from_state_dir = Source {
+            key: "stateDir",
+            flag: "state-dir",
+            variable: "VIB_STATE_DIR",
+            argument: false,
+        };
+        let raw_state_dir: Option<String> = from_state_dir
+            .read_filled(&flags)?
+            .or_else(|| file.state_dir.clone());
+        let raw_state_dir = match raw_state_dir {
+            Some(v) => v,
+            None if raw_home_dir.is_empty() => return Err(ConfigError::MissingRequired("stateDir: its default needs homeDir, set stateDir with --state-dir, VIB_STATE_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
+            None => [raw_home_dir.as_str(), "/.local/state/vib"].concat(),
+        };
 
         Ok(Self {
             data_dir: raw_data_dir,
@@ -858,12 +921,13 @@ impl VibRenderConfig {
             name: raw_name,
             namespace: raw_namespace,
             repositories: raw_repositories,
+            state_dir: raw_state_dir,
         })
     }
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 6] = [
+        let mut pairs: [String; 7] = [
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
             format!(
                 "{}:\"{}\"",
@@ -882,6 +946,166 @@ impl VibRenderConfig {
                     .collect::<Vec<_>>()
                     .join(",")
             ),
+            format!("{}:\"{}\"", "\"stateDir\"", json_escape(&self.state_dir)),
+        ];
+        pairs.sort();
+
+        // Built by hand rather than with format! so the generator never has to
+        // escape braces through a Go template.
+        let mut out = String::from("{");
+        out.push_str(&pairs.join(","));
+        out.push('}');
+
+        out
+    }
+}
+
+/// Config for the command sync of vib.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VibSyncConfig {
+    /// Directory where the repositories are stored
+    pub data_dir: String,
+    /// Namespace to use if you do not set --namespace
+    pub default_namespace: String,
+    /// Home directory of the user
+    pub home_dir: String,
+    /// Namespace to use
+    pub namespace: String,
+    /// Repositories that vib reads, with the profile to use from each one
+    pub repositories: Vec<RepositoriesEntry>,
+    /// Directory that holds the lock, the log and the list of written files
+    pub state_dir: String,
+}
+
+impl VibSyncConfig {
+    /// Resolve config from flags then env then the config file then defaults.
+    pub fn load(args: &[String]) -> Result<Self, ConfigError> {
+        let mut known: HashMap<&str, bool> = HashMap::new();
+        known.insert("config-file", false);
+        known.insert("data-dir", false);
+        known.insert("default-namespace", false);
+        known.insert("home-dir", false);
+        known.insert("namespace", false);
+        known.insert("state-dir", false);
+
+        let flags = parse_flags(args, &known)?;
+
+        let from_home_dir = Source {
+            key: "homeDir",
+            flag: "home-dir",
+            variable: "HOME",
+            argument: false,
+        };
+        let raw_home_dir: Option<String> = from_home_dir.read_filled(&flags)?;
+        let raw_home_dir = match raw_home_dir {
+            Some(v) => v,
+            None => {
+                return Err(ConfigError::MissingRequired(
+                    "homeDir: set it with --home-dir or HOME".to_string(),
+                ))
+            }
+        };
+        let from_config_file = Source {
+            key: "configFile",
+            flag: "config-file",
+            variable: "VIB_CONFIG_FILE",
+            argument: false,
+        };
+        let raw_config_file: Option<String> = from_config_file.read_filled(&flags)?;
+        let named = raw_config_file.is_some();
+        let raw_config_file = raw_config_file.unwrap_or_else(|| {
+            if raw_home_dir.is_empty() {
+                String::new()
+            } else {
+                [raw_home_dir.as_str(), "/.config/vib/config.yaml"].concat()
+            }
+        });
+        let file = VibFile::read(&raw_config_file, named)?;
+        let from_data_dir = Source {
+            key: "dataDir",
+            flag: "data-dir",
+            variable: "VIB_DATA_DIR",
+            argument: false,
+        };
+        let raw_data_dir: Option<String> = from_data_dir
+            .read_filled(&flags)?
+            .or_else(|| file.data_dir.clone());
+        let raw_data_dir = match raw_data_dir {
+            Some(v) => v,
+            None => [raw_home_dir.as_str(), "/.local/share/vib"].concat(),
+        };
+        let from_default_namespace = Source {
+            key: "defaultNamespace",
+            flag: "default-namespace",
+            variable: "VIB_DEFAULT_NAMESPACE",
+            argument: false,
+        };
+        let raw_default_namespace: Option<String> = from_default_namespace
+            .read(&flags)?
+            .or_else(|| file.default_namespace.clone());
+        let raw_default_namespace = match raw_default_namespace {
+            Some(v) => v,
+            None => "".to_string(),
+        };
+        let from_namespace = Source {
+            key: "namespace",
+            flag: "namespace",
+            variable: "VIB_NAMESPACE",
+            argument: false,
+        };
+        let raw_namespace: Option<String> = from_namespace
+            .read(&flags)?
+            .or_else(|| file.namespace.clone());
+        let raw_namespace = match raw_namespace {
+            Some(v) => v,
+            None => "".to_string(),
+        };
+        let raw_repositories = file.repositories.clone().unwrap_or_default();
+        let from_state_dir = Source {
+            key: "stateDir",
+            flag: "state-dir",
+            variable: "VIB_STATE_DIR",
+            argument: false,
+        };
+        let raw_state_dir: Option<String> = from_state_dir
+            .read_filled(&flags)?
+            .or_else(|| file.state_dir.clone());
+        let raw_state_dir = match raw_state_dir {
+            Some(v) => v,
+            None => [raw_home_dir.as_str(), "/.local/state/vib"].concat(),
+        };
+
+        Ok(Self {
+            data_dir: raw_data_dir,
+            default_namespace: raw_default_namespace,
+            home_dir: raw_home_dir,
+            namespace: raw_namespace,
+            repositories: raw_repositories,
+            state_dir: raw_state_dir,
+        })
+    }
+
+    /// Render the resolved config in the canonical cross language form.
+    pub fn json(&self) -> String {
+        let mut pairs: [String; 6] = [
+            format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
+            format!(
+                "{}:\"{}\"",
+                "\"defaultNamespace\"",
+                json_escape(&self.default_namespace)
+            ),
+            format!("{}:\"{}\"", "\"homeDir\"", json_escape(&self.home_dir)),
+            format!("{}:\"{}\"", "\"namespace\"", json_escape(&self.namespace)),
+            format!(
+                "{}:[{}]",
+                "\"repositories\"",
+                self.repositories
+                    .iter()
+                    .map(RepositoriesEntry::json)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
+            format!("{}:\"{}\"", "\"stateDir\"", json_escape(&self.state_dir)),
         ];
         pairs.sort();
 
@@ -916,6 +1140,7 @@ impl VibLspConfig {
         known.insert("handles", false);
         known.insert("home-dir", false);
         known.insert("namespace", false);
+        known.insert("state-dir", false);
 
         let flags = parse_flags(args, &known)?;
 
@@ -985,6 +1210,13 @@ impl VibLspConfig {
         };
         from_namespace.read(&flags)?;
         let raw_repositories = file.repositories.clone().unwrap_or_default();
+        let from_state_dir = Source {
+            key: "stateDir",
+            flag: "state-dir",
+            variable: "VIB_STATE_DIR",
+            argument: false,
+        };
+        from_state_dir.read(&flags)?;
 
         Ok(Self {
             data_dir: raw_data_dir,
@@ -1041,6 +1273,7 @@ impl VibLintConfig {
         known.insert("home-dir", false);
         known.insert("namespace", false);
         known.insert("project-dir", false);
+        known.insert("state-dir", false);
 
         let flags = parse_flags(args, &known)?;
 
@@ -1110,6 +1343,13 @@ impl VibLintConfig {
             None => return Err(ConfigError::MissingRequired("projectDir: set it with the argument projectDir, VIB_PROJECT_DIR or the config file".to_string())),
         };
         let raw_repositories = file.repositories.clone().unwrap_or_default();
+        let from_state_dir = Source {
+            key: "stateDir",
+            flag: "state-dir",
+            variable: "VIB_STATE_DIR",
+            argument: false,
+        };
+        from_state_dir.read(&flags)?;
 
         Ok(Self {
             data_dir: raw_data_dir,

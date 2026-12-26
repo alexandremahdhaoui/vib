@@ -15,6 +15,8 @@ pub mod zz_generated_finding;
 pub mod zz_generated_fmt_resolver;
 pub mod zz_generated_formatting;
 pub mod zz_generated_found_line;
+pub mod zz_generated_machine_config;
+pub mod zz_generated_machine_ports;
 pub mod zz_generated_metadata;
 pub mod zz_generated_plain_resolver;
 pub mod zz_generated_profile;
@@ -54,6 +56,10 @@ pub use zz_generated_fmt_resolver as fmt_resolver;
 pub use zz_generated_formatting as formatting;
 
 pub use zz_generated_found_line as found_line;
+
+pub use zz_generated_machine_config as machine_config;
+
+pub use zz_generated_machine_ports as machine_ports;
 
 pub use zz_generated_metadata as metadata;
 

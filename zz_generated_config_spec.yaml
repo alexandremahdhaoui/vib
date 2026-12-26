@@ -20,6 +20,7 @@ components:
           - get
           - grep
           - render
+          - sync
           - lsp
           - lint
           x-env: VIB_DATA_DIR
@@ -32,6 +33,7 @@ components:
           - get
           - grep
           - render
+          - sync
           x-env: VIB_DEFAULT_NAMESPACE
           x-general: true
         handles:
@@ -46,6 +48,8 @@ components:
           description: Home directory of the user
           minLength: 1
           type: string
+          x-commands:
+          - sync
           x-env: HOME
           x-general: true
         kind:
@@ -87,6 +91,7 @@ components:
           - get
           - grep
           - render
+          - sync
           x-env: VIB_NAMESPACE
           x-general: true
         pattern:
@@ -130,6 +135,20 @@ components:
           - get
           - grep
           - render
+          - sync
+          x-general: true
+        stateDir:
+          default: '{homeDir}/.local/state/vib'
+          description: Directory that holds the lock, the log and the list of written
+            files
+          minLength: 1
+          type: string
+          x-commands:
+          - get
+          - grep
+          - render
+          - sync
+          x-env: VIB_STATE_DIR
           x-general: true
       required:
       - homeDir
@@ -140,6 +159,7 @@ components:
       - get
       - grep
       - render
+      - sync
       - lsp
       - lint
 info:

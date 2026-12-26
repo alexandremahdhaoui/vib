@@ -19,6 +19,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+use vib::adapter::run_journal::files_that_differ_from_the_record;
+
 const TOOL: &str = "vib";
 const SEARCH_PATH: &str = "/usr/bin:/bin";
 const LIMIT: Duration = Duration::from_secs(60);
@@ -32,6 +34,8 @@ const BUILD_DIRECTORY: &str = "target";
 const HOME: &str = "HOME";
 const UNDECLARED: &[&str] = &["LOGNAME", "USER"];
 const VALUE_OF_AN_UNDECLARED_VARIABLE: &str = "the tool never declares this variable";
+const PRIVATE_DIRECTORY: u32 = 0o700;
+const PRIVATE_FILE: u32 = 0o600;
 
 struct Place {
     name: &'static str,
@@ -66,6 +70,10 @@ const PLACES: &[Place] = &[
     Place {
         name: "homeDir",
         variable: "HOME",
+    },
+    Place {
+        name: "stateDir",
+        variable: "VIB_STATE_DIR",
     },
 ];
 
@@ -2100,6 +2108,188 @@ const CASES: &[Case] = &[
         editor: &[
         ],
     },
+    Case {
+        name: "sync_installs_the_scripts_and_files_of_the_profile",
+        after: None,
+        files: &[("dataDir/private/files/claude/.claude/settings.json", b"{}\n"), ("dataDir/private/files/server/.motd", b"not in the profile\n"), ("dataDir/private/files/tools/.tmux.conf", b"set -g mouse on\n"), ("dataDir/private/resources/profile.yaml", b"apiVersion: vib.amahdha.com/v1alpha1\nkind: Profile\nmetadata:\n  name: laptop\nspec:\n  refs:\n    - name: common\n    - name: claude\n    - name: tools\n"), ("dataDir/private/resources/sets.yaml", b"apiVersion: vib.amahdha.com/v1alpha1\nkind: ScriptSet\nmetadata:\n  name: common\nspec:\n  comment: \"#\"\n  scripts:\n    - name: morning\n      description: Print the tasks of the day\n---\napiVersion: vib.amahdha.com/v1alpha1\nkind: FileSet\nmetadata:\n  name: claude\nspec:\n  comment: none\n  writable: true\n---\napiVersion: vib.amahdha.com/v1alpha1\nkind: FileSet\nmetadata:\n  name: tools\nspec:\n  comment: \"#\"\n---\napiVersion: vib.amahdha.com/v1alpha1\nkind: FileSet\nmetadata:\n  name: server\nspec:\n  comment: \"#\"\n"), ("dataDir/private/scripts/common/morning", b"#!/bin/sh\necho hello\n"), ("homeDir/.config/vib/config.yaml", b"repositories:\n  - namespace: private\n    address: git@github.com:you/your-setup.git\n    profile: laptop\n")],
+        run: &["sync"],
+        stdin: "y\n",
+        stdout: "create managed {homeDir}/.local/bin/morning\n  + #!/bin/sh\n  + # Managed by vib. Source: private/scripts/common/morning\n  + echo hello\ncreate managed {homeDir}/.claude/settings.json\n  + {}\ncreate managed {homeDir}/.tmux.conf\n  + # Managed by vib. Source: private/files/tools/.tmux.conf\n  + set -g mouse on\nPerform these changes? [y/N] Done\n",
+        stderr: "",
+        exit: 0,
+        changed: &[("homeDir/.claude/settings.json", Some(b"{}\n")), ("homeDir/.local/bin/morning", Some(b"#!/bin/sh\n# Managed by vib. Source: private/scripts/common/morning\necho hello\n")), ("homeDir/.tmux.conf", Some(b"# Managed by vib. Source: private/files/tools/.tmux.conf\nset -g mouse on\n"))],
+        modes: &[("homeDir/.local/bin/morning", 0o555), ("homeDir/.tmux.conf", 0o444)],
+        editor: &[
+        ],
+    },
+    Case {
+        name: "sync_changes_nothing_the_second_time",
+        after: Some("sync_installs_the_scripts_and_files_of_the_profile"),
+        files: &[],
+        run: &["sync"],
+        stdin: "",
+        stdout: "Nothing to do\n",
+        stderr: "",
+        exit: 0,
+        changed: &[],
+        modes: &[],
+        editor: &[
+        ],
+    },
+    Case {
+        name: "sync_changes_nothing_after_a_no",
+        after: Some("sync_installs_the_scripts_and_files_of_the_profile"),
+        files: &[("dataDir/private/scripts/common/morning", b"#!/bin/sh\necho good morning\n")],
+        run: &["sync"],
+        stdin: "n\n",
+        stdout: "change managed {homeDir}/.local/bin/morning\n  - echo hello\n  + echo good morning\nPerform this change? [y/N] ",
+        stderr: "vib: Canceled, nothing was changed\n",
+        exit: 1,
+        changed: &[],
+        modes: &[],
+        editor: &[
+        ],
+    },
+    Case {
+        name: "sync_removes_the_files_that_left_the_profile",
+        after: Some("sync_installs_the_scripts_and_files_of_the_profile"),
+        files: &[("dataDir/private/resources/profile.yaml", b"apiVersion: vib.amahdha.com/v1alpha1\nkind: Profile\nmetadata:\n  name: laptop\nspec:\n  refs:\n    - name: common\n")],
+        run: &["sync", "--force"],
+        stdin: "",
+        stdout: "remove unused {homeDir}/.claude/settings.json\n  - {}\nremove unused {homeDir}/.tmux.conf\n  - # Managed by vib. Source: private/files/tools/.tmux.conf\n  - set -g mouse on\nDone\n",
+        stderr: "",
+        exit: 0,
+        changed: &[("homeDir/.claude/settings.json", None), ("homeDir/.tmux.conf", None)],
+        modes: &[],
+        editor: &[
+        ],
+    },
+    Case {
+        name: "sync_keeps_a_file_that_a_program_changed",
+        after: Some("sync_installs_the_scripts_and_files_of_the_profile"),
+        files: &[("homeDir/.claude/settings.json", b"{\"model\": \"opus\"}\n")],
+        run: &["sync"],
+        stdin: "",
+        stdout: "Nothing to do\n",
+        stderr: "",
+        exit: 0,
+        changed: &[],
+        modes: &[],
+        editor: &[
+        ],
+    },
+    Case {
+        name: "sync_refuses_to_overwrite_an_edited_copy",
+        after: Some("sync_installs_the_scripts_and_files_of_the_profile"),
+        files: &[("homeDir/.tmux.conf", b"set -g mouse off\n")],
+        run: &["sync", "--force"],
+        stdin: "",
+        stdout: "",
+        stderr: "vib: Nothing changed: refusing the changes: {homeDir}/.tmux.conf was edited after vib wrote it\n",
+        exit: 1,
+        changed: &[],
+        modes: &[],
+        editor: &[
+        ],
+    },
+    Case {
+        name: "sync_refuses_to_overwrite_a_file_that_vib_did_not_write",
+        after: None,
+        files: &[("dataDir/private/files/tools/.tmux.conf", b"set -g mouse on\n"), ("dataDir/private/resources/all.yaml", b"apiVersion: vib.amahdha.com/v1alpha1\nkind: Profile\nmetadata:\n  name: laptop\nspec:\n  refs:\n    - name: tools\n---\napiVersion: vib.amahdha.com/v1alpha1\nkind: FileSet\nmetadata:\n  name: tools\nspec:\n  comment: \"#\"\n"), ("homeDir/.config/vib/config.yaml", b"repositories:\n  - namespace: private\n    address: git@github.com:you/your-setup.git\n    profile: laptop\n"), ("homeDir/.tmux.conf", b"my own file\n")],
+        run: &["sync", "--force"],
+        stdin: "",
+        stdout: "",
+        stderr: "vib: Nothing changed: refusing the changes: vib did not write {homeDir}/.tmux.conf\n",
+        exit: 1,
+        changed: &[],
+        modes: &[],
+        editor: &[
+        ],
+    },
+    Case {
+        name: "sync_refuses_two_sets_with_the_same_file",
+        after: None,
+        files: &[("dataDir/private/resources/all.yaml", b"apiVersion: vib.amahdha.com/v1alpha1\nkind: Profile\nmetadata:\n  name: laptop\nspec:\n  refs:\n    - name: common\n---\napiVersion: vib.amahdha.com/v1alpha1\nkind: ScriptSet\nmetadata:\n  name: common\nspec:\n  comment: \"#\"\n  scripts:\n    - name: morning\n      description: Print the tasks of the day\n"), ("dataDir/private/scripts/common/morning", b"echo hello\n"), ("dataDir/team/files/shared/.local/bin/morning", b"echo team\n"), ("dataDir/team/resources/all.yaml", b"apiVersion: vib.amahdha.com/v1alpha1\nkind: Profile\nmetadata:\n  name: linux\nspec:\n  refs:\n    - name: shared\n---\napiVersion: vib.amahdha.com/v1alpha1\nkind: FileSet\nmetadata:\n  name: shared\nspec:\n  comment: \"#\"\n"), ("homeDir/.config/vib/config.yaml", b"repositories:\n  - namespace: private\n    address: git@github.com:you/your-setup.git\n    profile: laptop\n  - namespace: team\n    address: git@github.com:team/setup.git\n    profile: linux\n")],
+        run: &["sync", "--force"],
+        stdin: "",
+        stdout: "",
+        stderr: "vib: Nothing changed: invalid file team/resources/all.yaml: ~/.local/bin/morning is already installed by private/resources/all.yaml\n",
+        exit: 1,
+        changed: &[],
+        modes: &[],
+        editor: &[
+        ],
+    },
+    Case {
+        name: "sync_refuses_a_listed_script_without_a_file",
+        after: None,
+        files: &[("dataDir/private/resources/all.yaml", b"apiVersion: vib.amahdha.com/v1alpha1\nkind: Profile\nmetadata:\n  name: laptop\nspec:\n  refs:\n    - name: common\n---\napiVersion: vib.amahdha.com/v1alpha1\nkind: ScriptSet\nmetadata:\n  name: common\nspec:\n  comment: \"#\"\n  scripts:\n    - name: morning\n      description: Print the tasks of the day\n"), ("homeDir/.config/vib/config.yaml", b"repositories:\n  - namespace: private\n    address: git@github.com:you/your-setup.git\n    profile: laptop\n")],
+        run: &["sync", "--force"],
+        stdin: "",
+        stdout: "",
+        stderr: "vib: Nothing changed: invalid file private/resources/all.yaml: cannot find the script private/scripts/common/morning\n",
+        exit: 1,
+        changed: &[],
+        modes: &[],
+        editor: &[
+        ],
+    },
+    Case {
+        name: "sync_refuses_a_script_that_the_set_does_not_list",
+        after: None,
+        files: &[("dataDir/private/resources/all.yaml", b"apiVersion: vib.amahdha.com/v1alpha1\nkind: Profile\nmetadata:\n  name: laptop\nspec:\n  refs:\n    - name: common\n---\napiVersion: vib.amahdha.com/v1alpha1\nkind: ScriptSet\nmetadata:\n  name: common\nspec:\n  comment: \"#\"\n  scripts: []\n"), ("dataDir/private/scripts/common/morning", b"echo hello\n"), ("homeDir/.config/vib/config.yaml", b"repositories:\n  - namespace: private\n    address: git@github.com:you/your-setup.git\n    profile: laptop\n")],
+        run: &["sync", "--force"],
+        stdin: "",
+        stdout: "",
+        stderr: "vib: Nothing changed: invalid file private/resources/all.yaml: missing script \"morning\", add its name and description or delete private/scripts/common/morning\n",
+        exit: 1,
+        changed: &[],
+        modes: &[],
+        editor: &[
+        ],
+    },
+    Case {
+        name: "sync_refuses_a_file_set_without_files",
+        after: None,
+        files: &[("dataDir/private/resources/all.yaml", b"apiVersion: vib.amahdha.com/v1alpha1\nkind: Profile\nmetadata:\n  name: laptop\nspec:\n  refs:\n    - name: tools\n---\napiVersion: vib.amahdha.com/v1alpha1\nkind: FileSet\nmetadata:\n  name: tools\nspec:\n  comment: \"#\"\n"), ("homeDir/.config/vib/config.yaml", b"repositories:\n  - namespace: private\n    address: git@github.com:you/your-setup.git\n    profile: laptop\n")],
+        run: &["sync", "--force"],
+        stdin: "",
+        stdout: "",
+        stderr: "vib: Nothing changed: invalid file private/resources/all.yaml: cannot find any file in private/files/tools\n",
+        exit: 1,
+        changed: &[],
+        modes: &[],
+        editor: &[
+        ],
+    },
+    Case {
+        name: "sync_refuses_a_namespace",
+        after: Some("sync_installs_the_scripts_and_files_of_the_profile"),
+        files: &[],
+        run: &["--namespace=private", "sync", "--force"],
+        stdin: "",
+        stdout: "",
+        stderr: "vib: Nothing changed: cannot use --namespace here, sync always installs the files of all repositories\n",
+        exit: 1,
+        changed: &[],
+        modes: &[],
+        editor: &[
+        ],
+    },
+    Case {
+        name: "sync_without_repositories_removes_nothing",
+        after: Some("sync_installs_the_scripts_and_files_of_the_profile"),
+        files: &[("homeDir/.config/vib/config.yaml", b"repositories: []\n")],
+        run: &["sync", "--force"],
+        stdin: "",
+        stdout: "",
+        stderr: "vib: Nothing changed: no repositories configured, add repositories to the config file\n",
+        exit: 1,
+        changed: &[],
+        modes: &[],
+        editor: &[
+        ],
+    },
 ];
 
 fn main() -> ExitCode {
@@ -2324,6 +2514,7 @@ fn play(case: &Case, tool: &Path, root: &Path) -> Result<(), String> {
 
     let mut before = snapshot(root)
         .map_err(|source| format!("  reading the directory of the case: {source}"))?;
+    let differed = files_that_differ(root)?;
     let finished = if case.editor.is_empty() {
         start(case, tool, root)?
     } else {
@@ -2357,11 +2548,32 @@ fn play(case: &Case, tool: &Path, root: &Path) -> Result<(), String> {
     );
     compare_files(case, root, &before, &after, &mut differences);
 
+    for path in files_that_differ(root)?
+        .iter()
+        .filter(|path| !differed.contains(path))
+    {
+        let path = named_text(root, path);
+        differences.push(format!(
+            "  stateDir/written.json does not agree with {path} on the disk"
+        ));
+    }
+
+    compare_state(&after, &mut differences);
+
     if differences.is_empty() {
         Ok(())
     } else {
         Err(differences.join("\n"))
     }
+}
+
+fn files_that_differ(root: &Path) -> Result<Vec<String>, String> {
+    files_that_differ_from_the_record(&root.join("stateDir")).map_err(|source| {
+        format!(
+            "  reading stateDir/written.json: {}",
+            named_text(root, &source.chain())
+        )
+    })
 }
 
 fn named_text(root: &Path, text: &str) -> String {
@@ -3454,6 +3666,31 @@ fn wrong_mode(path: &str, mode: u32, expected: u32) -> String {
     format!("  the mode of {path} is {mode:o}, the case expects {expected:o}")
 }
 
-fn belongs_to_the_generated_code(_: &str) -> bool {
-    false
+fn belongs_to_the_generated_code(path: &str) -> bool {
+    path.split('/').next() == Some("stateDir")
+}
+
+fn compare_state(after: &BTreeMap<String, Entry>, differences: &mut Vec<String>) {
+    for (path, entry) in after
+        .iter()
+        .filter(|(path, _)| belongs_to_the_generated_code(path))
+    {
+        let (mode, expected) = match (path.as_str(), entry) {
+            ("stateDir", Entry::Directory { mode }) => (*mode, PRIVATE_DIRECTORY),
+            ("stateDir/lock", Entry::File { mode, content }) if content.is_empty() => {
+                (*mode, PRIVATE_FILE)
+            }
+            ("stateDir/written.json", Entry::File { mode, .. }) => (*mode, PRIVATE_FILE),
+            _ => {
+                differences.push(format!(
+                    "  {path} appeared, and the generated code never writes this file"
+                ));
+                continue;
+            }
+        };
+
+        if mode != expected {
+            differences.push(wrong_mode(path, mode, expected));
+        }
+    }
 }

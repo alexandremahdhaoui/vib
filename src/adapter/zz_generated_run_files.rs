@@ -10,6 +10,7 @@ use std::path::{Component, Path, PathBuf};
 
 use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags, RenameFlags, Stat, CWD};
 use rustix::io::Errno;
+use serde::{Deserialize, Serialize};
 
 use crate::adapter::run_names::{quoted_path, refuse_a_relative_path};
 use crate::port::failure::Cause;
@@ -19,10 +20,26 @@ const DIRECTORY: OFlags = OFlags::RDONLY
     .union(OFlags::CLOEXEC);
 const NOT_SUPPORTED: [Errno; 4] = [Errno::INVAL, Errno::NOSYS, Errno::NOTSUP, Errno::OPNOTSUPP];
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "UncheckedPlace")]
 pub struct Place {
     root: PathBuf,
     name: PathBuf,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UncheckedPlace {
+    root: PathBuf,
+    name: PathBuf,
+}
+
+impl TryFrom<UncheckedPlace> for Place {
+    type Error = Cause;
+
+    fn try_from(place: UncheckedPlace) -> Result<Self, Cause> {
+        Self::new(place.root, place.name)
+    }
 }
 
 impl Place {

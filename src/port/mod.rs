@@ -8,13 +8,19 @@
 
 pub mod zz_generated_failure;
 pub mod zz_generated_formatter;
+pub mod zz_generated_machine_reads;
 pub mod zz_generated_resource_reads;
+pub mod zz_generated_run;
 pub mod zz_generated_validation_reads;
 
 pub use zz_generated_failure as failure;
 
 pub use zz_generated_formatter as formatter;
 
+pub use zz_generated_machine_reads as machine_reads;
+
 pub use zz_generated_resource_reads as resource_reads;
+
+pub use zz_generated_run as run;
 
 pub use zz_generated_validation_reads as validation_reads;

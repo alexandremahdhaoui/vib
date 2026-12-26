@@ -88,3 +88,6 @@ commands:
       - name
     calls: Resource.render
     print: "{text}"
+  sync:
+    description: Install the scripts and files of your profiles
+    calls: Machine.sync

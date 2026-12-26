@@ -43,7 +43,7 @@ const KINDS: [&str; 5] = [
 
 const KINDS_OF_SETS: [&str; 3] = ["expressionset", "fileset", "scriptset"];
 
-struct Store {
+pub(super) struct Store {
     namespace: String,
     texts: BTreeMap<String, Arc<str>>,
     documents: Vec<TypedDocument<Resource>>,
@@ -130,7 +130,7 @@ impl ResourceMethods for ResourceControllerImpl {
         let text = if kind == "profile" {
             store.text_of_profile(&input.name)?
         } else {
-            store.text_of_set(&input.name, None)?
+            store.text_of_the_set_named(&input.name)?
         };
 
         Ok(Text { text })
@@ -173,6 +173,16 @@ impl ResourceControllerImpl {
                     "reading the repository of namespace \"{namespace}\""
                 ))
             })?;
+
+        Store::of(namespace, documents)
+    }
+}
+
+impl Store {
+    pub(super) fn of(
+        namespace: &str,
+        documents: Vec<TypedDocument<Resource>>,
+    ) -> Result<Self, ControllerError> {
         let mut texts = BTreeMap::new();
 
         for document in &documents {
@@ -203,9 +213,7 @@ impl ResourceControllerImpl {
 
         Ok(store)
     }
-}
 
-impl Store {
     fn refuse_two_resources_with_one_name(&self) -> Result<(), ControllerError> {
         let mut seen = BTreeMap::new();
 
@@ -258,6 +266,22 @@ impl Store {
     }
 
     fn text_of_profile(&self, name: &str) -> Result<String, ControllerError> {
+        let texts: Result<Vec<String>, ControllerError> = self
+            .sets_of_profile(name)?
+            .into_iter()
+            .filter_map(|document| match &document.document {
+                Resource::ExpressionSet(set) => Some(self.text_of_set(&document.path, set)),
+                _ => None,
+            })
+            .collect();
+
+        Ok(texts?.join("\n"))
+    }
+
+    pub(super) fn sets_of_profile(
+        &self,
+        name: &str,
+    ) -> Result<Vec<&TypedDocument<Resource>>, ControllerError> {
         let (path, profile) = self
             .documents
             .iter()
@@ -269,30 +293,24 @@ impl Store {
             })
             .ok_or_else(|| self.not_found("profile", name, None))?;
 
-        let mut texts = Vec::new();
+        let references = profile.spec.refs.iter();
 
-        for reference in &profile.spec.refs {
-            let name = reference.name.as_str();
-            let kind = KINDS_OF_SETS
-                .into_iter()
-                .find(|kind| reference.namespace.is_none() && self.defines(kind, name))
-                .ok_or_else(|| self.not_found("set", name, Some(path)))?;
+        references
+            .map(|reference| {
+                self.documents
+                    .iter()
+                    .filter(|_| reference.namespace.is_none())
+                    .find(|document| {
+                        let (kind, name) = identity(&document.document);
 
-            if kind == "expressionset" {
-                texts.push(self.text_of_set(name, Some(path))?);
-            }
-        }
-
-        Ok(texts.join("\n"))
+                        name == reference.name && KINDS_OF_SETS.contains(&kind)
+                    })
+                    .ok_or_else(|| self.not_found("set", &reference.name, Some(path)))
+            })
+            .collect()
     }
 
-    fn defines(&self, kind: &str, name: &str) -> bool {
-        self.documents
-            .iter()
-            .any(|document| identity(&document.document) == (kind, name))
-    }
-
-    fn text_of_set(&self, name: &str, asked_by: Option<&str>) -> Result<String, ControllerError> {
+    fn text_of_the_set_named(&self, name: &str) -> Result<String, ControllerError> {
         let (path, set) = self
             .documents
             .iter()
@@ -302,8 +320,12 @@ impl Store {
                 }
                 _ => None,
             })
-            .ok_or_else(|| self.not_found("expressionset", name, asked_by))?;
+            .ok_or_else(|| self.not_found("expressionset", name, None))?;
 
+        self.text_of_set(path, set)
+    }
+
+    fn text_of_set(&self, path: &str, set: &ExpressionSet) -> Result<String, ControllerError> {
         let form = self.form_of(&set.spec.resolver_ref, path)?;
 
         let lines: Result<Vec<String>, ControllerError> = entries_of(set)

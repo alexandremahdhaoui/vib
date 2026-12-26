@@ -9,14 +9,17 @@ use std::sync::Arc;
 
 use anyhow::{bail, Context};
 
+use vib::adapter::machine_reads_system::MachineReadsSystem;
 use vib::adapter::resource_reads_system::ResourceReadsSystem;
 use vib::adapter::validation_reads_system::ValidationReadsSystem;
+use vib::controller::{MachineController, MachineControllerPorts, MachineControllerWithPorts};
 use vib::controller::{ResourceController, ResourceControllerPorts, ResourceControllerWithPorts};
 use vib::controller::{
     ValidationController, ValidationControllerPorts, ValidationControllerWithPorts,
 };
 use vib::driver::cli as tool;
 use vib::driver::cli::program::{Argument, Command, Flag, Program};
+use vib::types::machine_ports::MachineSettings;
 use vib::types::resource_ports::ResourceSettings;
 use vib::types::validation_ports::ValidationSettings;
 
@@ -59,6 +62,13 @@ static PROGRAM: Program = Program {
             switch: false,
             secret: false,
             help: "Namespace to use [env: VIB_NAMESPACE]",
+        },
+        Flag {
+            name: "state-dir",
+            value: "DIRECTORY",
+            switch: false,
+            secret: false,
+            help: "Directory that holds the lock, the log and the list of written files [env: VIB_STATE_DIR] [default: {homeDir}/.local/state/vib]",
         },
     ],
     commands: &[
@@ -136,6 +146,17 @@ static PROGRAM: Program = Program {
             format: "",
         },
         Command {
+            name: "sync",
+            about: "Install the scripts and files of your profiles",
+            arguments: &[
+            ],
+            flags: &[
+            ],
+            asks: true,
+            formats: &[],
+            format: "",
+        },
+        Command {
             name: "lsp",
             about: "Start the language server",
             arguments: &[
@@ -181,7 +202,12 @@ fn main() {
         Err(code) => std::process::exit(code),
     };
 
-    let ended = run(&called.command, &called.arguments, &called.format);
+    let ended = run(
+        &called.command,
+        &called.arguments,
+        called.force,
+        &called.format,
+    );
     let code = ended.unwrap_or_else(|error| {
         eprintln!("vib: {}", error_chain(&*error));
         1
@@ -206,11 +232,12 @@ fn directory(parameter: &str, path: &str) -> anyhow::Result<std::path::PathBuf> 
     std::path::absolute(path).with_context(|| format!("reading the parameter {parameter}"))
 }
 
-fn run(command: &str, arguments: &[String], format: &str) -> anyhow::Result<i32> {
+fn run(command: &str, arguments: &[String], force: bool, format: &str) -> anyhow::Result<i32> {
     match command {
         "get" => run_get(arguments, format),
         "grep" => run_grep(arguments),
         "render" => run_render(arguments),
+        "sync" => run_sync(arguments, force),
         "lsp" => run_lsp(arguments),
         "lint" => run_lint(arguments),
         other => bail!("running {other:?}: vib has no such command"),
@@ -227,6 +254,12 @@ fn run_get(arguments: &[String], format: &str) -> anyhow::Result<i32> {
         Arc::new(ResourceControllerWithPorts::new(ResourceControllerPorts {
             reads: Arc::new(ResourceReadsSystem::new(resource_settings)),
         }));
+
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(run));
 
     let screen = tool::screen::Screen::new(None);
     let input = vib::types::query::Query {
@@ -269,7 +302,7 @@ fn run_get(arguments: &[String], format: &str) -> anyhow::Result<i32> {
         .map_err(anyhow::Error::msg)
         .context("reading the flag --output")?;
 
-    Ok(tool::GetDriver::new(resource_controller, formatting, screen).run(input, format)?)
+    Ok(tool::GetDriver::new(resource_controller, state, formatting, screen).run(input, format)?)
 }
 
 fn run_grep(arguments: &[String]) -> anyhow::Result<i32> {
@@ -283,6 +316,12 @@ fn run_grep(arguments: &[String]) -> anyhow::Result<i32> {
         Arc::new(ResourceControllerWithPorts::new(ResourceControllerPorts {
             reads: Arc::new(ResourceReadsSystem::new(resource_settings)),
         }));
+
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(run));
 
     let screen = tool::screen::Screen::new(None);
     let input = vib::types::search::Search {
@@ -300,7 +339,7 @@ fn run_grep(arguments: &[String]) -> anyhow::Result<i32> {
             .collect(),
     };
 
-    Ok(tool::GrepDriver::new(resource_controller, screen).run(input)?)
+    Ok(tool::GrepDriver::new(resource_controller, state, screen).run(input)?)
 }
 
 fn run_render(arguments: &[String]) -> anyhow::Result<i32> {
@@ -314,6 +353,12 @@ fn run_render(arguments: &[String]) -> anyhow::Result<i32> {
         Arc::new(ResourceControllerWithPorts::new(ResourceControllerPorts {
             reads: Arc::new(ResourceReadsSystem::new(resource_settings)),
         }));
+
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(run));
 
     let screen = tool::screen::Screen::new(None);
     let input = vib::types::selection::Selection {
@@ -332,7 +377,54 @@ fn run_render(arguments: &[String]) -> anyhow::Result<i32> {
             .collect(),
     };
 
-    Ok(tool::RenderDriver::new(resource_controller, screen).run(input)?)
+    Ok(tool::RenderDriver::new(resource_controller, state, screen).run(input)?)
+}
+
+fn run_sync(arguments: &[String], force: bool) -> anyhow::Result<i32> {
+    let config =
+        vib::config::VibSyncConfig::load(arguments).context("loading the configuration")?;
+
+    let machine_settings = MachineSettings {
+        data_dir: directory("dataDir", &config.data_dir)?,
+        home_dir: directory("homeDir", &config.home_dir)?,
+    };
+    let machine_controller: Arc<dyn MachineController + Send + Sync> =
+        Arc::new(MachineControllerWithPorts::new(MachineControllerPorts {
+            reads: Arc::new(MachineReadsSystem::new(machine_settings.clone())),
+        }));
+
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
+        run.clone(),
+    ));
+
+    let screen = tool::screen::Screen::new(None);
+    let input = vib::types::machine_config::MachineConfig {
+        default_namespace: config.default_namespace.clone(),
+        namespace: config.namespace.clone(),
+        repositories: config
+            .repositories
+            .iter()
+            .map(|entry| vib::types::repository::Repository {
+                address: entry.address.clone(),
+                namespace: entry.namespace.clone(),
+                profile: entry.profile.clone(),
+            })
+            .collect(),
+    };
+
+    let changes = Arc::new(vib::controller::MachineSyncChangesImpl::new(
+        machine_controller,
+        run,
+        machine_settings,
+    ));
+
+    tool::changes::ChangesDriver::new(changes, state, screen).perform(&input, force)?;
+
+    Ok(0)
 }
 
 fn run_lsp(arguments: &[String]) -> anyhow::Result<i32> {

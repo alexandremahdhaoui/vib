@@ -36,6 +36,11 @@ types:
     path: string
     line: integer
     text: string
+  MachineConfig:
+    defaultNamespace: string
+    namespace: string
+    repositories:
+      list: Repository
   Query:
     defaultNamespace: string
     kind: string
@@ -68,6 +73,25 @@ types:
   Text:
     text: string
 controllers:
+  Machine:
+    ports:
+      - kind: readFiles
+        spec:
+          directory: dataDir
+      - kind: readTypedDocuments
+        spec:
+          directory: dataDir
+          schema: Resource
+      - kind: removeOtherManagedFiles
+        spec:
+          directory: homeDir
+      - kind: writeManagedFile
+        spec:
+          directory: homeDir
+    methods:
+      sync:
+        input: MachineConfig
+        changes: true
   Resource:
     ports:
       - kind: readTypedDocuments
@@ -114,6 +138,9 @@ errors:
   missingName:
     kind: invalid
     message: missing name of the {kind}, use vib render {kind} NAME
+  namespaceOfSync:
+    kind: invalid
+    message: cannot use --namespace here, sync always installs the files of all repositories
   noNamespace:
     kind: invalid
     message: no namespace selected, use --namespace or set defaultNamespace in the config file

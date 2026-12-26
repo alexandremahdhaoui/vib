@@ -82,6 +82,15 @@ impl ControllerError {
         })
     }
 
+    pub fn namespace_of_sync() -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message:
+                "cannot use --namespace here, sync always installs the files of all repositories"
+                    .to_string(),
+        })
+    }
+
     pub fn no_namespace() -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,

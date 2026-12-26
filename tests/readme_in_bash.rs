@@ -117,8 +117,12 @@ fn every_command_of_the_readme_runs_and_prints_the_shown_output() {
 
         assert!(output.status.success(), "{}{mistakes}", example.script);
         assert_eq!(mistakes, "", "{}", example.script);
+
+        let printed = String::from_utf8_lossy(&output.stdout);
+        let home_directory = home.0.to_str().expect("the home directory is UTF-8");
+
         assert_eq!(
-            String::from_utf8_lossy(&output.stdout),
+            printed.replace(home_directory, "/home/you"),
             example.output,
             "{}",
             example.script
