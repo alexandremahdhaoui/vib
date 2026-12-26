@@ -436,9 +436,159 @@ lint_finds_an_unknown_set_and_two_resources_with_one_name:
     exit: 1
     stdout: |
       {dataDir}/private/resources/git.yaml:7:11: cannot find resolver "mine"
-      {dataDir}/private/resources/laptop.yaml:8:13: cannot find set "tool", expected git
+      {dataDir}/private/resources/laptop.yaml:8:13: cannot find set "tool"
       {dataDir}/private/resources/laptop.yaml:13:9: profile "laptop" is already defined in resources/laptop.yaml
       {dataDir}/private/resources/tools.yaml:4:9: file set "git" has the same name as the expression set in resources/git.yaml, rename one of them
+lint_finds_each_set_in_every_form_of_yaml:
+  files:
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/profile.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata: # this machine
+        labels:
+          name: other
+        name: laptop
+      spec:
+        refs:
+          - name: comment
+          - name: label
+          - name: second
+          - name: quoted
+          - name: json
+          - name: next
+          - name: absent
+    dataDir/private/resources/comment.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet # my aliases
+      metadata: # mine
+        name: comment # mine
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - a1: echo comment
+    dataDir/private/resources/label.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        labels:
+          name: other
+        name: label
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - a2: echo label
+      --- # second
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: second
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - a3: echo second
+    dataDir/private/resources/quoted.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      "kind" : ExpressionSet
+      'metadata':
+        "name" : "quoted"
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - a4: echo quoted
+    dataDir/private/resources/json.yaml: |
+      {
+        "apiVersion": "vib.amahdha.com/v1alpha1",
+        "kind": "ExpressionSet",
+        "metadata": {"name": "json"},
+        "spec": {
+          "resolverRef": {"name": "alias", "namespace": "vib-system"},
+          "keyValues": [{"a5": "echo json"}]
+        }
+      }
+    dataDir/private/resources/next.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: >-
+          next
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - a6: echo next
+  run:
+    - lint
+    - "{dataDir}/private"
+  expect:
+    exit: 1
+    stdout: |
+      {dataDir}/private/resources/profile.yaml:15:13: cannot find set "absent"
+edit_finds_a_set_with_quoted_keys_and_a_label_called_name:
+  after: lint_finds_each_set_in_every_form_of_yaml
+  files:
+    dataDir/private/resources/json.yaml: |
+      {
+        "metadata": {"labels": {"name": "other"}, "name": "json"},
+        "kind": "ExpressionSet",
+        "spec": "old"
+      }
+    shellProgram: "#!/bin/sh\nunset VISUAL\nEDITOR='sed -i s/old/new/'\nexport EDITOR\nexec /bin/sh \"$@\"\n"
+  run:
+    - edit
+    - json
+  expect:
+    exit: 1
+    stderr: |
+      vib: reading the repository of namespace "private": invalid resource files:
+      {dataDir}/private/resources/json.yaml:2:3: missing required key "apiVersion"
+      {dataDir}/private/resources/json.yaml:4:11: expected an object but found "new"
+    files:
+      dataDir/private/resources/json.yaml: |
+        {
+          "metadata": {"labels": {"name": "other"}, "name": "json"},
+          "kind": "ExpressionSet",
+          "spec": "new"
+        }
+edit_reports_a_broken_file_when_the_name_is_not_found:
+  after: lint_finds_each_set_in_every_form_of_yaml
+  files:
+    dataDir/private/resources/json.yaml: |
+      "kind: ExpressionSet
+  run:
+    - edit
+    - json
+  expect:
+    exit: 1
+    stderr: |
+      vib: invalid file private/resources/json.yaml:1:1: unclosed quote
+lint_reports_no_unknown_set_while_another_file_is_broken:
+  after: lint_finds_each_set_in_every_form_of_yaml
+  files:
+    dataDir/private/resources/json.yaml: |
+      "kind: ExpressionSet
+  run:
+    - lint
+    - "{dataDir}/private"
+  expect:
+    exit: 1
+    stdout: |
+      {dataDir}/private/resources/json.yaml:1:1: unclosed quote
 an_editor_marks_an_unknown_set_until_the_user_corrects_the_name:
   files:
     shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
@@ -464,7 +614,7 @@ an_editor_marks_an_unknown_set_until_the_user_corrects_the_name:
   editor:
     - open: dataDir/resources/laptop.yaml
       findings:
-        - '7:13-16 unknown-name: cannot find set "gti", expected git'
+        - '7:13-16 unknown-name: cannot find set "gti", did you mean "git"?'
     - change: |
         apiVersion: vib.amahdha.com/v1alpha1
         kind: Profile
@@ -5395,6 +5545,16 @@ setup_refuses_an_unknown_profile:
     exit: 1
     stderr: |
       vib: Nothing changed: cannot find profile "mac" in namespace "private"
+setup_suggests_the_profile_with_a_similar_name:
+  after: setup_writes_the_config_file_and_installs_everything
+  run:
+    - setup
+    - --profile=latpop
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: cannot find profile "latpop" in namespace "private", did you mean "laptop"?
 setup_refuses_a_config_from_another_file:
   after: setup_writes_the_config_file_and_installs_everything
   run:

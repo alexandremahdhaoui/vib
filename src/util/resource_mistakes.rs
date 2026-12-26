@@ -12,11 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
 
-use serde::Deserialize;
-use serde_saphyr::{Location, Spanned};
+use rust_lsp_common::types::document::Place;
 
+use super::near_word::suggestion;
+use super::resource_text::{Entry, Reference, Resource, Spec, Template, Word};
 use super::shell_text::{double_quoted, filled_template, open_function_body};
 use super::written_resource::{group_of, same_name, WrittenResource};
 
@@ -67,72 +68,14 @@ pub struct DefinedName {
 }
 
 #[derive(Debug)]
-pub struct SetWithFiles {
+pub struct SetWithFiles<'a> {
     pub directory: String,
-    name: Spanned<String>,
-    scripts: Option<Vec<Spanned<String>>>,
+    name: &'a Word,
+    scripts: Option<&'a [Word]>,
 }
 
-#[derive(Deserialize)]
-struct Resource {
-    #[serde(default)]
-    kind: String,
-    #[serde(default)]
-    metadata: Metadata,
-    spec: Spec,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct Metadata {
-    name: Option<Spanned<String>>,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-struct Spec {
-    resolver_ref: Option<Reference>,
-    arbitrary_keys: Vec<Spanned<String>>,
-    key_values: Vec<Spanned<HashMap<Spanned<String>, Spanned<String>>>>,
-    refs: Vec<Reference>,
-    fmt: Option<Template>,
-    scripts: Vec<Script>,
-    shell_file: Option<Spanned<String>>,
-}
-
-#[derive(Deserialize)]
-struct Script {
-    name: Spanned<String>,
-}
-
-#[derive(Deserialize)]
-struct Reference {
-    name: Spanned<String>,
-    namespace: Option<Spanned<String>>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Template {
-    template: Spanned<String>,
-    fmt_arguments: Vec<String>,
-}
-
-fn resources_in(text: &str) -> Result<Vec<Resource>, String> {
-    let like_the_typed_reader = serde_saphyr::options! {
-        budget: None,
-        null_as_string: true,
-        with_snippet: false,
-    };
-
-    serde_saphyr::from_multiple_with_options(text, like_the_typed_reader)
-        .map_err(|error| error.to_string())
-}
-
-pub fn defined_names_in(text: &str) -> Result<Vec<DefinedName>, String> {
-    let resources = resources_in(text)?;
-
-    Ok(resources.iter().flat_map(names_of).collect())
+pub fn defined_names_in(resources: &[Resource]) -> Vec<DefinedName> {
+    resources.iter().flat_map(names_of).collect()
 }
 
 fn names_of(resource: &Resource) -> Vec<DefinedName> {
@@ -142,9 +85,10 @@ fn names_of(resource: &Resource) -> Vec<DefinedName> {
         return Vec::new();
     };
 
-    let set = resource.metadata.name.as_ref();
+    let set = resource.name.as_ref();
     let set = set.map(|name| name.value.clone()).unwrap_or_default();
-    let pairs = spec.key_values.iter().flat_map(|entry| entry.value.keys());
+    let pairs = spec.key_values.iter().flat_map(|entry| &entry.pairs);
+    let pairs = pairs.map(|(name, _)| name);
 
     spec.arbitrary_keys
         .iter()
@@ -164,16 +108,12 @@ fn names_of(resource: &Resource) -> Vec<DefinedName> {
         .collect()
 }
 
-pub fn sets_with_files_in(text: &str) -> Result<Vec<SetWithFiles>, String> {
-    let sets = resources_in(text)?.into_iter().filter_map(|resource| {
-        let name = resource.metadata.name?;
+pub fn sets_with_files_in(resources: &[Resource]) -> Vec<SetWithFiles<'_>> {
+    let sets = resources.iter().filter_map(|resource| {
+        let name = resource.name.as_ref()?;
         let (directory, scripts) = match resource.kind.as_str() {
             "FileSet" => ("files", None),
-            "ScriptSet" => {
-                let scripts = resource.spec.scripts.into_iter();
-
-                ("scripts", Some(scripts.map(|script| script.name).collect()))
-            }
+            "ScriptSet" => ("scripts", Some(resource.spec.scripts.as_slice())),
             _ => return None,
         };
 
@@ -184,10 +124,10 @@ pub fn sets_with_files_in(text: &str) -> Result<Vec<SetWithFiles>, String> {
         })
     });
 
-    Ok(sets.collect())
+    sets.collect()
 }
 
-impl SetWithFiles {
+impl SetWithFiles<'_> {
     pub fn mistakes(&self, files: &[&str]) -> Vec<Mistake> {
         let directory = &self.directory;
 
@@ -195,7 +135,7 @@ impl SetWithFiles {
             let message = format!("cannot find any file in {directory}");
             let missing = files
                 .is_empty()
-                .then(|| mistake_at(&self.name, "missing-file", message));
+                .then(|| mistake_at(self.name, "missing-file", message));
 
             return missing.into_iter().collect();
         };
@@ -216,58 +156,51 @@ impl SetWithFiles {
             .map(|file| {
                 let message = format!("missing script \"{file}\", add its name and description or delete {directory}/{file}");
 
-                mistake_at(&self.name, "missing-script", message)
+                mistake_at(self.name, "missing-script", message)
             });
 
         missing.chain(unlisted).collect()
     }
 }
 
-pub fn mistakes_between_files(
-    text: &str,
+pub fn repeated_names(
+    resources: &[Resource],
     path: &str,
     written: &[WrittenResource],
-) -> Result<Vec<Mistake>, String> {
-    let mut found = Vec::new();
-    let mut own = written
+) -> Vec<Mistake> {
+    let own_start = written.iter().position(|own| own.path == path);
+    let named = resources
         .iter()
+        .filter_map(|resource| Some((resource.kind.to_lowercase(), resource.name.as_ref()?)));
+
+    named
         .enumerate()
-        .filter(|(_, own)| own.path == path);
-
-    for resource in &resources_in(text)? {
-        let Some(name) = &resource.metadata.name else {
-            continue;
-        };
-        let kind = resource.kind.to_lowercase();
-        let position = own
-            .find(|(_, own)| own.kind == kind && own.name == name.value)
-            .map_or(0, |(position, _)| position);
-        let earlier = written[..position].iter().find(|earlier| {
-            group_of(&earlier.kind) == group_of(&kind) && earlier.name == name.value
-        });
-
-        found.extend(earlier.map(|earlier| {
+        .filter_map(|(index, (kind, name))| {
+            let position = own_start.unwrap_or_default() + index;
+            let earlier = written.iter().take(position).find(|earlier| {
+                !kind.is_empty()
+                    && group_of(&earlier.kind) == group_of(&kind)
+                    && earlier.name == name.value
+            })?;
             let message = same_name(&kind, &name.value, &earlier.kind, &earlier.path);
 
-            mistake_at(name, "repeated-name", message)
-        }));
-        found.extend(
-            resource
-                .spec
-                .refs
-                .iter()
-                .filter_map(|reference| unknown_name("set", reference, written)),
-        );
-        found.extend(
-            resource
-                .spec
-                .resolver_ref
-                .iter()
-                .filter_map(|reference| unknown_name("resolver", reference, written)),
-        );
-    }
+            Some(mistake_at(name, "repeated-name", message))
+        })
+        .collect()
+}
 
-    Ok(found)
+pub fn unknown_names(resources: &[Resource], written: &[WrittenResource]) -> Vec<Mistake> {
+    let unknown_names_of = |resource: &Resource| {
+        let spec = &resource.spec;
+        let sets = spec.refs.iter().map(|reference| ("set", reference));
+        let resolvers = spec.resolver_ref.iter().map(|used| ("resolver", used));
+
+        sets.chain(resolvers)
+            .filter_map(|(group, reference)| unknown_name(group, reference, written))
+            .collect::<Vec<Mistake>>()
+    };
+
+    resources.iter().flat_map(unknown_names_of).collect()
 }
 
 fn unknown_name(
@@ -286,25 +219,21 @@ fn unknown_name(
         return None;
     }
 
-    let known: Vec<String> = known.into_iter().map(String::from).collect();
-    let expected = match listed(&known, "or") {
-        names if names.is_empty() => names,
-        names => format!(", expected {names}"),
-    };
-    let message = format!("cannot find {group} \"{}\"{expected}", name.value);
+    let suggestion = suggestion(&name.value, known);
+    let message = format!("cannot find {group} \"{}\"{suggestion}", name.value);
 
     Some(mistake_at(name, "unknown-name", message))
 }
 
-pub fn mistakes_in(text: &str) -> Result<Vec<Mistake>, String> {
-    let mut found: Vec<Mistake> = resources_in(text)?
+pub fn mistakes_in(resources: &[Resource]) -> Vec<Mistake> {
+    let mut found: Vec<Mistake> = resources
         .iter()
         .flat_map(|resource| mistakes_of(&resource.spec))
         .collect();
 
     found.sort_by_key(|mistake| (mistake.line, mistake.column));
 
-    Ok(found)
+    found
 }
 
 fn mistakes_of(spec: &Spec) -> Vec<Mistake> {
@@ -316,7 +245,7 @@ fn mistakes_of(spec: &Spec) -> Vec<Mistake> {
         .refs
         .iter()
         .map(|reference| (reference.written_namespace(), &reference.name));
-    let scripts = spec.scripts.iter().map(|script| (None, &script.name));
+    let scripts = spec.scripts.iter().map(|script| (None, script));
 
     let mut found = repeated("repeated-set", "set", sets);
     found.extend(repeated("repeated-script", "script", scripts));
@@ -333,7 +262,7 @@ fn mistakes_of(spec: &Spec) -> Vec<Mistake> {
                 .filter_map(|name| wrong_entry(&reference.name.value, name, None)),
         );
 
-        let entries = spec.key_values.iter().flat_map(|entry| &entry.value);
+        let entries = spec.key_values.iter().flat_map(|entry| &entry.pairs);
         found.extend(
             entries
                 .filter_map(|(name, value)| wrong_entry(&reference.name.value, name, Some(value))),
@@ -378,7 +307,7 @@ fn unread_namespace(reference: &Reference) -> Option<Mistake> {
 fn repeated<'a>(
     rule: &'static str,
     what: &str,
-    listed: impl Iterator<Item = (Option<&'a str>, &'a Spanned<String>)>,
+    listed: impl Iterator<Item = (Option<&'a str>, &'a Word)>,
 ) -> Vec<Mistake> {
     let mut seen = HashSet::new();
 
@@ -394,7 +323,7 @@ fn repeated<'a>(
         .collect()
 }
 
-fn wrong_shell_file(path: &Spanned<String>) -> Option<Mistake> {
+fn wrong_shell_file(path: &Word) -> Option<Mistake> {
     let message = if path.value == ".profile" {
         "cannot use .profile, because the login also reads it with dash, use .bashrc or .zshrc"
     } else if path.value.split('/').any(|part| part == "..") {
@@ -407,23 +336,20 @@ fn wrong_shell_file(path: &Spanned<String>) -> Option<Mistake> {
 }
 
 fn wrong_template(template: &Template) -> Option<Mistake> {
-    let arguments: Vec<&str> = template.fmt_arguments.iter().map(String::as_str).collect();
+    let arguments: Vec<&str> = template.arguments.iter().map(String::as_str).collect();
     let reason = filled_template(&template.template.value, &arguments).err()?;
 
-    Some(mistake(template.template.referenced, 1, "template", reason))
+    Some(mistake_at(&template.template, "template", reason))
 }
 
-fn wrong_number_of_names(
-    entry: &Spanned<HashMap<Spanned<String>, Spanned<String>>>,
-) -> Option<Mistake> {
-    let mut names: Vec<&Spanned<String>> = entry.value.keys().collect();
-    names.sort_by_key(|name| (name.referenced.line(), name.referenced.column()));
+fn wrong_number_of_names(entry: &Entry) -> Option<Mistake> {
+    let names: Vec<&Word> = entry.pairs.iter().map(|(name, _)| name).collect();
 
     match names.as_slice() {
         [] => {
             let message = MISSING_NAME.to_string();
 
-            Some(mistake(entry.referenced, 1, "names-in-entry", message))
+            Some(mistake(entry.place, "names-in-entry", message))
         }
         [_] => None,
         [_, second, ..] => {
@@ -442,7 +368,7 @@ fn wrong_number_of_names(
     }
 }
 
-fn unknown_resolver(name: &Spanned<String>) -> Option<Mistake> {
+fn unknown_resolver(name: &Word) -> Option<Mistake> {
     let known = BUILT_IN_RESOLVERS.map(|(known, _, _)| known.to_string());
     let message = format!(
         "unknown resolver \"{}\", expected {}",
@@ -460,11 +386,7 @@ fn listed(words: &[String], last: &str) -> String {
     }
 }
 
-fn wrong_entry(
-    resolver: &str,
-    name: &Spanned<String>,
-    value: Option<&Spanned<String>>,
-) -> Option<Mistake> {
+fn wrong_entry(resolver: &str, name: &Word, value: Option<&Word>) -> Option<Mistake> {
     let written = name.value.as_str();
     let text = value.map_or("", |value| value.value.as_str());
 
@@ -490,7 +412,7 @@ fn wrong_entry(
         "function" => {
             let reason = open_function_body(text)?;
 
-            Some(mistake(value?.referenced, 1, "open-command", reason))
+            Some(mistake_at(value?, "open-command", reason))
         }
         "plain" if !text.is_empty() => Some(mistake_at(
             name,
@@ -510,7 +432,7 @@ fn wrong_entry(
         "environment" | "environment-exported" => {
             let reason = double_quoted(text).err()?;
 
-            Some(mistake(value?.referenced, 1, "open-command", reason))
+            Some(mistake_at(value?, "open-command", reason))
         }
         _ => None,
     }
@@ -540,18 +462,17 @@ fn is_variable_name(name: &str) -> bool {
     name.chars().all(is_letter) && name.starts_with(|first: char| !first.is_ascii_digit())
 }
 
-pub(super) fn mistake_at(name: &Spanned<String>, rule: &'static str, message: String) -> Mistake {
-    mistake(name.referenced, name.value.chars().count(), rule, message)
+pub(super) fn mistake_at(word: &Word, rule: &'static str, message: String) -> Mistake {
+    mistake(word.place, rule, message)
 }
 
-fn mistake(place: Location, length: usize, rule: &'static str, message: String) -> Mistake {
-    let number = |number: u64| i64::try_from(number).unwrap_or(i64::MAX);
-    let column = number(place.column());
+fn mistake(place: Place, rule: &'static str, message: String) -> Mistake {
+    let number = |number: usize| i64::try_from(number).unwrap_or(i64::MAX);
 
     Mistake {
-        line: number(place.line()),
-        column,
-        end_column: column.saturating_add(i64::try_from(length).unwrap_or(1)),
+        line: number(place.line),
+        column: number(place.column),
+        end_column: number(place.end_column),
         rule,
         message,
     }
@@ -559,6 +480,7 @@ fn mistake(place: Location, length: usize, rule: &'static str, message: String) 
 
 #[cfg(test)]
 mod tests {
+    use super::super::resource_text::read;
     use super::*;
 
     fn set(resolver: &str, entries: &str) -> String {
@@ -566,8 +488,7 @@ mod tests {
     }
 
     fn places_and_messages(text: &str) -> Vec<String> {
-        mistakes_in(text)
-            .expect("the text holds resources")
+        mistakes_in(&read(text).resources)
             .iter()
             .map(|found| {
                 format!(
@@ -599,8 +520,8 @@ mod tests {
             };
 
             assert_eq!(
-                defined_names_in(&text),
-                Ok(vec![name("EMPTY", 9, 12), name("FULL", 11, 11)])
+                defined_names_in(&read(&text).resources),
+                [name("EMPTY", 9, 12), name("FULL", 11, 11)]
             );
         }
     }
@@ -610,8 +531,9 @@ mod tests {
         let entries = "  arbitraryKeys:\n    - set -o vi\n";
         let own = "kind: ExpressionSet\nspec:\n  resolverRef:\n    name: alias\n  keyValues:\n    - k: kubectl\n";
 
-        assert_eq!(defined_names_in(&set("plain", entries)), Ok(Vec::new()));
-        assert_eq!(defined_names_in(own), Ok(Vec::new()));
+        for text in [&set("plain", entries), own] {
+            assert_eq!(defined_names_in(&read(text).resources), [], "{text}");
+        }
     }
 
     #[test]
@@ -629,7 +551,7 @@ mod tests {
             "kind: ScriptSet\nspec:\n  scripts:\n    - name: morning\n    - name: spc\n".to_string(),
             "kind: FileSet\nspec:\n  comment: none\n  writable: true\n".to_string(),
         ] {
-            assert_eq!(mistakes_in(&text), Ok(Vec::new()), "{text}");
+            assert_eq!(mistakes_in(&read(&text).resources), [], "{text}");
         }
     }
 
@@ -650,7 +572,7 @@ mod tests {
             ),
             (
                 set("alias", "  keyValues:\n    - {}\n"),
-                "7:7-8 names-in-entry: missing name, expected NAME: VALUE",
+                "6:3-12 names-in-entry: missing name, expected NAME: VALUE",
             ),
             (
                 set("alias", "  arbitraryKeys:\n    - ls\n"),
@@ -666,15 +588,15 @@ mod tests {
             ),
             (
                 set("function", "  keyValues:\n    - note: echo it's\n"),
-                "7:13-14 open-command: unclosed quote or parenthesis",
+                "7:13-22 open-command: unclosed quote or parenthesis",
             ),
             (
                 set("function", "  keyValues:\n    - note: echo )\n"),
-                "7:13-14 open-command: unexpected )",
+                "7:13-19 open-command: unexpected )",
             ),
             (
                 set("function", "  keyValues:\n    - note: echo \\\n"),
-                "7:13-14 open-command: the command cannot end with \\, bash would join the next line",
+                "7:13-19 open-command: the command cannot end with \\, bash would join the next line",
             ),
             (
                 set("function", "  keyValues:\n    - a b: echo\n"),
@@ -686,7 +608,7 @@ mod tests {
             ),
             (
                 set("alias", "  keyValues:\n    - \"\": echo\n"),
-                "7:7-7 missing-name: missing name, expected NAME: VALUE",
+                "7:7-9 missing-name: missing name, expected NAME: VALUE",
             ),
             (
                 set("environment", "  keyValues:\n    - UID: \"0\"\n"),
@@ -694,7 +616,7 @@ mod tests {
             ),
             (
                 set("environment", "  keyValues:\n    - A: it`s\n"),
-                "7:10-11 open-command: missing closing `",
+                "7:10-14 open-command: missing closing `",
             ),
             (
                 set("plain", "  keyValues:\n    - set -o vi: later\n"),
@@ -706,7 +628,7 @@ mod tests {
             ),
             (
                 set("environment", "  keyValues:\n    - NOW: $(date\n"),
-                "7:12-13 open-command: missing closing ) for $(",
+                "7:12-18 open-command: missing closing ) for $(",
             ),
             (
                 set("aliases", ""),
@@ -714,7 +636,7 @@ mod tests {
             ),
             (
                 "kind: Resolver\nspec:\n  type: fmt\n  fmt:\n    template: export %s=%d\n    fmtArguments:\n      - key\n      - value\n".to_string(),
-                "5:15-16 template: unknown placeholder %d, expected %s, %q, %l or %%",
+                "5:15-27 template: unknown placeholder %d, expected %s, %q, %l or %%",
             ),
             (
                 "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: tools\n    - name: git\n".to_string(),
@@ -753,23 +675,10 @@ mod tests {
             set("environment", "  arbitraryKeys:\n    - 1A\n    - my-mode\n")
         );
 
-        let found = mistakes_in(&text).expect("the text holds resources");
+        let found = mistakes_in(&read(&text).resources);
         let lines: Vec<i64> = found.iter().map(|found| found.line).collect();
 
         assert_eq!(lines, [7, 15, 16]);
-    }
-
-    #[test]
-    fn a_text_that_nobody_can_read_is_an_error_and_never_a_text_without_mistakes() {
-        assert_eq!(mistakes_in(""), Ok(Vec::new()));
-
-        for text in [
-            "kind: [",
-            "kind: Profile\n",
-            "kind: Profile\nspec:\n  refs: git\n",
-        ] {
-            assert!(mistakes_in(text).is_err(), "{text}");
-        }
     }
 
     #[test]

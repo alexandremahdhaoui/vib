@@ -227,7 +227,7 @@ errors:
     message: cannot render a {kind}, only a profile or an expression set
   resourceNotFound:
     kind: notFound
-    message: cannot find {kind} "{name}" in namespace "{namespace}"
+    message: cannot find {kind} "{name}" in namespace "{namespace}"{suggestion}
   unknownConfigForm:
     kind: invalid
     message: cannot add the repository to ~/.config/vib/config.yaml, write each repository as a list entry with namespace, address and profile on separate lines

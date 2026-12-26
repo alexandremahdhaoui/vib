@@ -31,7 +31,9 @@ use crate::types::script_set::ScriptSet;
 use crate::util::config_text::{
     entries_in, has_a_user_or_a_password, mistakes_in_config, with_entry, Entry,
 };
-use crate::util::installed_file::{installed_file, installed_script, InstalledFile, Origin};
+use crate::util::installed_file::{
+    installed_file, installed_script, InstalledFile, Origin, SourceFile,
+};
 use crate::util::shell_block::{with_block, without_block, Edit, MissingMark};
 
 const CONFIG_FILE: &str = ".config/vib/config.yaml";
@@ -197,6 +199,14 @@ fn chosen_entry(input: &Choices) -> Result<Repository, ControllerError> {
             "{} and {last}",
             before.join(", ")
         ))),
+    }
+}
+
+fn source(file: &NamedFile) -> SourceFile<'_> {
+    SourceFile {
+        path: &file.path,
+        mode: file.mode,
+        content: &file.content,
     }
 }
 
@@ -525,7 +535,7 @@ fn scripts_of(
 
     files
         .iter()
-        .map(|file| installed_script(file, &origin))
+        .map(|file| installed_script(source(file), &origin))
         .collect()
 }
 
@@ -546,6 +556,6 @@ fn copies_of(
 
     files
         .iter()
-        .map(|file| installed_file(file, &origin, writable))
+        .map(|file| installed_file(source(file), &origin, writable))
         .collect()
 }

@@ -26,13 +26,15 @@ use crate::types::run::{ReadProgramOutput, ReadTypedDocuments, TypedDocument};
 use crate::types::severity::Severity;
 use crate::util::config_text::mistakes_in_config;
 use crate::util::resource_mistakes::{
-    defined_names_in, mistakes_between_files, mistakes_in, sets_with_files_in, DefinedName, Mistake,
+    defined_names_in, mistakes_in, repeated_names, sets_with_files_in, unknown_names, DefinedName,
+    Mistake,
 };
+use crate::util::resource_text::{read, Resource as ResourceInText, ResourceText};
 use crate::util::written_resource::{resources_written_in, WrittenResource};
 
-const LIST_NAMES: &str = r#"[ -d "$1" ] || exit 0
+const READ_FILES: &str = r#"[ -d "$1" ] || exit 0
 cd "$1" && find . \( -name '*.yaml' -o -name '*.yml' \) ! -type d -exec sh -c '
-  grep -aHE --null "^(---|[A-Za-z]+:)|^ +name:" "$@" || [ $? = 1 ]
+  LC_ALL=C grep -aH --null "" "$@" || [ $? = 1 ]
 ' sh {} +"#;
 
 const LIST_FILES: &str = r#"[ -d "$1" ] || exit 0
@@ -88,13 +90,16 @@ impl ValidationMethods for ValidationControllerImpl {
         ports: &ValidationPorts,
         input: Document,
     ) -> Result<Vec<Finding>, ControllerError> {
-        let Ok(mut mistakes) = mistakes_in(&input.text) else {
-            let already_refused_by_the_schema = Vec::new();
+        let own = read(&input.text);
 
-            return Ok(already_refused_by_the_schema);
-        };
+        if own.syntax_mistake.is_some() {
+            let already_reported_by_the_language_server = Vec::new();
 
-        mistakes.extend(mistakes_in_files(ports, &input)?);
+            return Ok(already_reported_by_the_language_server);
+        }
+
+        let mut mistakes = mistakes_in(&own.resources);
+        mistakes.extend(mistakes_in_files(ports, &input, &own.resources)?);
         mistakes.sort_by_key(|mistake| (mistake.line, mistake.column));
 
         Ok(errors_in(&input.path, mistakes))
@@ -167,16 +172,30 @@ impl UsedName<'_> {
 fn mistakes_in_files(
     ports: &ValidationPorts,
     document: &Document,
+    resources: &[ResourceInText],
 ) -> Result<Vec<Mistake>, ControllerError> {
     let Some((repository, file)) = document.path.rsplit_once("/resources/") else {
         return Ok(Vec::new());
     };
     let own_path = format!("resources/{file}");
-    let resources = resources_of(ports, repository, &own_path, &document.text)?;
-    let mut mistakes =
-        mistakes_between_files(&document.text, &own_path, &resources).unwrap_or_default();
+    let mut texts = texts_of(ports, repository)?;
+    texts.insert(own_path.clone(), document.text.clone());
 
-    for set in sets_with_files_in(&document.text).unwrap_or_default() {
+    let files: Vec<(&String, ResourceText)> = texts
+        .iter()
+        .map(|(path, text)| (path, read(text)))
+        .collect();
+    let written: Vec<WrittenResource> = files
+        .iter()
+        .flat_map(|(path, file)| resources_written_in(path, &file.resources))
+        .collect();
+    let mut mistakes = repeated_names(resources, &own_path, &written);
+
+    if files.iter().all(|(_, file)| file.syntax_mistake.is_none()) {
+        mistakes.extend(unknown_names(resources, &written));
+    }
+
+    for set in sets_with_files_in(resources) {
         let directory = format!("{repository}/{}", set.directory);
         let printed = printed_by_shell(ports, LIST_FILES, &directory)?;
         let mut files: Vec<&str> = printed
@@ -190,27 +209,25 @@ fn mistakes_in_files(
     Ok(mistakes)
 }
 
-fn resources_of(
+fn texts_of(
     ports: &ValidationPorts,
     repository: &str,
-    own_path: &str,
-    own_text: &str,
-) -> Result<Vec<WrittenResource>, ControllerError> {
-    let printed = printed_by_shell(ports, LIST_NAMES, &format!("{repository}/resources"))?;
+) -> Result<BTreeMap<String, String>, ControllerError> {
+    let printed = printed_by_shell(ports, READ_FILES, &format!("{repository}/resources"))?;
     let mut texts: BTreeMap<String, String> = BTreeMap::new();
+    let mut rest = printed.as_str();
 
-    for (path, line) in printed.lines().filter_map(|line| line.split_once('\0')) {
+    while let Some((path, after)) = rest.split_once('\0') {
+        let (line, following) = after.split_once('\n').unwrap_or((after, ""));
         let path = format!("resources/{}", path.trim_start_matches("./"));
+        let text = texts.entry(path).or_default();
 
-        *texts.entry(path).or_default() += &format!("{line}\n");
+        text.push_str(line);
+        text.push('\n');
+        rest = following;
     }
 
-    texts.insert(own_path.to_string(), own_text.to_string());
-
-    Ok(texts
-        .iter()
-        .flat_map(|(path, text)| resources_written_in(path, text))
-        .collect())
+    Ok(texts)
 }
 
 fn printed_by_shell(
@@ -258,7 +275,7 @@ fn names_of_profile<'a>(
     let names: Vec<UsedName> = texts
         .into_iter()
         .flat_map(|(path, text)| {
-            let defined = defined_names_in(text).unwrap_or_default();
+            let defined = defined_names_in(&read(text).resources);
 
             defined.into_iter().map(move |defined| UsedName {
                 position,

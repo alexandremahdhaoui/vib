@@ -12,10 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use rust_lsp_common::types::document::Place;
 use serde::Deserialize;
 use serde_saphyr::{Location, Spanned};
 
 use super::resource_mistakes::{mistake_at, Mistake};
+use super::resource_text::Word;
 
 const USER_IN_ADDRESS: &str = "cannot use an address with a user name or a password, use an SSH address or the credential helper of git";
 
@@ -89,9 +91,23 @@ pub fn mistakes_in_config(text: &str) -> Vec<Mistake> {
         .map(|entry| {
             let message = USER_IN_ADDRESS.to_string();
 
-            mistake_at(&entry.address, "user-in-address", message)
+            mistake_at(&word(&entry.address), "user-in-address", message)
         })
         .collect()
+}
+
+fn word(written: &Spanned<String>) -> Word {
+    let number = |number: u64| usize::try_from(number).unwrap_or(usize::MAX);
+    let column = number(written.referenced.column());
+
+    Word {
+        value: written.value.clone(),
+        place: Place {
+            line: number(written.referenced.line()),
+            column,
+            end_column: column.saturating_add(written.value.chars().count()),
+        },
+    }
 }
 
 pub fn has_a_user_or_a_password(address: &str) -> bool {
@@ -107,7 +123,10 @@ pub fn has_a_user_or_a_password(address: &str) -> bool {
 }
 
 fn has_a_valid_port(host: &str) -> bool {
-    host.split_once(':')
+    let after_an_ipv6_address = host.rsplit_once(']').map_or(host, |(_, rest)| rest);
+
+    after_an_ipv6_address
+        .split_once(':')
         .is_none_or(|(_, port)| port.chars().all(|digit| digit.is_ascii_digit()))
 }
 
@@ -279,6 +298,8 @@ mod tests {
             "https://github.com/you/setup.git",
             "https://github.com/you/setup.git?name=a@b",
             "https://example.com:8443/@you/setup.git",
+            "https://[::1]:8443/@you/setup.git",
+            "https://[::1]/@you/setup.git",
             "/home/you/a@b",
         ] {
             assert!(!has_a_user_or_a_password(address), "{address}");

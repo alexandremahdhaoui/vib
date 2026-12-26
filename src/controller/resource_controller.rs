@@ -32,7 +32,9 @@ use crate::types::run::{EditFile, ReadFiles, ReadTypedDocuments, TypedDocument};
 use crate::types::search::Search;
 use crate::types::selection::Selection;
 use crate::types::text::Text;
+use crate::util::near_word::suggestion;
 use crate::util::resource_mistakes::{mistakes_in, BUILT_IN_RESOLVERS, SYSTEM_NAMESPACE};
+use crate::util::resource_text::{read, ResourceText};
 use crate::util::shell_text::filled_template;
 use crate::util::written_resource::{
     group_of, readable, resources_written_in, same_name, WrittenResource,
@@ -237,8 +239,7 @@ impl Store {
             }
 
             let path = &document.path;
-            let mistakes = mistakes_in(&document.text)
-                .map_err(|reason| ControllerError::invalid_file(format!("{path}: {reason}")))?;
+            let mistakes = mistakes_in(&read(&document.text).resources);
 
             if let Some(mistake) = mistakes.into_iter().next() {
                 return Err(ControllerError::invalid_file(format!(
@@ -416,13 +417,20 @@ impl Store {
     }
 
     fn not_found(&self, kind: &str, name: &str, asked_by: Option<&str>) -> ControllerError {
+        let known = self
+            .documents
+            .iter()
+            .map(|document| identity(&document.document))
+            .filter(|(other, _)| *other == kind || group_of(other) == kind)
+            .map(|(_, name)| name);
+        let suggestion = suggestion(name, known);
         let kind = readable(kind);
 
         match asked_by {
-            None => ControllerError::resource_not_found(kind, name, &self.namespace),
-            Some(path) => {
-                ControllerError::invalid_file(format!("{path}: cannot find {kind} \"{name}\""))
-            }
+            None => ControllerError::resource_not_found(kind, name, &self.namespace, suggestion),
+            Some(path) => ControllerError::invalid_file(format!(
+                "{path}: cannot find {kind} \"{name}\"{suggestion}"
+            )),
         }
     }
 }
@@ -448,15 +456,23 @@ fn resource_to_edit(
     let files = ports.reads.read_files_in_data_dir(ReadFiles {
         path: directory.clone(),
     })?;
-    let mut found: Vec<WrittenResource> = files
+    let texts: Vec<(String, ResourceText)> = files
         .unwrap_or_default()
         .iter()
         .filter(|file| file.path.ends_with(".yaml") || file.path.ends_with(".yml"))
-        .flat_map(|file| {
+        .map(|file| {
             let path = format!("{directory}/{}", file.path);
 
-            resources_written_in(&path, &String::from_utf8_lossy(&file.content))
+            (path, read(&String::from_utf8_lossy(&file.content)))
         })
+        .collect();
+    let written: Vec<WrittenResource> = texts
+        .iter()
+        .flat_map(|(path, text)| resources_written_in(path, &text.resources))
+        .collect();
+    let suggestion = suggestion(name, written.iter().map(|resource| resource.name.as_str()));
+    let mut found: Vec<WrittenResource> = written
+        .into_iter()
         .filter(|resource| resource.name == name)
         .collect();
 
@@ -466,9 +482,25 @@ fn resource_to_edit(
         return Err(ControllerError::ambiguous_name(name, paths.join(" and ")));
     }
 
-    found
-        .pop()
-        .ok_or_else(|| ControllerError::resource_not_found("resource", name, namespace))
+    if let Some(resource) = found.pop() {
+        return Ok(resource);
+    }
+
+    let broken = texts
+        .iter()
+        .find_map(|(path, text)| Some((path, text.syntax_mistake.as_ref()?)));
+
+    match broken {
+        Some((path, mistake)) if suggestion.is_empty() => {
+            Err(ControllerError::invalid_file(format!(
+                "{path}:{}:{}: {}",
+                mistake.place.line, mistake.place.column, mistake.message
+            )))
+        }
+        _ => Err(ControllerError::resource_not_found(
+            "resource", name, namespace, suggestion,
+        )),
+    }
 }
 
 pub(super) fn chosen<'a>(
@@ -1068,17 +1100,6 @@ mod tests {
                 .grep(search("git"))
                 .map_err(|error| error.to_string()),
             Err("invalid file all.yaml:5:13: set \"git\" is listed twice".to_string())
-        );
-
-        let unreadable = vib(vec![profile("laptop", vec![])], "kind: Profile\n")
-            .grep(search("git"))
-            .map_err(|error| error.to_string());
-
-        assert!(
-            unreadable
-                .as_ref()
-                .is_err_and(|error| error.starts_with("invalid file all.yaml: ")),
-            "{unreadable:?}"
         );
     }
 }

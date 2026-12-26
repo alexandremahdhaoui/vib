@@ -191,14 +191,16 @@ impl ControllerError {
         kind: impl std::fmt::Display,
         name: impl std::fmt::Display,
         namespace: impl std::fmt::Display,
+        suggestion: impl std::fmt::Display,
     ) -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::NotFound,
             message: format!(
-                "cannot find {} \"{}\" in namespace \"{}\"",
+                "cannot find {} \"{}\" in namespace \"{}\"{}",
                 escaped(&kind),
                 escaped(&name),
-                escaped(&namespace)
+                escaped(&namespace),
+                escaped(&suggestion)
             ),
         })
     }

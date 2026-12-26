@@ -8,7 +8,9 @@
 
 pub mod config_text;
 pub mod installed_file;
+pub mod near_word;
 pub mod resource_mistakes;
+pub mod resource_text;
 pub mod shell_block;
 pub mod shell_text;
 pub mod written_resource;

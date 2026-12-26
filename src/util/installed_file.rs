@@ -12,9 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::types::run::NamedFile;
-
 const NO_COMMENT: &str = "none";
+
+#[derive(Clone, Copy)]
+pub struct SourceFile<'a> {
+    pub path: &'a str,
+    pub mode: u32,
+    pub content: &'a [u8],
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct InstalledFile {
@@ -28,7 +33,7 @@ pub struct Origin<'a> {
     pub comment: &'a str,
 }
 
-pub fn installed_script(file: &NamedFile, origin: &Origin) -> Result<InstalledFile, String> {
+pub fn installed_script(file: SourceFile, origin: &Origin) -> Result<InstalledFile, String> {
     Ok(InstalledFile {
         path: format!(".local/bin/{}", file.path),
         mode: 0o555,
@@ -37,7 +42,7 @@ pub fn installed_script(file: &NamedFile, origin: &Origin) -> Result<InstalledFi
 }
 
 pub fn installed_file(
-    file: &NamedFile,
+    file: SourceFile,
     origin: &Origin,
     writable: bool,
 ) -> Result<InstalledFile, String> {
@@ -50,21 +55,21 @@ pub fn installed_file(
     };
 
     Ok(InstalledFile {
-        path: file.path.clone(),
+        path: file.path.to_string(),
         mode,
         content: with_origin(file, origin)?,
     })
 }
 
-fn with_origin(file: &NamedFile, origin: &Origin) -> Result<Vec<u8>, String> {
+fn with_origin(file: SourceFile, origin: &Origin) -> Result<Vec<u8>, String> {
     let Origin { directory, comment } = origin;
-    let path = &file.path;
+    let path = file.path;
 
     if *comment == NO_COMMENT {
-        return Ok(file.content.clone());
+        return Ok(file.content.to_vec());
     }
 
-    let text = std::str::from_utf8(&file.content).map_err(|_| {
+    let text = std::str::from_utf8(file.content).map_err(|_| {
         format!("{directory}/{path} is not a text file, set comment to none in its set")
     })?;
     let line = format!("{comment} Managed by vib. Source: {directory}/{path}\n");
@@ -87,11 +92,17 @@ mod tests {
         comment: "#",
     };
 
-    fn file(mode: u32, content: &str) -> NamedFile {
-        NamedFile {
-            path: "morning".to_string(),
+    const BINARY: SourceFile = SourceFile {
+        path: "morning",
+        mode: 0o644,
+        content: &[0xff, 0x00],
+    };
+
+    fn file(mode: u32, content: &str) -> SourceFile<'_> {
+        SourceFile {
+            path: "morning",
             mode,
-            content: content.as_bytes().to_vec(),
+            content: content.as_bytes(),
         }
     }
 
@@ -113,7 +124,7 @@ mod tests {
             ("", line.to_string()),
         ] {
             assert_eq!(
-                text(installed_script(&file(0o644, content), &ORIGIN)),
+                text(installed_script(file(0o644, content), &ORIGIN)),
                 expected
             );
         }
@@ -125,25 +136,16 @@ mod tests {
             comment: "none",
             ..ORIGIN
         };
-        let binary = NamedFile {
-            content: vec![0xff, 0x00],
-            ..file(0o644, "")
-        };
 
-        let installed = installed_file(&binary, &origin, false).unwrap();
+        let installed = installed_file(BINARY, &origin, false).unwrap();
 
         assert_eq!(installed.content, [0xff, 0x00]);
     }
 
     #[test]
     fn a_binary_file_gets_no_comment_and_is_refused() {
-        let binary = NamedFile {
-            content: vec![0xff, 0x00],
-            ..file(0o644, "")
-        };
-
         assert_eq!(
-            installed_script(&binary, &ORIGIN).unwrap_err(),
+            installed_script(BINARY, &ORIGIN).unwrap_err(),
             "private/scripts/common/morning is not a text file, set comment to none in its set"
         );
     }
@@ -156,7 +158,7 @@ mod tests {
             (true, 0o600, 0o644),
             (true, 0o755, 0o755),
         ] {
-            let installed = installed_file(&file(mode, "a"), &ORIGIN, writable).unwrap();
+            let installed = installed_file(file(mode, "a"), &ORIGIN, writable).unwrap();
 
             assert_eq!(installed.mode, expected);
         }

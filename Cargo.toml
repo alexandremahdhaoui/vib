@@ -34,15 +34,15 @@ layer-types = []
 layer-port = ["layer-types"]
 layer-controller-port = ["layer-types"]
 layer-controller = ["layer-port", "layer-controller-port"]
-layer-adapter = ["layer-port", "dep:rust-lsp-common", "dep:rustix", "dep:sha2"]
-layer-driver = ["layer-controller-port", "dep:clap", "dep:rust-lsp-common", "rust-lsp-common/server"]
+layer-adapter = ["layer-port", "dep:rustix", "dep:sha2"]
+layer-driver = ["layer-controller-port", "dep:clap", "rust-lsp-common/server"]
 layer-main = ["layer-adapter", "layer-controller", "layer-driver", "dep:anyhow"]
 
 [dependencies]
 anyhow = { workspace = true, optional = true }
 clap = { workspace = true, optional = true }
 regex = { workspace = true }
-rust-lsp-common = { git = "https://github.com/alexandremahdhaoui/rust-lsp-common", rev = "db01993", optional = true }
+rust-lsp-common = { git = "https://github.com/alexandremahdhaoui/rust-lsp-common", rev = "db01993" }
 rustix = { workspace = true, features = ["fs", "process"], optional = true }
 serde = { workspace = true }
 serde-saphyr = { workspace = true }
