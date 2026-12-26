@@ -65,7 +65,9 @@ impl ControllerError {
     pub fn missing_kind() -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
-            message: "missing kind, expected expressionset, profile or resolver".to_string(),
+            message:
+                "missing kind, expected expressionset, fileset, profile, resolver or scriptset"
+                    .to_string(),
         })
     }
 
@@ -96,10 +98,13 @@ impl ControllerError {
         })
     }
 
-    pub fn resolver_has_no_shell_code() -> Self {
+    pub fn no_shell_code(kind: impl std::fmt::Display) -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
-            message: "cannot render a resolver, only a profile or an expression set".to_string(),
+            message: format!(
+                "cannot render a {}, only a profile or an expression set",
+                escaped(&kind)
+            ),
         })
     }
 
@@ -122,10 +127,7 @@ impl ControllerError {
     pub fn unknown_kind(kind: impl std::fmt::Display) -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
-            message: format!(
-                "unknown kind \"{}\", expected expressionset, profile or resolver",
-                escaped(&kind)
-            ),
+            message: format!("unknown kind \"{}\", expected expressionset, fileset, profile, resolver or scriptset", escaped(&kind)),
         })
     }
 

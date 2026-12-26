@@ -66,13 +66,18 @@ examples/resources/git.yaml:35:    - gP: git push
 
 ## Getting started
 
-There are three kinds of resources.
+There are five kinds of resources.
 
 | Kind | Description |
 |---|---|
 | `ExpressionSet` | A list of names and values, for example aliases |
-| `Profile` | The expression sets for one type of machine |
+| `ScriptSet` | Scripts for `~/.local/bin`. The files are in `scripts/NAME` |
+| `FileSet` | Files for your home directory. The files are in `files/NAME` |
+| `Profile` | The sets for one type of machine |
 | `Resolver` | A template that turns a name and a value into shell code |
+
+`NAME` is the name of the set. vib checks script sets and file sets, but does not
+install their files yet.
 
 Your repository is a directory in `~/.local/share/vib`. The name of that directory
 is called the namespace. The following example creates an expression set and a

@@ -110,7 +110,7 @@ errors:
     message: invalid regular expression "{pattern}", {reason}
   missingKind:
     kind: invalid
-    message: missing kind, expected expressionset, profile or resolver
+    message: missing kind, expected expressionset, fileset, profile, resolver or scriptset
   missingName:
     kind: invalid
     message: missing name of the {kind}, use vib render {kind} NAME
@@ -120,15 +120,15 @@ errors:
   noRepositories:
     kind: invalid
     message: no repositories configured, add repositories to the config file
-  resolverHasNoShellCode:
+  noShellCode:
     kind: invalid
-    message: cannot render a resolver, only a profile or an expression set
+    message: cannot render a {kind}, only a profile or an expression set
   resourceNotFound:
     kind: notFound
     message: cannot find {kind} "{name}" in namespace "{namespace}"
   unknownKind:
     kind: invalid
-    message: unknown kind "{kind}", expected expressionset, profile or resolver
+    message: unknown kind "{kind}", expected expressionset, fileset, profile, resolver or scriptset
   unknownNamespace:
     kind: invalid
     message: unknown namespace "{namespace}", expected {known}

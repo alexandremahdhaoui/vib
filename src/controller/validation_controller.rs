@@ -446,7 +446,7 @@ mod tests {
             column: 13,
             end_column: 16,
             rule: "repeated-set".to_string(),
-            message: "expression set \"git\" is listed twice".to_string(),
+            message: "set \"git\" is listed twice".to_string(),
             severity: Severity::Error,
         };
 

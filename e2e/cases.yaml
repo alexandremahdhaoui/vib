@@ -415,7 +415,7 @@ lint_finds_each_mistake_in_every_namespace:
     stdout: |
       {dataDir}/private/resources/morning.yaml:11:7: "morning" and "tea" must be separate list items, add a dash before "tea"
       {dataDir}/team/resources/laptop.yaml:5:3: unknown key "namespace", expected annotations, labels or name
-      {dataDir}/team/resources/laptop.yaml:9:13: expression set "git" is listed twice
+      {dataDir}/team/resources/laptop.yaml:9:13: set "git" is listed twice
       {dataDir}/team/resources/laptop.yaml:11:18: cannot use namespace "private" here: remove "namespace" to use a resource of this repository
 lint_finds_each_entry_that_would_stop_the_entries_after_it:
   files:
@@ -495,6 +495,234 @@ an_editor_marks_a_wrong_variable_name_while_the_user_types:
             namespace: vib-system
           keyValues:
             - MY_MODE: debug
+      findings: []
+get_prints_script_sets_and_file_sets:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/scripts.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: "#"
+        scripts:
+          - name: morning
+            description: Print the tasks of the day
+          - name: spc
+            description: Copy to and paste from the clipboard
+    dataDir/private/resources/files.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: claude
+      spec:
+        comment: none
+        writable: true
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: nvim
+      spec:
+        comment: "--"
+    dataDir/private/resources/laptop.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: common
+          - name: git
+          - name: claude
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - gs: git status
+  run:
+    - get
+    - ScriptSet
+    - --output=yaml
+  expect:
+    stdout: |
+      - apiVersion: vib.amahdha.com/v1alpha1
+        kind: ScriptSet
+        metadata:
+          name: common
+        spec:
+          comment: '#'
+          scripts:
+          - description: Print the tasks of the day
+            name: morning
+          - description: Copy to and paste from the clipboard
+            name: spc
+get_prints_a_table_of_file_sets:
+  after: get_prints_script_sets_and_file_sets
+  run:
+    - get
+    - fileset
+  expect:
+    stdout: |
+      NAME     KIND
+      claude   FileSet
+      nvim     FileSet
+get_prints_a_file_set_as_json_and_leaves_out_writable:
+  after: get_prints_script_sets_and_file_sets
+  run:
+    - get
+    - fileset
+    - nvim
+    - --output=json
+  expect:
+    stdout: |
+      {
+        "apiVersion": "vib.amahdha.com/v1alpha1",
+        "kind": "FileSet",
+        "metadata": {
+          "name": "nvim"
+        },
+        "spec": {
+          "comment": "--"
+        }
+      }
+render_skips_script_sets_and_file_sets_of_the_profile:
+  after: get_prints_script_sets_and_file_sets
+  run:
+    - render
+  expect:
+    stdout: |
+      alias gs='git status'
+render_refuses_a_script_set:
+  after: get_prints_script_sets_and_file_sets
+  run:
+    - render
+    - scriptset
+    - common
+  expect:
+    exit: 1
+    stderr: |
+      vib: cannot render a script set, only a profile or an expression set
+two_sets_of_different_kinds_with_one_name_are_refused:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/a.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: git
+      spec:
+        comment: "#"
+        scripts: []
+    dataDir/private/resources/b.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: git
+      spec:
+        comment: "#"
+  run:
+    - get
+    - scriptset
+  expect:
+    exit: 1
+    stderr: |
+      vib: invalid file private/resources/b.yaml: file set "git" has the same name as the script set in private/resources/a.yaml, rename one of them
+lint_finds_each_mistake_in_a_script_set_and_a_file_set:
+  files:
+    dataDir/private/resources/files.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: tmux
+      spec:
+        writable: "yes"
+        directory: files/tmux
+    dataDir/private/resources/scripts.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: "%"
+        scripts:
+          - name: ../morning
+            description: Print the tasks of the day
+          - name: spc
+          - name: tea
+            description: |
+              Make tea
+              and drink it
+    dataDir/private/resources/twice.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: more
+      spec:
+        comment: "#"
+        scripts:
+          - name: spc
+            description: Copy to the clipboard
+          - name: spc
+            description: Paste from the clipboard
+  run:
+    - lint
+    - "{dataDir}"
+  expect:
+    exit: 1
+    stdout: |
+      {dataDir}/private/resources/files.yaml:5:1: missing required key "comment"
+      {dataDir}/private/resources/files.yaml:6:13: expected true or false but found "yes"
+      {dataDir}/private/resources/files.yaml:7:3: unknown key "directory", expected comment or writable
+      {dataDir}/private/resources/scripts.yaml:6:12: unknown value "%", expected #, --, //, ;, " or none
+      {dataDir}/private/resources/scripts.yaml:8:13: "../morning" does not match the pattern ^[A-Za-z0-9_][A-Za-z0-9_.+-]*$
+      {dataDir}/private/resources/scripts.yaml:10:7: missing required key "description"
+      {dataDir}/private/resources/scripts.yaml:12:7: the value does not match the pattern ^.+$
+      {dataDir}/private/resources/twice.yaml:10:13: script "spc" is listed twice
+an_editor_marks_a_script_without_a_description:
+  files:
+    dataDir/resources/scripts.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: "#"
+        scripts:
+          - name: morning
+  run:
+    - lsp
+  editor:
+    - open: dataDir/resources/scripts.yaml
+      findings:
+        - '8:7-11 missing-key: missing required key "description"'
+    - change: |
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: ScriptSet
+        metadata:
+          name: common
+        spec:
+          comment: "#"
+          scripts:
+            - name: morning
+              description: Print the tasks of the day
       findings: []
 lint_names_the_winner_of_an_alias_that_two_profiles_define:
   files:
@@ -682,7 +910,7 @@ render_refuses_an_unknown_kind:
   expect:
     exit: 1
     stderr: |
-      vib: unknown kind "aliases", expected expressionset, profile or resolver
+      vib: unknown kind "aliases", expected expressionset, fileset, profile, resolver or scriptset
 render_without_a_name_prints_the_profile_of_each_repository_in_the_order_of_the_config:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -827,7 +1055,7 @@ get_refuses_a_missing_kind:
   expect:
     exit: 1
     stderr: |
-      vib: missing kind, expected expressionset, profile or resolver
+      vib: missing kind, expected expressionset, fileset, profile, resolver or scriptset
 render_refuses_a_config_without_repositories:
   run:
     - render
@@ -3149,7 +3377,7 @@ render_profile_duplicate_ref:
   expect:
     exit: 1
     stderr: |
-      vib: invalid file private/resources/profile.laptop.yaml:9:13: expression set "git" is listed twice
+      vib: invalid file private/resources/profile.laptop.yaml:9:13: set "git" is listed twice
 render_profile_missing_ref:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -3209,7 +3437,7 @@ render_profile_missing_ref:
   expect:
     exit: 1
     stderr: |
-      vib: invalid file private/resources/profile.laptop.yaml: cannot find expression set "kubernetes"
+      vib: invalid file private/resources/profile.laptop.yaml: cannot find set "kubernetes"
 render_profile_missing_namespace:
   files:
     homeDir/.config/vib/config.yaml: |

@@ -41,8 +41,10 @@ components:
       description: A vib resource. The value of kind selects the schema.
       oneOf:
         - $ref: "#/components/schemas/ExpressionSet"
+        - $ref: "#/components/schemas/FileSet"
         - $ref: "#/components/schemas/Profile"
         - $ref: "#/components/schemas/Resolver"
+        - $ref: "#/components/schemas/ScriptSet"
       discriminator:
         propertyName: kind
     Head:
@@ -126,8 +128,75 @@ components:
             description: A name and its value
             additionalProperties:
               type: string
+    ScriptSet:
+      description: Scripts for ~/.local/bin. The files are in the directory scripts/NAME of your repository.
+      allOf:
+        - $ref: "#/components/schemas/Head"
+        - type: object
+          required:
+            - spec
+          properties:
+            spec:
+              $ref: "#/components/schemas/ScriptSetSpec"
+    ScriptSetSpec:
+      type: object
+      required:
+        - comment
+        - scripts
+      properties:
+        comment:
+          $ref: "#/components/schemas/Comment"
+        scripts:
+          type: array
+          description: The scripts of this set
+          items:
+            $ref: "#/components/schemas/Script"
+    Script:
+      type: object
+      required:
+        - name
+        - description
+      properties:
+        name:
+          type: string
+          description: Name of the script and of its file
+          pattern: "^[A-Za-z0-9_][A-Za-z0-9_.+-]*$"
+        description:
+          type: string
+          description: What the script does, in one line
+          pattern: "^.+$"
+    FileSet:
+      description: Files for your home directory. The directory files/NAME of your repository contains them with the same paths.
+      allOf:
+        - $ref: "#/components/schemas/Head"
+        - type: object
+          required:
+            - spec
+          properties:
+            spec:
+              $ref: "#/components/schemas/FileSetSpec"
+    FileSetSpec:
+      type: object
+      required:
+        - comment
+      properties:
+        comment:
+          $ref: "#/components/schemas/Comment"
+        writable:
+          type: boolean
+          description: Use true if a program changes these files itself. Without this key the copies are read-only.
+    Comment:
+      type: string
+      description: Start of a comment in these files. vib adds a comment with the source to each copy. Use none for files without comments, for example JSON.
+      enum:
+        - "#"
+        - "--"
+        - "//"
+        - ";"
+        - "\""
+        - none
     Profile:
-      description: The expression sets for one type of machine
+      description: The sets for one type of machine
       allOf:
         - $ref: "#/components/schemas/Head"
         - type: object
@@ -143,7 +212,7 @@ components:
       properties:
         refs:
           type: array
-          description: Expression sets of this profile. vib prints them in this order.
+          description: Sets of this profile. vib prints the expression sets in this order.
           items:
             $ref: "#/components/schemas/Reference"
     Resolver:

@@ -9,6 +9,8 @@
 pub mod zz_generated_document;
 pub mod zz_generated_expression_set;
 pub mod zz_generated_expression_set_spec;
+pub mod zz_generated_file_set;
+pub mod zz_generated_file_set_spec;
 pub mod zz_generated_finding;
 pub mod zz_generated_fmt_resolver;
 pub mod zz_generated_formatting;
@@ -25,6 +27,9 @@ pub mod zz_generated_resolver_spec;
 pub mod zz_generated_resource;
 pub mod zz_generated_resource_ports;
 pub mod zz_generated_run;
+pub mod zz_generated_script;
+pub mod zz_generated_script_set;
+pub mod zz_generated_script_set_spec;
 pub mod zz_generated_search;
 pub mod zz_generated_selection;
 pub mod zz_generated_severity;
@@ -37,6 +42,10 @@ pub use zz_generated_document as document;
 pub use zz_generated_expression_set as expression_set;
 
 pub use zz_generated_expression_set_spec as expression_set_spec;
+
+pub use zz_generated_file_set as file_set;
+
+pub use zz_generated_file_set_spec as file_set_spec;
 
 pub use zz_generated_finding as finding;
 
@@ -69,6 +78,12 @@ pub use zz_generated_resource as resource;
 pub use zz_generated_resource_ports as resource_ports;
 
 pub use zz_generated_run as run;
+
+pub use zz_generated_script as script;
+
+pub use zz_generated_script_set as script_set;
+
+pub use zz_generated_script_set_spec as script_set_spec;
 
 pub use zz_generated_search as search;
 

@@ -4,6 +4,8 @@
 #[derive(Debug, Clone, PartialEq)]
 pub enum Resource {
     ExpressionSet(super::expression_set::ExpressionSet),
+    FileSet(super::file_set::FileSet),
     Profile(super::profile::Profile),
     Resolver(super::resolver::Resolver),
+    ScriptSet(super::script_set::ScriptSet),
 }

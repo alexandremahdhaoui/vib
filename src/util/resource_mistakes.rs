@@ -86,6 +86,12 @@ struct Spec {
     key_values: Vec<Spanned<HashMap<Spanned<String>, Spanned<String>>>>,
     refs: Vec<Reference>,
     fmt: Option<Template>,
+    scripts: Vec<Script>,
+}
+
+#[derive(Deserialize)]
+struct Script {
+    name: Spanned<String>,
 }
 
 #[derive(Deserialize)]
@@ -161,7 +167,14 @@ fn mistakes_of(spec: &Spec) -> Vec<Mistake> {
     let built_in = resolver.filter(|reference| reference.is_built_in());
     let other = resolver.filter(|reference| !reference.is_built_in());
 
-    let mut found = repeated_sets(&spec.refs);
+    let sets = spec
+        .refs
+        .iter()
+        .map(|reference| (reference.written_namespace(), &reference.name));
+    let scripts = spec.scripts.iter().map(|script| (None, &script.name));
+
+    let mut found = repeated("repeated-set", "set", sets);
+    found.extend(repeated("repeated-script", "script", scripts));
     found.extend(spec.refs.iter().chain(other).filter_map(unread_namespace));
     found.extend(spec.fmt.iter().filter_map(wrong_template));
     found.extend(spec.key_values.iter().filter_map(wrong_number_of_names));
@@ -216,19 +229,21 @@ fn unread_namespace(reference: &Reference) -> Option<Mistake> {
     Some(mistake_at(namespace, "other-namespace", message))
 }
 
-fn repeated_sets(references: &[Reference]) -> Vec<Mistake> {
+fn repeated<'a>(
+    rule: &'static str,
+    what: &str,
+    listed: impl Iterator<Item = (Option<&'a str>, &'a Spanned<String>)>,
+) -> Vec<Mistake> {
     let mut seen = HashSet::new();
 
-    references
-        .iter()
-        .filter(|reference| !seen.insert((reference.written_namespace(), &reference.name.value)))
-        .map(|reference| {
-            let message = format!(
-                "expression set \"{}\" is listed twice",
-                reference.name.value
-            );
-
-            mistake_at(&reference.name, "repeated-set", message)
+    listed
+        .filter(|(namespace, name)| !seen.insert((*namespace, &name.value)))
+        .map(|(_, name)| {
+            mistake_at(
+                name,
+                rule,
+                format!("{what} \"{}\" is listed twice", name.value),
+            )
         })
         .collect()
 }
@@ -453,6 +468,8 @@ mod tests {
             "kind: Resolver\nspec:\n  type: fmt\n  fmt:\n    template: export %s=%l\n    fmtArguments:\n      - key\n      - value\n".to_string(),
             "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: tools\n".to_string(),
             "kind: ExpressionSet\nspec:\n  resolverRef:\n    name: fish\n".to_string(),
+            "kind: ScriptSet\nspec:\n  scripts:\n    - name: morning\n    - name: spc\n".to_string(),
+            "kind: FileSet\nspec:\n  comment: none\n  writable: true\n".to_string(),
         ] {
             assert_eq!(mistakes_in(&text), Ok(Vec::new()), "{text}");
         }
@@ -543,7 +560,11 @@ mod tests {
             ),
             (
                 "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: tools\n    - name: git\n".to_string(),
-                "6:13-16 repeated-set: expression set \"git\" is listed twice",
+                "6:13-16 repeated-set: set \"git\" is listed twice",
+            ),
+            (
+                "kind: ScriptSet\nspec:\n  scripts:\n    - name: morning\n    - name: spc\n    - name: morning\n".to_string(),
+                "6:13-20 repeated-script: script \"morning\" is listed twice",
             ),
             (
                 "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: git\n      namespace: team\n".to_string(),

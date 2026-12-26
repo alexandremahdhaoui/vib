@@ -33,7 +33,15 @@ use crate::types::text::Text;
 use crate::util::resource_mistakes::{mistakes_in, BUILT_IN_RESOLVERS, SYSTEM_NAMESPACE};
 use crate::util::shell_text::filled_template;
 
-const KINDS: [&str; 3] = ["expressionset", "profile", "resolver"];
+const KINDS: [&str; 5] = [
+    "expressionset",
+    "fileset",
+    "profile",
+    "resolver",
+    "scriptset",
+];
+
+const KINDS_OF_SETS: [&str; 3] = ["expressionset", "fileset", "scriptset"];
 
 struct Store {
     namespace: String,
@@ -106,7 +114,9 @@ impl ResourceMethods for ResourceControllerImpl {
                 return Err(ControllerError::missing_name(kind));
             }
             "expressionset" | "profile" => {}
-            "resolver" => return Err(ControllerError::resolver_has_no_shell_code()),
+            "fileset" | "resolver" | "scriptset" => {
+                return Err(ControllerError::no_shell_code(readable(&kind)));
+            }
             _ => return Err(ControllerError::unknown_kind(input.kind)),
         }
 
@@ -201,14 +211,22 @@ impl Store {
 
         for document in &self.documents {
             let (kind, name) = identity(&document.document);
+            let is_set = KINDS_OF_SETS.contains(&kind);
+            let group = if is_set { "set" } else { kind };
 
-            if let Some(earlier) = seen.insert((kind, name), &document.path) {
-                return Err(ControllerError::invalid_file(format!(
-                    "{}: {} \"{name}\" is already defined in {earlier}",
-                    document.path,
-                    readable(kind)
-                )));
-            }
+            let Some((other, earlier)) = seen.insert((group, name), (kind, &document.path)) else {
+                continue;
+            };
+
+            let path = &document.path;
+            let (kind, other) = (readable(kind), readable(other));
+            let mistake = if kind == other {
+                format!("{path}: {kind} \"{name}\" is already defined in {earlier}")
+            } else {
+                format!("{path}: {kind} \"{name}\" has the same name as the {other} in {earlier}, rename one of them")
+            };
+
+            return Err(ControllerError::invalid_file(mistake));
         }
 
         Ok(())
@@ -254,14 +272,24 @@ impl Store {
         let mut texts = Vec::new();
 
         for reference in &profile.spec.refs {
-            if reference.namespace.is_some() {
-                return Err(self.not_found("expressionset", &reference.name, Some(path)));
-            }
+            let name = reference.name.as_str();
+            let kind = KINDS_OF_SETS
+                .into_iter()
+                .find(|kind| reference.namespace.is_none() && self.defines(kind, name))
+                .ok_or_else(|| self.not_found("set", name, Some(path)))?;
 
-            texts.push(self.text_of_set(&reference.name, Some(path))?);
+            if kind == "expressionset" {
+                texts.push(self.text_of_set(name, Some(path))?);
+            }
         }
 
         Ok(texts.join("\n"))
+    }
+
+    fn defines(&self, kind: &str, name: &str) -> bool {
+        self.documents
+            .iter()
+            .any(|document| identity(&document.document) == (kind, name))
     }
 
     fn text_of_set(&self, name: &str, asked_by: Option<&str>) -> Result<String, ControllerError> {
@@ -381,6 +409,8 @@ fn chosen<'a>(
 fn readable(kind: &str) -> &str {
     match kind {
         "expressionset" => "expression set",
+        "fileset" => "file set",
+        "scriptset" => "script set",
         _ => kind,
     }
 }
@@ -388,8 +418,10 @@ fn readable(kind: &str) -> &str {
 fn identity(resource: &Resource) -> (&'static str, &str) {
     match resource {
         Resource::ExpressionSet(set) => ("expressionset", &set.metadata.name),
+        Resource::FileSet(set) => ("fileset", &set.metadata.name),
         Resource::Profile(profile) => ("profile", &profile.metadata.name),
         Resource::Resolver(resolver) => ("resolver", &resolver.metadata.name),
+        Resource::ScriptSet(set) => ("scriptset", &set.metadata.name),
     }
 }
 
@@ -431,11 +463,15 @@ mod tests {
     };
     use crate::port::resource_reads::MockResourceReads;
     use crate::types::expression_set_spec::ExpressionSetSpec;
+    use crate::types::file_set::FileSet;
+    use crate::types::file_set_spec::FileSetSpec;
     use crate::types::fmt_resolver::FmtResolver;
     use crate::types::metadata::Metadata;
     use crate::types::plain_resolver::PlainResolver;
     use crate::types::profile::Profile;
     use crate::types::profile_spec::ProfileSpec;
+    use crate::types::script_set::ScriptSet;
+    use crate::types::script_set_spec::ScriptSetSpec;
     use crate::types::template::Template;
 
     fn metadata(name: &str) -> Metadata {
@@ -475,6 +511,30 @@ mod tests {
             kind: String::new(),
             metadata: metadata(name),
             spec: ProfileSpec { refs },
+        })
+    }
+
+    fn script_set(name: &str) -> Resource {
+        Resource::ScriptSet(ScriptSet {
+            api_version: String::new(),
+            kind: String::new(),
+            metadata: metadata(name),
+            spec: ScriptSetSpec {
+                comment: "#".to_string(),
+                scripts: Vec::new(),
+            },
+        })
+    }
+
+    fn file_set(name: &str) -> Resource {
+        Resource::FileSet(FileSet {
+            api_version: String::new(),
+            kind: String::new(),
+            metadata: metadata(name),
+            spec: FileSetSpec {
+                comment: "none".to_string(),
+                writable: None,
+            },
         })
     }
 
@@ -661,11 +721,27 @@ mod tests {
     }
 
     #[test]
+    fn a_profile_prints_only_its_expression_sets_and_a_profile_may_have_the_name_of_a_set() {
+        let refs = ["scripts", "git", "files"].map(|name| reference(name, None));
+        let resources = vec![
+            script_set("scripts"),
+            set("git", built_in("alias"), &[], &[("gs", "git status")]),
+            file_set("files"),
+            profile("git", refs.to_vec()),
+        ];
+
+        assert_eq!(
+            rendered(resources, "profile", "git"),
+            Ok("alias gs='git status'".to_string())
+        );
+    }
+
+    #[test]
     fn a_reference_that_vib_cannot_follow_is_refused_with_the_file_that_holds_it() {
         for (resources, message) in [
             (
                 vec![profile("laptop", vec![reference("git", None)])],
-                "invalid file all.yaml: cannot find expression set \"git\"",
+                "invalid file all.yaml: cannot find set \"git\"",
             ),
             (
                 vec![
@@ -679,7 +755,7 @@ mod tests {
                     profile("laptop", vec![reference("git", Some("team"))]),
                     set("git", built_in("alias"), &[], &[]),
                 ],
-                "invalid file all.yaml: cannot find expression set \"git\"",
+                "invalid file all.yaml: cannot find set \"git\"",
             ),
             (
                 vec![
@@ -724,7 +800,7 @@ mod tests {
             (
                 vec![],
                 "Aliases",
-                "unknown kind \"Aliases\", expected expressionset, profile or resolver",
+                "unknown kind \"Aliases\", expected expressionset, fileset, profile, resolver or scriptset",
             ),
             (
                 vec![],
@@ -735,6 +811,24 @@ mod tests {
                 twice,
                 "profile",
                 "invalid file all.yaml: profile \"laptop\" is already defined in all.yaml",
+            ),
+            (
+                vec![],
+                "scriptset",
+                "cannot render a script set, only a profile or an expression set",
+            ),
+            (
+                vec![],
+                "FileSet",
+                "cannot render a file set, only a profile or an expression set",
+            ),
+            (
+                vec![
+                    set("laptop", built_in("alias"), &[], &[]),
+                    script_set("laptop"),
+                ],
+                "expressionset",
+                "invalid file all.yaml: script set \"laptop\" has the same name as the expression set in all.yaml, rename one of them",
             ),
         ] {
             assert_eq!(
@@ -793,9 +887,7 @@ mod tests {
     fn get_refuses_an_unknown_kind_and_each_missing_name_also_beside_a_known_name() {
         assert_eq!(
             names_from_get("aliases", &[]),
-            Err(
-                "unknown kind \"aliases\", expected expressionset, profile or resolver".to_string()
-            )
+            Err(ControllerError::unknown_kind("aliases").to_string())
         );
         assert_eq!(
             names_from_get("expressionset", &["git", "kubernetes"]),
@@ -807,7 +899,7 @@ mod tests {
         );
         assert_eq!(
             names_from_get("", &[]),
-            Err("missing kind, expected expressionset, profile or resolver".to_string())
+            Err(ControllerError::missing_kind().to_string())
         );
     }
 
@@ -886,7 +978,7 @@ mod tests {
             vib(vec![profile("laptop", vec![])], text)
                 .grep(search("git"))
                 .map_err(|error| error.to_string()),
-            Err("invalid file all.yaml:5:13: expression set \"git\" is listed twice".to_string())
+            Err("invalid file all.yaml:5:13: set \"git\" is listed twice".to_string())
         );
 
         let unreadable = vib(vec![profile("laptop", vec![])], "kind: Profile\n")

@@ -23,6 +23,26 @@ impl From<crate::types::expression_set_spec::ExpressionSetSpec> for Data {
     }
 }
 
+impl From<crate::types::file_set::FileSet> for Data {
+    fn from(value: crate::types::file_set::FileSet) -> Self {
+        Self::record([
+            ("apiVersion", value.api_version.into()),
+            ("kind", value.kind.into()),
+            ("metadata", value.metadata.into()),
+            ("spec", value.spec.into()),
+        ])
+    }
+}
+
+impl From<crate::types::file_set_spec::FileSetSpec> for Data {
+    fn from(value: crate::types::file_set_spec::FileSetSpec) -> Self {
+        Self::record([
+            ("comment", value.comment.into()),
+            ("writable", value.writable.into()),
+        ])
+    }
+}
+
 impl From<crate::types::fmt_resolver::FmtResolver> for Data {
     fn from(value: crate::types::fmt_resolver::FmtResolver) -> Self {
         Self::record([("fmt", value.fmt.into()), ("type", value.r#type.into())])
@@ -95,9 +115,40 @@ impl From<crate::types::resource::Resource> for Data {
     fn from(value: crate::types::resource::Resource) -> Self {
         match value {
             crate::types::resource::Resource::ExpressionSet(chosen) => chosen.into(),
+            crate::types::resource::Resource::FileSet(chosen) => chosen.into(),
             crate::types::resource::Resource::Profile(chosen) => chosen.into(),
             crate::types::resource::Resource::Resolver(chosen) => chosen.into(),
+            crate::types::resource::Resource::ScriptSet(chosen) => chosen.into(),
         }
+    }
+}
+
+impl From<crate::types::script::Script> for Data {
+    fn from(value: crate::types::script::Script) -> Self {
+        Self::record([
+            ("description", value.description.into()),
+            ("name", value.name.into()),
+        ])
+    }
+}
+
+impl From<crate::types::script_set::ScriptSet> for Data {
+    fn from(value: crate::types::script_set::ScriptSet) -> Self {
+        Self::record([
+            ("apiVersion", value.api_version.into()),
+            ("kind", value.kind.into()),
+            ("metadata", value.metadata.into()),
+            ("spec", value.spec.into()),
+        ])
+    }
+}
+
+impl From<crate::types::script_set_spec::ScriptSetSpec> for Data {
+    fn from(value: crate::types::script_set_spec::ScriptSetSpec) -> Self {
+        Self::record([
+            ("comment", value.comment.into()),
+            ("scripts", value.scripts.into()),
+        ])
     }
 }
 
