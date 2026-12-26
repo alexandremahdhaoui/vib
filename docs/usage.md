@@ -52,8 +52,11 @@ aliases of your team.
 profile of a later repository defines again. The info does not change the exit code:
 
 ```text
-/home/ada/.local/share/vib/team-a/resources/git.yaml:12:7: info: alias "k" is not used, because the profile linux of namespace private defines it again in private/resources/kubectl.yaml:9
+/home/ada/.local/share/vib/team-a/resources/git.yaml:12:7: info: alias "k" is defined again in private/resources/kubectl.yaml:9 by the profile linux of namespace private, the last definition wins
 ```
+
+An earlier value of a variable can still be in use. For example, `PATH: $HOME/go/bin:$PATH`
+adds a directory to the value of the earlier profile.
 
 vib compares only the profiles in your config file. If a repository is missing or
 contains an error, vib leaves it out of the comparison.
@@ -106,9 +109,9 @@ command into a function and call the function inside `$( )`.
 vib does not check the full syntax of bash. For example, `vib lint` does not find
 a missing `fi` in a function. bash then ignores all lines after that function.
 
-If the directory of a repository in `~/.local/share/vib` is a symbolic link, open its
-files through this directory, because your editor may not show the info about a name
-that is defined again when you open them in the linked directory.
+If the directory of a repository in `~/.local/share/vib` is a symbolic link, use the
+path in `~/.local/share/vib` to open its files and to run `vib lint`. If you use the path
+of the linked directory, you do not see the info about a name that is defined again.
 
 ## Development
 

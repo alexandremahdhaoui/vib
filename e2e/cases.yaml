@@ -802,7 +802,7 @@ lint_names_the_winner_of_an_alias_that_two_profiles_define:
     - "{dataDir}"
   expect:
     stdout: |
-      {dataDir}/team-a/resources/git.yaml:20:7: info: alias "k" is not used, because the profile laptop of namespace private defines it again in private/resources/kubectl.yaml:10
+      {dataDir}/team-a/resources/git.yaml:20:7: info: alias "k" is defined again in private/resources/kubectl.yaml:10 by the profile laptop of namespace private, the last definition wins
 an_editor_shows_the_winner_of_an_alias_and_forgets_the_message_after_the_repair:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -856,7 +856,7 @@ an_editor_shows_the_winner_of_an_alias_and_forgets_the_message_after_the_repair:
   editor:
     - open: dataDir/team-a/resources/git.yaml
       findings:
-        - '10:7-9 overridden-name: alias "gs" is not used, because the profile laptop of namespace private defines it again in private/resources/all.yaml:18'
+        - '10:7-9 overridden-name: alias "gs" is defined again in private/resources/all.yaml:18 by the profile laptop of namespace private, the last definition wins'
     - change: |
         apiVersion: vib.amahdha.com/v1alpha1
         kind: ExpressionSet

@@ -117,13 +117,13 @@ impl UsedName<'_> {
             end_column: self.defined.end_column,
             rule: "overridden-name".to_string(),
             message: format!(
-                "{} \"{}\" is not used, because the profile {} of namespace {} defines it again in {}:{}",
+                "{} \"{}\" is defined again in {}:{} by the profile {} of namespace {}, the last definition wins",
                 self.defined.kind,
                 self.defined.name,
-                winner.repository.profile,
-                winner.repository.namespace,
                 winner.path,
-                winner.defined.line
+                winner.defined.line,
+                winner.repository.profile,
+                winner.repository.namespace
             ),
             severity: Severity::Info,
         }
@@ -308,7 +308,7 @@ mod tests {
     fn a_name_that_a_later_repository_defines_again_gets_an_info_with_the_place_of_the_winner() {
         let team = set("tools", "alias", "k: kubectl");
         let private = format!("---\n{}", set("tools", "alias", "k: kubecolor"));
-        let want = "8:7: alias \"k\" is not used, because the profile laptop of namespace private defines it again in private/resources/kubectl.yaml:9";
+        let want = "8:7: alias \"k\" is defined again in private/resources/kubectl.yaml:9 by the profile laptop of namespace private, the last definition wins";
 
         assert_eq!(
             messages(
@@ -327,6 +327,23 @@ mod tests {
                 &private
             ),
             Ok(Vec::new())
+        );
+    }
+
+    #[test]
+    fn the_info_never_says_that_a_variable_is_unused_when_the_later_value_contains_it() {
+        let team = set("tools", "environment", "PATH: $HOME/team/bin:$PATH");
+        let private = set("tools", "environment", "PATH: $HOME/go/bin:$PATH");
+        let want = "8:7: variable \"PATH\" is defined again in private/resources/kubectl.yaml:8 by the profile laptop of namespace private, the last definition wins";
+
+        assert_eq!(
+            messages(
+                two_files(&team, &private),
+                team_before_private(),
+                TEAM,
+                &team
+            ),
+            Ok(vec![want.to_string()])
         );
     }
 
