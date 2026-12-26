@@ -101,9 +101,14 @@ pub fn has_a_user_or_a_password(address: &str) -> bool {
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
 
     match host.rsplit_once('@') {
-        None => false,
+        None => rest.contains('@') && !has_a_valid_port(host),
         Some((user, _)) => !scheme.ends_with("ssh") || user.contains(':'),
     }
+}
+
+fn has_a_valid_port(host: &str) -> bool {
+    host.split_once(':')
+        .is_none_or(|(_, port)| port.chars().all(|digit| digit.is_ascii_digit()))
 }
 
 fn config_in(text: &str) -> Option<Config> {
@@ -273,6 +278,7 @@ mod tests {
             "ssh://git@github.com/you/setup.git",
             "https://github.com/you/setup.git",
             "https://github.com/you/setup.git?name=a@b",
+            "https://example.com:8443/@you/setup.git",
             "/home/you/a@b",
         ] {
             assert!(!has_a_user_or_a_password(address), "{address}");
@@ -282,6 +288,7 @@ mod tests {
             "https://token@github.com/you/setup.git",
             "https://user:password@github.com/you/setup.git",
             "http://a@b@github.com",
+            "https://user:pass/word@github.com/you/setup.git",
             "ssh://git:password@github.com/you/setup.git",
         ] {
             assert!(has_a_user_or_a_password(address), "{address}");

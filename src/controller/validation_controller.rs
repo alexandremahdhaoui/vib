@@ -26,8 +26,14 @@ use crate::types::run::{ReadProgramOutput, ReadTypedDocuments, TypedDocument};
 use crate::types::severity::Severity;
 use crate::util::config_text::mistakes_in_config;
 use crate::util::resource_mistakes::{
-    defined_names_in, mistakes_in, sets_with_files_in, DefinedName, Mistake,
+    defined_names_in, mistakes_between_files, mistakes_in, sets_with_files_in, DefinedName, Mistake,
 };
+use crate::util::written_resource::{resources_written_in, WrittenResource};
+
+const LIST_NAMES: &str = r#"[ -d "$1" ] || exit 0
+cd "$1" && find . \( -name '*.yaml' -o -name '*.yml' \) ! -type d -exec sh -c '
+  grep -aHE --null "^(---|[A-Za-z]+:)|^ +name:" "$@" || [ $? = 1 ]
+' sh {} +"#;
 
 const LIST_FILES: &str = r#"[ -d "$1" ] || exit 0
 cd "$1" && find . ! -type d"#;
@@ -162,31 +168,17 @@ fn mistakes_in_files(
     ports: &ValidationPorts,
     document: &Document,
 ) -> Result<Vec<Mistake>, ControllerError> {
-    let Some((repository, _)) = document.path.rsplit_once("/resources/") else {
+    let Some((repository, file)) = document.path.rsplit_once("/resources/") else {
         return Ok(Vec::new());
     };
-    let mut mistakes = Vec::new();
+    let own_path = format!("resources/{file}");
+    let resources = resources_of(ports, repository, &own_path, &document.text)?;
+    let mut mistakes =
+        mistakes_between_files(&document.text, &own_path, &resources).unwrap_or_default();
 
     for set in sets_with_files_in(&document.text).unwrap_or_default() {
         let directory = format!("{repository}/{}", set.directory);
-        let program = ["-c", LIST_FILES, "sh", &directory].map(String::from);
-        let output = ports
-            .reads
-            .read_output_of_shell_program(ReadProgramOutput {
-                arguments: program.to_vec(),
-                environment: Vec::new(),
-            })?;
-
-        if output.exit_code != 0 {
-            let reason = String::from_utf8_lossy(&output.stderr);
-
-            return Err(ControllerError::unreadable_directory(
-                &directory,
-                reason.trim_end(),
-            ));
-        }
-
-        let printed = String::from_utf8_lossy(&output.stdout);
+        let printed = printed_by_shell(ports, LIST_FILES, &directory)?;
         let mut files: Vec<&str> = printed
             .lines()
             .map(|line| line.trim_start_matches("./"))
@@ -196,6 +188,54 @@ fn mistakes_in_files(
     }
 
     Ok(mistakes)
+}
+
+fn resources_of(
+    ports: &ValidationPorts,
+    repository: &str,
+    own_path: &str,
+    own_text: &str,
+) -> Result<Vec<WrittenResource>, ControllerError> {
+    let printed = printed_by_shell(ports, LIST_NAMES, &format!("{repository}/resources"))?;
+    let mut texts: BTreeMap<String, String> = BTreeMap::new();
+
+    for (path, line) in printed.lines().filter_map(|line| line.split_once('\0')) {
+        let path = format!("resources/{}", path.trim_start_matches("./"));
+
+        *texts.entry(path).or_default() += &format!("{line}\n");
+    }
+
+    texts.insert(own_path.to_string(), own_text.to_string());
+
+    Ok(texts
+        .iter()
+        .flat_map(|(path, text)| resources_written_in(path, text))
+        .collect())
+}
+
+fn printed_by_shell(
+    ports: &ValidationPorts,
+    script: &str,
+    directory: &str,
+) -> Result<String, ControllerError> {
+    let program = ["-c", script, "sh", directory].map(String::from);
+    let output = ports
+        .reads
+        .read_output_of_shell_program(ReadProgramOutput {
+            arguments: program.to_vec(),
+            environment: Vec::new(),
+        })?;
+
+    if output.exit_code != 0 {
+        let reason = String::from_utf8_lossy(&output.stderr);
+
+        return Err(ControllerError::unreadable_directory(
+            directory,
+            reason.trim_end(),
+        ));
+    }
+
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 fn names_of_profile<'a>(
@@ -527,7 +567,7 @@ mod tests {
     #[test]
     fn a_mistake_becomes_a_finding_of_the_file_that_the_editor_shows() {
         let finding = Finding {
-            path: "/home/ada/resources/laptop.yaml".to_string(),
+            path: "/home/ada/laptop.yaml".to_string(),
             line: 5,
             column: 13,
             end_column: 16,
@@ -538,7 +578,7 @@ mod tests {
 
         assert_eq!(
             lint(
-                "/home/ada/resources/laptop.yaml",
+                "/home/ada/laptop.yaml",
                 "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: git\n"
             ),
             Ok(vec![finding])

@@ -72,6 +72,14 @@ existing config file.
 same alias, the shell uses the last one. In this example, your own aliases override the
 aliases of your team.
 
+`vib lint` and your editor show an error at the exact line for each of these mistakes:
+
+- a profile lists a set that does not exist
+- an expression set uses a resolver that does not exist
+- two profiles, two resolvers or two sets of a repository have the same name
+- a script has no file or no description, or a file in `scripts/NAME` has no entry
+- a file set has no files in `files/NAME`
+
 `vib lint` and your editor show an info for each alias, function and variable that the
 profile of a later repository defines again. The info does not change the exit code:
 

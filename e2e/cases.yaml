@@ -381,8 +381,129 @@ grep_refuses_a_wrong_pattern:
     exit: 1
     stderr: |
       vib: invalid regular expression "git(push", unclosed group
+lint_finds_an_unknown_set_and_two_resources_with_one_name:
+  files:
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
+    dataDir/private/resources/git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        resolverRef:
+          name: mine
+        keyValues:
+          - gs: git status
+    dataDir/private/resources/laptop.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: git
+          - name: tool
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs: []
+    dataDir/private/resources/tools.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: git
+      spec:
+        comment: "#"
+    dataDir/private/files/git/.gitconfig: "[user]\n"
+    dataDir/team/resources/tool.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: tool
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - k: kubectl
+  run:
+    - lint
+    - "{dataDir}"
+  expect:
+    exit: 1
+    stdout: |
+      {dataDir}/private/resources/git.yaml:7:11: cannot find resolver "mine"
+      {dataDir}/private/resources/laptop.yaml:8:13: cannot find set "tool", expected git
+      {dataDir}/private/resources/laptop.yaml:13:9: profile "laptop" is already defined in resources/laptop.yaml
+      {dataDir}/private/resources/tools.yaml:4:9: file set "git" has the same name as the expression set in resources/git.yaml, rename one of them
+an_editor_marks_an_unknown_set_until_the_user_corrects_the_name:
+  files:
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
+    dataDir/resources/git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+    dataDir/resources/laptop.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: gti
+  run:
+    - lsp
+  editor:
+    - open: dataDir/resources/laptop.yaml
+      findings:
+        - '7:13-16 unknown-name: cannot find set "gti", expected git'
+    - change: |
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: Profile
+        metadata:
+          name: laptop
+        spec:
+          refs:
+            - name: git
+      findings: []
+an_editor_marks_a_set_with_the_name_of_another_set:
+  files:
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
+    dataDir/resources/git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+    dataDir/resources/tools.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+  run:
+    - lsp
+  editor:
+    - open: dataDir/resources/tools.yaml
+      findings:
+        - '4:9-12 repeated-name: expression set "git" is already defined in resources/git.yaml'
 lint_finds_each_mistake_in_every_namespace:
   files:
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
     dataDir/private/resources/morning.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
@@ -415,10 +536,13 @@ lint_finds_each_mistake_in_every_namespace:
     stdout: |
       {dataDir}/private/resources/morning.yaml:11:7: "morning" and "tea" must be separate list items, add a dash before "tea"
       {dataDir}/team/resources/laptop.yaml:5:3: unknown key "namespace", expected annotations, labels or name
+      {dataDir}/team/resources/laptop.yaml:8:13: cannot find set "git"
       {dataDir}/team/resources/laptop.yaml:9:13: set "git" is listed twice
+      {dataDir}/team/resources/laptop.yaml:9:13: cannot find set "git"
       {dataDir}/team/resources/laptop.yaml:11:18: cannot use namespace "private" here: remove "namespace" to use a resource of this repository
 lint_finds_each_entry_that_would_stop_the_entries_after_it:
   files:
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
     dataDir/private/resources/names.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
@@ -467,6 +591,7 @@ lint_finds_each_entry_that_would_stop_the_entries_after_it:
       {dataDir}/private/resources/save.yaml:10:13: unclosed quote or parenthesis
 an_editor_marks_a_wrong_variable_name_while_the_user_types:
   files:
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
     dataDir/resources/environment.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ExpressionSet
@@ -931,6 +1056,7 @@ an_editor_marks_a_script_without_a_description:
       findings: []
 lint_names_the_winner_of_an_alias_that_two_profiles_define:
   files:
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
       repositories:
@@ -1010,6 +1136,7 @@ lint_names_the_winner_of_an_alias_that_two_profiles_define:
       {dataDir}/team-a/resources/git.yaml:20:7: info: alias "k" is defined again in private/resources/kubectl.yaml:10 by the profile laptop of namespace private, the last definition wins
 an_editor_shows_the_winner_of_an_alias_and_forgets_the_message_after_the_repair:
   files:
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
     homeDir/.config/vib/config.yaml: |
       repositories:
         - namespace: team-a

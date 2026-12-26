@@ -34,7 +34,9 @@ use crate::types::selection::Selection;
 use crate::types::text::Text;
 use crate::util::resource_mistakes::{mistakes_in, BUILT_IN_RESOLVERS, SYSTEM_NAMESPACE};
 use crate::util::shell_text::filled_template;
-use crate::util::written_resource::{resources_written_in, WrittenResource};
+use crate::util::written_resource::{
+    group_of, readable, resources_written_in, same_name, WrittenResource,
+};
 
 const KINDS: [&str; 5] = [
     "expressionset",
@@ -43,8 +45,6 @@ const KINDS: [&str; 5] = [
     "resolver",
     "scriptset",
 ];
-
-const KINDS_OF_SETS: [&str; 3] = ["expressionset", "fileset", "scriptset"];
 
 pub(super) struct Store {
     namespace: String,
@@ -265,22 +265,15 @@ impl Store {
 
         for document in &self.documents {
             let (kind, name) = identity(&document.document);
-            let is_set = KINDS_OF_SETS.contains(&kind);
-            let group = if is_set { "set" } else { kind };
+            let place = (kind, &document.path);
 
-            let Some((other, earlier)) = seen.insert((group, name), (kind, &document.path)) else {
-                continue;
-            };
-
-            let path = &document.path;
-            let (kind, other) = (readable(kind), readable(other));
-            let mistake = if kind == other {
-                format!("{path}: {kind} \"{name}\" is already defined in {earlier}")
-            } else {
-                format!("{path}: {kind} \"{name}\" has the same name as the {other} in {earlier}, rename one of them")
-            };
-
-            return Err(ControllerError::invalid_file(mistake));
+            if let Some((other, earlier)) = seen.insert((group_of(kind), name), place) {
+                return Err(ControllerError::invalid_file(format!(
+                    "{}: {}",
+                    document.path,
+                    same_name(kind, name, other, earlier)
+                )));
+            }
         }
 
         Ok(())
@@ -351,7 +344,7 @@ impl Store {
                     .find(|document| {
                         let (kind, name) = identity(&document.document);
 
-                        name == reference.name && KINDS_OF_SETS.contains(&kind)
+                        name == reference.name && group_of(kind) == "set"
                     })
                     .ok_or_else(|| self.not_found("set", &reference.name, Some(path)))
             })
@@ -506,15 +499,6 @@ pub(super) fn chosen<'a>(
     }
 
     Ok(wanted)
-}
-
-fn readable(kind: &str) -> &str {
-    match kind {
-        "expressionset" => "expression set",
-        "fileset" => "file set",
-        "scriptset" => "script set",
-        _ => kind,
-    }
 }
 
 fn identity(resource: &Resource) -> (&'static str, &str) {

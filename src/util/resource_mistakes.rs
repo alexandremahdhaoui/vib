@@ -12,12 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde::Deserialize;
 use serde_saphyr::{Location, Spanned};
 
 use super::shell_text::{double_quoted, filled_template, open_function_body};
+use super::written_resource::{group_of, same_name, WrittenResource};
 
 pub const SYSTEM_NAMESPACE: &str = "vib-system";
 
@@ -220,6 +221,79 @@ impl SetWithFiles {
 
         missing.chain(unlisted).collect()
     }
+}
+
+pub fn mistakes_between_files(
+    text: &str,
+    path: &str,
+    written: &[WrittenResource],
+) -> Result<Vec<Mistake>, String> {
+    let mut found = Vec::new();
+    let mut own = written
+        .iter()
+        .enumerate()
+        .filter(|(_, own)| own.path == path);
+
+    for resource in &resources_in(text)? {
+        let Some(name) = &resource.metadata.name else {
+            continue;
+        };
+        let kind = resource.kind.to_lowercase();
+        let position = own
+            .find(|(_, own)| own.kind == kind && own.name == name.value)
+            .map_or(0, |(position, _)| position);
+        let earlier = written[..position].iter().find(|earlier| {
+            group_of(&earlier.kind) == group_of(&kind) && earlier.name == name.value
+        });
+
+        found.extend(earlier.map(|earlier| {
+            let message = same_name(&kind, &name.value, &earlier.kind, &earlier.path);
+
+            mistake_at(name, "repeated-name", message)
+        }));
+        found.extend(
+            resource
+                .spec
+                .refs
+                .iter()
+                .filter_map(|reference| unknown_name("set", reference, written)),
+        );
+        found.extend(
+            resource
+                .spec
+                .resolver_ref
+                .iter()
+                .filter_map(|reference| unknown_name("resolver", reference, written)),
+        );
+    }
+
+    Ok(found)
+}
+
+fn unknown_name(
+    group: &str,
+    reference: &Reference,
+    written: &[WrittenResource],
+) -> Option<Mistake> {
+    let known: BTreeSet<&str> = written
+        .iter()
+        .filter(|resource| group_of(&resource.kind) == group)
+        .map(|resource| resource.name.as_str())
+        .collect();
+    let name = &reference.name;
+
+    if reference.namespace.is_some() || known.contains(name.value.as_str()) {
+        return None;
+    }
+
+    let known: Vec<String> = known.into_iter().map(String::from).collect();
+    let expected = match listed(&known, "or") {
+        names if names.is_empty() => names,
+        names => format!(", expected {names}"),
+    };
+    let message = format!("cannot find {group} \"{}\"{expected}", name.value);
+
+    Some(mistake_at(name, "unknown-name", message))
 }
 
 pub fn mistakes_in(text: &str) -> Result<Vec<Mistake>, String> {

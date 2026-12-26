@@ -44,6 +44,37 @@ pub fn resources_written_in(path: &str, text: &str) -> Vec<WrittenResource> {
         .collect()
 }
 
+const KINDS_OF_SETS: [&str; 3] = ["expressionset", "fileset", "scriptset"];
+
+pub fn group_of(kind: &str) -> &str {
+    if KINDS_OF_SETS.contains(&kind) {
+        "set"
+    } else {
+        kind
+    }
+}
+
+pub fn readable(kind: &str) -> &str {
+    match kind {
+        "expressionset" => "expression set",
+        "fileset" => "file set",
+        "scriptset" => "script set",
+        _ => kind,
+    }
+}
+
+pub fn same_name(kind: &str, name: &str, other: &str, earlier: &str) -> String {
+    let (kind, other) = (readable(kind), readable(other));
+
+    if kind == other {
+        format!("{kind} \"{name}\" is already defined in {earlier}")
+    } else {
+        format!(
+            "{kind} \"{name}\" has the same name as the {other} in {earlier}, rename one of them"
+        )
+    }
+}
+
 fn value_of<'a>(key: &str, line: &'a str) -> Option<&'a str> {
     let value = line.strip_prefix(key)?.strip_prefix(':')?;
     let value = value.split_once(" #").map_or(value, |(value, _)| value);
