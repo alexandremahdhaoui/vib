@@ -80,16 +80,16 @@ test:
         - --check
 
   - name: no-comment
-    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/no-comment-lint@eb32fcd1f10719c78d25ccdf215feb9e776ca0e7
+    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/no-comment-lint@v0.62.0
     spec:
       languages:
         - rust
 
   - name: forge-lint
-    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/forge-lint@eb32fcd1f10719c78d25ccdf215feb9e776ca0e7
+    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/forge-lint@v0.62.0
 
   - name: goldenpath
-    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/goldenpath-lint@eb32fcd1f10719c78d25ccdf215feb9e776ca0e7
+    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/goldenpath-lint@v0.62.0
     spec:
       layout: rust
       cratesOfEveryLayer:
@@ -97,7 +97,7 @@ test:
         - serde-saphyr
 
   - name: layers
-    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/layer-check@eb32fcd1f10719c78d25ccdf215feb9e776ca0e7
+    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/layer-check@v0.62.0
 
   - name: unit
     runner: forge://generic-test-runner
