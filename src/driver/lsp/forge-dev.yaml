@@ -17,7 +17,7 @@ kind: lsp
 version: 0.1.0
 description: Language server for the resource files of vib
 language: rust
-generator: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/lsp-rust@eb32fcd1f10719c78d25ccdf215feb9e776ca0e7
+generator: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/lsp-rust@v0.62.0
 openapi:
   specPath: ../../../api/resource.v1alpha1.yaml
 wiring:
