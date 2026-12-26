@@ -163,6 +163,27 @@ impl SetWithFiles<'_> {
     }
 }
 
+pub fn may_define_a_name_of(resources: &[Resource], text: &str) -> bool {
+    let may_write_a_name_with_escapes = text.contains('\\');
+    let defines = |kind: &str, name: &Word| text.contains(&name.value) && text.contains(kind);
+    let is_defined_here = |kind: &str, reference: &Reference| {
+        reference.namespace.is_none() && defines(kind, &reference.name)
+    };
+
+    may_write_a_name_with_escapes
+        || resources.iter().any(|resource| {
+            let Resource { kind, name, spec } = resource;
+            let kind = if kind.ends_with("Set") { "Set" } else { kind };
+
+            name.iter().any(|name| defines(kind, name))
+                || spec.refs.iter().any(|used| is_defined_here("Set", used))
+                || spec
+                    .resolver_ref
+                    .iter()
+                    .any(|used| is_defined_here("Resolver", used))
+        })
+}
+
 pub fn repeated_names(
     resources: &[Resource],
     path: &str,
@@ -533,6 +554,38 @@ mod tests {
 
         for text in [&set("plain", entries), own] {
             assert_eq!(defined_names_in(&read(text).resources), [], "{text}");
+        }
+    }
+
+    #[test]
+    fn only_a_text_that_cannot_define_a_wanted_name_is_skipped() {
+        let profile = "kind: Profile\nmetadata:\n  name: laptop\nspec:\n  refs:\n    - name: git\n";
+        let set = "kind: ExpressionSet\nmetadata:\n  name: tools\nspec:\n  resolverRef:\n    name: fish\n";
+        let built_in = "kind: ExpressionSet\nmetadata:\n  name: tools\nspec:\n  resolverRef:\n    name: alias\n    namespace: vib-system\n";
+
+        for (own, other, expected) in [
+            (profile, "kind: FileSet\nmetadata: {name: git}\n", true),
+            (
+                profile,
+                "\"kind\": \"FileS\\u0065t\"\nmetadata:\n  name: \"g\\u0069t\"\n",
+                true,
+            ),
+            (profile, "kind: Profile\nmetadata:\n  name: laptop\n", true),
+            (profile, "kind: FileSet\nmetadata:\n  name: tools\n", false),
+            (profile, "kind: Resolver\nmetadata:\n  name: git\n", false),
+            (set, "kind: ScriptSet\nmetadata:\n  name: tools\n", true),
+            (set, "kind: Resolver\nmetadata:\n  name: fish\n", true),
+            (
+                built_in,
+                "kind: Resolver\nmetadata:\n  name: alias\n",
+                false,
+            ),
+        ] {
+            assert_eq!(
+                may_define_a_name_of(&read(own).resources, other),
+                expected,
+                "{other}"
+            );
         }
     }
 

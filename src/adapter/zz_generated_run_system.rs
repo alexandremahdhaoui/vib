@@ -100,14 +100,18 @@ fn lock_when_no_preview_reads(file: &File) -> Result<(), TryLockError> {
 impl Run for RunSystem {
     fn recover(&self) -> Result<RunReport, RunError> {
         self.take_lock()?;
-        let recovered = self.programs().and_then(|programs| {
-            Journal {
-                state_dir: &self.state_dir,
-                programs: &programs,
-            }
+        let refused = |source| RunError::Refused { source };
+        let programs = self.programs().map_err(refused)?;
+        let journal = Journal {
+            state_dir: &self.state_dir,
+            programs: &programs,
+        };
+        journal
+            .refuse_a_log_that_cannot_be_read()
+            .map_err(refused)?;
+        journal
             .recover()
-        });
-        recovered.map_err(|source| RunError::Stopped { source })
+            .map_err(|source| RunError::Stopped { source })
     }
 
     fn check(&self, changes: Vec<Change>) -> Result<Box<dyn CheckedRun>, RunError> {
@@ -148,7 +152,7 @@ impl Run for RunSystem {
         };
         match journal.holds_a_stopped_run() {
             Ok(true) => Some(
-                "a run stopped before its end, and the next command that changes something recovers it".to_string(),
+                "The last command stopped before its end. The next command that changes something completes or undoes its changes".to_string(),
             ),
             Ok(false) => None,
             Err(cause) => Some(cause.chain()),

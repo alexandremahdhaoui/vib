@@ -26,8 +26,8 @@ use crate::types::run::{ReadProgramOutput, ReadTypedDocuments, TypedDocument};
 use crate::types::severity::Severity;
 use crate::util::config_text::mistakes_in_config;
 use crate::util::resource_mistakes::{
-    defined_names_in, mistakes_in, repeated_names, sets_with_files_in, unknown_names, DefinedName,
-    Mistake,
+    defined_names_in, may_define_a_name_of, mistakes_in, repeated_names, sets_with_files_in,
+    unknown_names, DefinedName, Mistake,
 };
 use crate::util::resource_text::{read, Resource as ResourceInText, ResourceText};
 use crate::util::written_resource::{resources_written_in, WrittenResource};
@@ -59,16 +59,19 @@ impl ValidationMethods for ValidationControllerImpl {
             .repositories
             .iter()
             .any(|entry| input.path.contains(&format!("/{}/", entry.namespace)));
+        let own = defined_names_in(&read(&input.text).resources);
+        let has_another_repository = input.repositories.len() > 1;
 
-        if !is_in_a_repository {
+        if !is_in_a_repository || !has_another_repository || own.is_empty() {
             return Ok(Vec::new());
         }
 
+        let own: Vec<&str> = own.iter().map(|defined| defined.name.as_str()).collect();
         let used: Vec<UsedName> = input
             .repositories
             .iter()
             .enumerate()
-            .flat_map(|(position, repository)| names_of_profile(ports, position, repository))
+            .flat_map(|(position, repository)| names_of_profile(ports, position, repository, &own))
             .collect();
 
         let findings: BTreeMap<(i64, i64), Finding> = used
@@ -181,18 +184,15 @@ fn mistakes_in_files(
     let mut texts = texts_of(ports, repository)?;
     texts.insert(own_path.clone(), document.text.clone());
 
-    let files: Vec<(&String, ResourceText)> = texts
+    let written: Vec<WrittenResource> = texts
         .iter()
-        .map(|(path, text)| (path, read(text)))
-        .collect();
-    let written: Vec<WrittenResource> = files
-        .iter()
-        .flat_map(|(path, file)| resources_written_in(path, &file.resources))
+        .filter(|(path, text)| **path == own_path || may_define_a_name_of(resources, text))
+        .flat_map(|(path, text)| resources_written_in(path, &read(text).resources))
         .collect();
     let mut mistakes = repeated_names(resources, &own_path, &written);
 
-    if files.iter().all(|(_, file)| file.syntax_mistake.is_none()) {
-        mistakes.extend(unknown_names(resources, &written));
+    if !unknown_names(resources, &written).is_empty() {
+        mistakes.extend(unknown_names_with_suggestions(resources, &texts));
     }
 
     for set in sets_with_files_in(resources) {
@@ -207,6 +207,35 @@ fn mistakes_in_files(
     }
 
     Ok(mistakes)
+}
+
+fn may_contain(text: &str, names: &[&str]) -> bool {
+    let may_write_a_name_with_escapes = text.contains('\\');
+
+    may_write_a_name_with_escapes || names.iter().any(|name| text.contains(name))
+}
+
+fn unknown_names_with_suggestions(
+    resources: &[ResourceInText],
+    texts: &BTreeMap<String, String>,
+) -> Vec<Mistake> {
+    let files: Vec<(&String, ResourceText)> = texts
+        .iter()
+        .map(|(path, text)| (path, read(text)))
+        .collect();
+    let a_broken_file_may_define_the_name =
+        files.iter().any(|(_, file)| file.syntax_mistake.is_some());
+
+    if a_broken_file_may_define_the_name {
+        return Vec::new();
+    }
+
+    let written: Vec<WrittenResource> = files
+        .iter()
+        .flat_map(|(path, file)| resources_written_in(path, &file.resources))
+        .collect();
+
+    unknown_names(resources, &written)
 }
 
 fn texts_of(
@@ -259,6 +288,7 @@ fn names_of_profile<'a>(
     ports: &ValidationPorts,
     position: usize,
     repository: &'a Repository,
+    wanted: &[&str],
 ) -> Vec<UsedName<'a>> {
     let reported_in_the_file_with_the_mistake = Vec::new();
     let documents = ports
@@ -274,6 +304,7 @@ fn names_of_profile<'a>(
         .collect();
     let names: Vec<UsedName> = texts
         .into_iter()
+        .filter(|(_, text)| may_contain(text, wanted))
         .flat_map(|(path, text)| {
             let defined = defined_names_in(&read(text).resources);
 

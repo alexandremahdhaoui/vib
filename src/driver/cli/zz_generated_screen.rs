@@ -131,10 +131,9 @@ impl Screen {
     }
 
     pub fn ask(&self, count: usize) -> Result<(), DriverError> {
-        let changes = if count == 1 {
-            "this change"
-        } else {
-            "these changes"
+        let (changes, not_made) = match count {
+            1 => ("this change", "this change was not made"),
+            _ => ("these changes", "none of these changes were made"),
         };
         self.write(&format!("Perform {changes}? [y/N] "))?;
 
@@ -151,7 +150,7 @@ impl Screen {
 
         match answer.trim().to_ascii_lowercase().as_str() {
             "y" | "yes" => Ok(()),
-            _ => Err(DriverError("Canceled, nothing was changed".to_string())),
+            _ => Err(DriverError(format!("Canceled, {not_made}"))),
         }
     }
 

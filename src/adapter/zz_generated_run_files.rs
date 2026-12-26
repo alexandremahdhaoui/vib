@@ -340,7 +340,7 @@ fn inspect(place: &Place) -> Result<Option<(OwnedFd, Stat)>, Cause> {
     };
     match rustix::fs::statat(&directory, place.leaf(), AtFlags::SYMLINK_NOFOLLOW) {
         Ok(facts) => Ok(Some((directory, facts))),
-        Err(Errno::NOENT) => Ok(None),
+        Err(Errno::NOENT | Errno::NAMETOOLONG) => Ok(None),
         Err(error) => Err(Cause::of(format!("inspecting {place}"), error)),
     }
 }

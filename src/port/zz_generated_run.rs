@@ -9,12 +9,19 @@ pub enum RunError {
     Busy,
     #[error("refusing the changes")]
     Refused { source: Cause },
-    #[error("the run failed and every change was taken back")]
+    #[error("{}", undone(.report))]
     WentBack { report: RunReport, source: Cause },
-    #[error("the run stopped, start the command again to recover it")]
+    #[error("start the command again to complete or undo its changes")]
     Stopped { source: Cause },
     #[error("the files are written and {action} failed, start the command again")]
     NotSent { action: String, source: Cause },
+}
+
+fn undone(report: &RunReport) -> &'static str {
+    match report.kept.is_empty() {
+        true => "all changes were undone",
+        false => "all changes were undone except in the kept files",
+    }
 }
 
 #[cfg_attr(test, mockall::automock)]

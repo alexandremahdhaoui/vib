@@ -29,7 +29,7 @@ impl<Input: Send + Sync + 'static> ChangesDriver<Input> {
 
     pub fn perform(&self, input: &Input, force: bool) -> Result<(), DriverError> {
         let recovered = self.state.recover().map_err(|error| self.explain(error))?;
-        self.report("The last run stopped in the middle.", &recovered);
+        self.report("The last command stopped before its end.", &recovered);
 
         let checked = self.show(input)?;
         let count = number_of_changes(checked.as_ref());
@@ -83,7 +83,7 @@ impl<Input: Send + Sync + 'static> ChangesDriver<Input> {
     fn report(&self, start: &str, report: &RunReport) {
         if report.taken_back + report.finished > 0 {
             self.screen.warn(Some(format!(
-                "{start} Taken back: {}. Finished: {}.",
+                "{start} Undone changes: {}. Completed changes: {}.",
                 report.taken_back, report.finished
             )));
         }

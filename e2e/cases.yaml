@@ -4900,7 +4900,7 @@ sync_changes_nothing_after_a_no:
     exit: 1
     stdout: "change managed {homeDir}/.local/bin/morning\n  - echo hello\n  + echo good morning\nPerform this change? [y/N] "
     stderr: |
-      vib: Canceled, nothing was changed
+      vib: Canceled, this change was not made
 sync_removes_the_files_that_left_the_profile:
   after: sync_installs_the_scripts_and_files_of_the_profile
   files:
@@ -5614,7 +5614,7 @@ sync_asks_before_it_overwrites_an_edited_block:
     exit: 1
     stdout: "error: ~/.bashrc:5: this line was edited, but vib manages this block. To keep the line, move it outside of the block first\noverwrite the block of vib in ~/.bashrc, line 5 was edited and gets lost:   export EDITOR=vim\nchange {homeDir}/.bashrc\n  -   export EDITOR=vim\nPerform this change? [y/N] "
     stderr: |
-      vib: Canceled, nothing was changed
+      vib: Canceled, this change was not made
 sync_overwrites_an_edited_block_with_force_and_prints_the_lost_line:
   after: sync_asks_before_it_overwrites_an_edited_block
   run:

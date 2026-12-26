@@ -23,6 +23,7 @@ const SWAP: &str = "run.swap";
 const DONE: &str = "run.done";
 const WRITTEN: &str = "written.json";
 const PRIVATE: u32 = 0o600;
+const LONGEST_NAME: usize = 255;
 
 type Fingerprint = Option<String>;
 
@@ -264,6 +265,8 @@ impl Plan {
     }
 
     pub fn finish(mut self) -> Result<Self, Cause> {
+        self.places()
+            .try_for_each(refuse_a_name_without_room_for_its_hidden_copy)?;
         self.show_missing_directories()?;
         if self.written != self.recorded {
             let content = write_written_files(&self.written)?;
@@ -346,9 +349,6 @@ impl Plan {
     }
 
     fn log(&self) -> Result<Log, Cause> {
-        let time = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default();
         let mut directories = BTreeMap::new();
         for place in self.places() {
             for directory in place.directories_above() {
@@ -360,7 +360,7 @@ impl Plan {
         }
         Ok(Log {
             version: VERSION,
-            run: format!("{TOOL}-{}", time.as_nanos()),
+            run: new_run(),
             directories: directories.into_values().collect(),
             keeps: self.keeps.iter().map(|(place, _)| place.clone()).collect(),
             files: self
@@ -459,6 +459,12 @@ impl Journal<'_> {
         Ok(RunReport::default())
     }
 
+    pub fn refuse_a_log_that_cannot_be_read(&self) -> Result<(), Cause> {
+        [DONE, SWAP, STAGE]
+            .iter()
+            .try_for_each(|name| self.read_log(name).map(|_| ()))
+    }
+
     pub fn holds_a_stopped_run(&self) -> Result<bool, Cause> {
         for name in [STAGE, SWAP, DONE] {
             if run_files::exists(&self.place(name)?)? {
@@ -483,7 +489,7 @@ impl Journal<'_> {
             return Err(match self.recover() {
                 Ok(report) => RunError::WentBack { report, source },
                 Err(second) => RunError::Stopped {
-                    source: second.during(format!("{}. Going back", source.chain())),
+                    source: second.during(format!("{}. Undoing the changes", source.chain())),
                 },
             });
         }
@@ -887,9 +893,9 @@ fn read_versioned<T: for<'a> Deserialize<'a>>(
     let read = |error: serde_json::Error| damaged(record, place, error);
     let value: serde_json::Value = serde_json::from_slice(content).map_err(read)?;
     if value["version"] != VERSION {
-        let next = format!("nothing was changed. Start the version that wrote the {record}");
+        let next = format!("Start the version that wrote the {record}");
         return Err(Cause::new(format!(
-            "another version of {TOOL} wrote {place}, {next}"
+            "another version of {TOOL} wrote {place}. {next}"
         )));
     }
     serde_json::from_value(value).map_err(read)
@@ -899,8 +905,24 @@ fn damaged(record: &str, place: &Place, reason: impl std::fmt::Display) -> Cause
     let next = format!(
         "Compare each file that the {record} names with your copy, then delete the {record}"
     );
-    Cause::of(
-        format!("{place} is damaged, nothing was changed. {next}"),
-        reason,
-    )
+    Cause::of(format!("{place} is damaged. {next}"), reason)
+}
+
+fn new_run() -> String {
+    let time = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    format!("{TOOL}-{}", time.as_nanos())
+}
+
+fn refuse_a_name_without_room_for_its_hidden_copy(place: &Place) -> Result<(), Cause> {
+    let length = |place: &Place| place.path().file_name().map_or(0, |name| name.len());
+    let excess = length(&place.hidden(&new_run())).saturating_sub(LONGEST_NAME);
+    if excess == 0 {
+        return Ok(());
+    }
+    let possible = length(place).saturating_sub(excess);
+    Err(Cause::new(format!(
+        "the name of {place} is too long, expected at most {possible} bytes"
+    )))
 }

@@ -703,7 +703,9 @@ fn run_lint(arguments: &[String]) -> anyhow::Result<i32> {
     };
     let validation_controller: Arc<dyn ValidationController + Send + Sync> = Arc::new(
         ValidationControllerWithPorts::new(ValidationControllerPorts {
-            reads: Arc::new(ValidationReadsSystem::new(validation_settings)),
+            reads: Arc::new(
+                ValidationReadsSystem::new(validation_settings).that_answers_each_request_once(),
+            ),
         }),
     );
 
