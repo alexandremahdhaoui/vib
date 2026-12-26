@@ -3556,7 +3556,7 @@ render_profile_with_old_field_set_refs:
     stderr: |
       vib: reading the repository of namespace "private": invalid resource files:
       {dataDir}/private/resources/profile.laptop.yaml:5:1: missing required key "refs"
-      {dataDir}/private/resources/profile.laptop.yaml:6:3: unknown key "setRefs", expected refs
+      {dataDir}/private/resources/profile.laptop.yaml:6:3: unknown key "setRefs", expected refs or shellFile
 render_profile_refs_as_plain_text:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -4439,6 +4439,7 @@ sync_removes_the_files_that_left_the_profile:
       remove unused {homeDir}/.tmux.conf
         - # Managed by vib. Source: private/files/tools/.tmux.conf
         - set -g mouse on
+      2 files will be removed
       Done
     files:
       homeDir/.claude/settings.json: null
@@ -4638,6 +4639,193 @@ sync_refuses_a_file_set_without_files:
     exit: 1
     stderr: |
       vib: Nothing changed: invalid file private/resources/all.yaml: cannot find any file in private/files/tools
+sync_with_a_shorter_list_of_repositories_removes_nothing:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: team
+          address: git@github.com:team/setup.git
+          profile: linux
+    dataDir/team/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: linux
+      spec:
+        refs: []
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: refusing the changes: cannot find repository "private", but its files are still installed. Add repository "private" again, or delete the files: {homeDir}/.claude/settings.json, {homeDir}/.local/bin/morning, {homeDir}/.tmux.conf
+sync_without_the_repository_removes_nothing:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: missing
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: reading the repository of namespace "missing": the directory {dataDir}/missing/resources does not exist, add the directory and start the command again
+sync_adds_the_block_to_the_shell_file:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+        - namespace: team
+          address: git@github.com:team/setup.git
+          profile: linux
+    homeDir/.bashrc: "PS1='$ '\n"
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        shellFile: .bashrc
+        refs: []
+    dataDir/team/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: linux
+      spec:
+        shellFile: .zshrc
+        refs: []
+  run:
+    - sync
+  stdin: "y\n"
+  expect:
+    stdout: "change {homeDir}/.bashrc\n  + # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  + if [ -x \"$HOME/.local/bin/vib\" ]; then\n  +   eval \"$(\"$HOME/.local/bin/vib\" render)\"\n  + fi\n  + # <<< vib <<<\nPerform this change? [y/N] Done\n"
+    files:
+      homeDir/.bashrc: |
+        PS1='$ '
+        # >>> vib >>> managed by vib, run "vib setup" to change this block
+        if [ -x "$HOME/.local/bin/vib" ]; then
+          eval "$("$HOME/.local/bin/vib" render)"
+        fi
+        # <<< vib <<<
+sync_moves_the_block_to_a_new_shell_file:
+  after: sync_adds_the_block_to_the_shell_file
+  files:
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        shellFile: .zshrc
+        refs: []
+  run:
+    - sync
+    - --force
+  expect:
+    stdout: "change {homeDir}/.bashrc\n  - # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  - if [ -x \"$HOME/.local/bin/vib\" ]; then\n  -   eval \"$(\"$HOME/.local/bin/vib\" render)\"\n  - fi\n  - # <<< vib <<<\ncreate {homeDir}/.zshrc\n  + # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  + if [ -x \"$HOME/.local/bin/vib\" ]; then\n  +   eval \"$(\"$HOME/.local/bin/vib\" render)\"\n  + fi\n  + # <<< vib <<<\nDone\n"
+    files:
+      homeDir/.bashrc: "PS1='$ '\n"
+      homeDir/.zshrc: |
+        # >>> vib >>> managed by vib, run "vib setup" to change this block
+        if [ -x "$HOME/.local/bin/vib" ]; then
+          eval "$("$HOME/.local/bin/vib" render)"
+        fi
+        # <<< vib <<<
+sync_refuses_an_edited_block:
+  after: sync_adds_the_block_to_the_shell_file
+  files:
+    homeDir/.bashrc: |
+      PS1='$ '
+      # >>> vib >>> managed by vib, run "vib setup" to change this block
+      if [ -x "$HOME/.local/bin/vib" ]; then
+        eval "$("$HOME/.local/bin/vib" render | grep -v gs)"
+      fi
+      # <<< vib <<<
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: invalid file ~/.bashrc:4: the vib block was edited, delete lines 2 to 6 and run vib sync again
+sync_refuses_a_block_without_its_last_line:
+  after: sync_adds_the_block_to_the_shell_file
+  files:
+    homeDir/.bashrc: |
+      # >>> vib >>> managed by vib, run "vib setup" to change this block
+      PS1='$ '
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: invalid file ~/.bashrc:1: missing "# <<< vib <<<", delete the other lines of the vib block and run vib sync again
+sync_refuses_a_shell_file_without_a_default_namespace:
+  after: sync_adds_the_block_to_the_shell_file
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+  run:
+    - sync
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: missing defaultNamespace in the config file, vib uses the shellFile of the profile in this namespace
+sync_refuses_an_unknown_default_namespace:
+  after: sync_adds_the_block_to_the_shell_file
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: privat
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+  run:
+    - sync
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: unknown namespace "privat", expected private
+sync_refuses_to_install_the_shell_file_itself:
+  after: sync_adds_the_block_to_the_shell_file
+  files:
+    dataDir/private/files/bash/.bashrc: "alias a=b\n"
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        shellFile: .bashrc
+        refs:
+          - name: bash
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: bash
+      spec:
+        comment: "#"
+  run:
+    - sync
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: invalid file private/resources/all.yaml: cannot install ~/.bashrc, because the profile uses it as shellFile
 sync_refuses_a_namespace:
   after: sync_installs_the_scripts_and_files_of_the_profile
   run:

@@ -6,7 +6,7 @@ use super::zz_generated_screen::{DriverError, Screen};
 use crate::controller::changes::{
     ChangesController, ChangesError, CheckedChanges, StateController,
 };
-use crate::types::run::RunReport;
+use crate::types::run::{RunReport, ShownChange};
 
 pub struct ChangesDriver<Input: Send + Sync + 'static> {
     controller: Arc<dyn ChangesController<Input>>,
@@ -63,8 +63,21 @@ impl<Input: Send + Sync + 'static> ChangesDriver<Input> {
             .check(input)
             .map_err(|error| self.explain(error))?;
 
-        for change in checked.show() {
-            self.screen.show(&change)?;
+        let changes = checked.show();
+
+        for change in &changes {
+            self.screen.show(change)?;
+        }
+
+        let is_removed =
+            |change: &&ShownChange| change.mode_before.is_some() && change.mode_after.is_none();
+
+        match changes.iter().filter(is_removed).count() {
+            0 => {}
+            1 => self.screen.print("1 file will be removed")?,
+            count => self
+                .screen
+                .print(format!("{count} files will be removed"))?,
         }
 
         Ok(checked)

@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 
 use crate::types::run::{
-    Change, RemoveOtherManagedFiles, RemoveOtherManagedFilesChange, WriteManagedFile,
-    WriteManagedFileChange,
+    Change, RemoveOtherManagedFiles, RemoveOtherManagedFilesChange, WriteFile, WriteFileChange,
+    WriteManagedFile, WriteManagedFileChange,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +37,14 @@ impl MachineChanges {
             request,
         };
         self.changes.push(Change::RemoveOtherManagedFiles(change));
+    }
+
+    pub fn write_file_in_home_dir(&mut self, request: WriteFile) {
+        let change = WriteFileChange {
+            directory: self.settings.home_dir.clone(),
+            request,
+        };
+        self.changes.push(Change::WriteFile(change));
     }
 
     pub fn write_managed_file_in_home_dir(&mut self, request: WriteManagedFile) {

@@ -10,9 +10,11 @@ impl Restore for WriteManagedFileChange {
     fn plan(&self, _programs: &Programs, plan: &mut Plan) -> Result<(), Cause> {
         let mode = self.request.mode;
         let content = self.request.content.clone();
+        let place = Place::new(&self.directory, &self.request.path)?;
         plan.write_managed(
-            Place::new(&self.directory, &self.request.path)?,
+            place,
             FileVersion { mode, content },
+            self.request.owner.clone(),
         )
     }
 }

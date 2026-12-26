@@ -75,6 +75,9 @@ types:
 controllers:
   Machine:
     ports:
+      - kind: readFile
+        spec:
+          directory: homeDir
       - kind: readFiles
         spec:
           directory: dataDir
@@ -83,6 +86,9 @@ controllers:
           directory: dataDir
           schema: Resource
       - kind: removeOtherManagedFiles
+        spec:
+          directory: homeDir
+      - kind: writeFile
         spec:
           directory: homeDir
       - kind: writeManagedFile
@@ -132,6 +138,9 @@ errors:
   invalidPattern:
     kind: invalid
     message: invalid regular expression "{pattern}", {reason}
+  missingDefaultNamespace:
+    kind: invalid
+    message: missing defaultNamespace in the config file, vib uses the shellFile of the profile in this namespace
   missingKind:
     kind: invalid
     message: missing kind, expected expressionset, fileset, profile, resolver or scriptset

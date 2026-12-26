@@ -92,5 +92,5 @@ commands:
     calls: Resource.render
     print: "{text}"
   sync:
-    description: Install the scripts and files of your profiles
+    description: Install the scripts and files of your profiles and load them in your shell
     calls: Machine.sync

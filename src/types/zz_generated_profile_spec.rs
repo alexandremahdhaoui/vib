@@ -3,4 +3,5 @@
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProfileSpec {
     pub refs: Vec<super::reference::Reference>,
+    pub shell_file: Option<String>,
 }

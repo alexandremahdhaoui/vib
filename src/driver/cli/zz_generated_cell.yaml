@@ -78,7 +78,8 @@ provides:
       - repositories
     - calls: Machine.sync
       changes: true
-      description: Install the scripts and files of your profiles
+      description: Install the scripts and files of your profiles and load them in
+        your shell
       input:
       - defaultNamespace
       - namespace

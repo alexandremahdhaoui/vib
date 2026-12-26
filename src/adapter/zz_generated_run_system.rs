@@ -119,6 +119,7 @@ impl Run for RunSystem {
                 Change::RemoveOtherManagedFiles(change) => {
                     change.plan(&programs, &mut plan).map_err(refused)?
                 }
+                Change::WriteFile(change) => change.plan(&programs, &mut plan).map_err(refused)?,
                 Change::WriteManagedFile(change) => {
                     change.plan(&programs, &mut plan).map_err(refused)?
                 }

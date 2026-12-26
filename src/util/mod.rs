@@ -8,4 +8,5 @@
 
 pub mod installed_file;
 pub mod resource_mistakes;
+pub mod shell_block;
 pub mod shell_text;

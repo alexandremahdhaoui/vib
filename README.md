@@ -17,7 +17,7 @@ still available as release `v1.0.0`, but it uses a different directory layout.
 | `grep` | available | Search your files with a regular expression |
 | `lint` | available | Check your files for errors |
 | `lsp` | available | Show the same errors in your editor |
-| `sync` | available | Install the scripts and files of your profiles. Commit, pull and push are planned |
+| `sync` | available | Install the scripts and files of your profiles and load them in your shell. Commit, pull and push are planned |
 | `diff` | available | Show the changes of `sync` and change nothing |
 | `apply` | planned | Save a resource and install its files |
 | `edit` | planned | Open a resource in your editor and check it afterwards |
@@ -128,10 +128,29 @@ alias gs='git status'
 alias gd='git diff'
 ```
 
-Add this line to `~/.bashrc` or `~/.zshrc` to load your profiles in every new shell.
+Run this command to load your profiles in the current shell.
 
 ```sh
 eval "$(vib render)"
+```
+
+Add `shellFile` to your profile to load your profiles in every new shell. `vib sync`
+then adds a block of five lines to this file. The block starts the program
+`~/.local/bin/vib`, so copy `vib` to this path.
+
+```sh
+echo '  shellFile: .bashrc' >> ~/.local/share/vib/private/resources/laptop.yaml
+vib sync --force
+```
+
+```text
+create /home/you/.bashrc
+  + # >>> vib >>> managed by vib, run "vib setup" to change this block
+  + if [ -x "$HOME/.local/bin/vib" ]; then
+  +   eval "$("$HOME/.local/bin/vib" render)"
+  + fi
+  + # <<< vib <<<
+Done
 ```
 
 ## Scripts and config files
@@ -167,7 +186,15 @@ EOF
 Add the names of both sets to `refs` in your profile.
 
 ```sh
-cat >> ~/.local/share/vib/private/resources/laptop.yaml <<'EOF'
+cat > ~/.local/share/vib/private/resources/laptop.yaml <<'EOF'
+apiVersion: vib.amahdha.com/v1alpha1
+kind: Profile
+metadata:
+  name: laptop
+spec:
+  shellFile: .bashrc
+  refs:
+    - name: git
     - name: common
     - name: tools
 EOF
@@ -193,7 +220,14 @@ Edit the source and run `vib sync` again.
   program changes the files itself.
 - vib never overwrites or deletes a file that you created or edited yourself. The
   command stops and prints the path of the file.
-- vib deletes an installed file when the file is no longer in your profile.
+- vib changes only its own block in your shell file. If you edit the block, the
+  command stops and prints the lines to delete.
+- vib deletes an installed file when the file is no longer in your profile. The
+  list shows each deleted file and their number.
+- vib deletes nothing if a repository, a profile or a set is missing or cannot be
+  read. The command stops with an error.
+- vib also stops if you remove a repository from the config file while its files are
+  still installed. Delete these files first.
 - If a change fails, vib undoes all changes before it.
 
 ## Documentation

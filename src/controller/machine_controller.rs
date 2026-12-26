@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::resource_controller::Store;
+use super::resource_controller::{chosen, Store};
 use crate::controller::{ControllerError, MachineControllerImpl, MachineMethods, MachinePorts};
 use crate::port::failure::Cause;
 use crate::types::file_set::FileSet;
@@ -23,10 +23,18 @@ use crate::types::machine_ports::MachineChanges;
 use crate::types::repository::Repository;
 use crate::types::resource::Resource;
 use crate::types::run::{
-    NamedFile, ReadFiles, ReadTypedDocuments, RemoveOtherManagedFiles, WriteManagedFile,
+    FileContent, NamedFile, ReadFile, ReadFiles, ReadTypedDocuments, RemoveOtherManagedFiles,
+    WriteFile, WriteManagedFile,
 };
 use crate::types::script_set::ScriptSet;
 use crate::util::installed_file::{installed_file, installed_script, InstalledFile, Origin};
+use crate::util::shell_block::{with_block, without_block, WrongBlock};
+
+const COMMON_SHELL_FILES: [&str; 3] = [".bash_profile", ".bashrc", ".zshrc"];
+
+const MODE_OF_NEW_FILES: u32 = 0o644;
+
+const OWNER_MAY_WRITE: u32 = 0o200;
 
 impl MachineMethods for MachineControllerImpl {
     fn sync(
@@ -43,10 +51,28 @@ impl MachineMethods for MachineControllerImpl {
             return Err(ControllerError::no_repositories());
         }
 
+        if !input.default_namespace.is_empty() {
+            chosen("", &input.default_namespace, &input.repositories)?;
+        }
+
         let mut set_of_path: BTreeMap<String, String> = BTreeMap::new();
+        let mut used_shell_file = None;
 
         for repository in &input.repositories {
-            for (set, file) in files_of(ports, repository)? {
+            let store = store_of(ports, repository)?;
+            let (_, profile) = store.profile(&repository.profile)?;
+
+            if let Some(shell_file) = &profile.spec.shell_file {
+                if input.default_namespace.is_empty() {
+                    return Err(ControllerError::missing_default_namespace());
+                }
+
+                if repository.namespace == input.default_namespace {
+                    used_shell_file = Some(shell_file.clone());
+                }
+            }
+
+            for (set, file) in files_of(ports, repository, &store)? {
                 if let Some(earlier) = set_of_path.insert(file.path.clone(), set.clone()) {
                     return Err(ControllerError::invalid_file(format!(
                         "{set}: ~/{} is already installed by {earlier}",
@@ -58,42 +84,150 @@ impl MachineMethods for MachineControllerImpl {
                     path: file.path,
                     mode: file.mode,
                     content: file.content,
+                    owner: owner_of_files(repository),
                 });
             }
         }
 
+        let shell_file = used_shell_file.as_deref();
+
+        if let Some((path, set)) = shell_file.and_then(|path| set_of_path.get_key_value(path)) {
+            return Err(ControllerError::invalid_file(format!(
+                "{set}: cannot install ~/{path}, because the profile uses it as shellFile"
+            )));
+        }
+
+        let others = COMMON_SHELL_FILES
+            .into_iter()
+            .filter(|path| Some(*path) != shell_file && !set_of_path.contains_key(*path));
+
+        change_shell_files(ports, shell_file, others, changes)?;
         changes.remove_other_managed_files_in_home_dir(RemoveOtherManagedFiles {
             keep: set_of_path.into_keys().collect(),
+            owners: input.repositories.iter().map(owner_of_files).collect(),
         });
 
         Ok(())
     }
 }
 
-fn files_of(
+fn owner_of_files(repository: &Repository) -> String {
+    format!("repository \"{}\"", repository.namespace)
+}
+
+fn change_shell_files(
     ports: &MachinePorts,
-    repository: &Repository,
-) -> Result<Vec<(String, InstalledFile)>, ControllerError> {
-    let namespace = &repository.namespace;
-    let during = |cause: Cause| {
+    shell_file: Option<&str>,
+    others: impl Iterator<Item = &'static str>,
+    changes: &mut MachineChanges,
+) -> Result<(), ControllerError> {
+    for path in others {
+        let unreadable_file_without_a_block = None;
+        let known = read_home_file(ports, path).unwrap_or(unreadable_file_without_a_block);
+
+        if let Some(text) = known.as_ref().and_then(text_of) {
+            let new = without_block(text).map_err(|wrong| wrong_shell_file(path, &wrong))?;
+
+            change_shell_file(path, new, known, changes)?;
+        }
+    }
+
+    if let Some(path) = shell_file {
+        let known = read_home_file(ports, path)?;
+        let text = match &known {
+            None => "",
+            Some(file) => text_of(file).ok_or_else(|| {
+                ControllerError::invalid_file(format!("~/{path}: the file is not UTF-8"))
+            })?,
+        };
+        let new = with_block(text).map_err(|wrong| wrong_shell_file(path, &wrong))?;
+
+        change_shell_file(path, new, known, changes)?;
+    }
+
+    Ok(())
+}
+
+fn read_home_file(
+    ports: &MachinePorts,
+    path: &str,
+) -> Result<Option<FileContent>, ControllerError> {
+    let path = path.to_string();
+
+    Ok(ports.reads.read_file_in_home_dir(ReadFile { path })?)
+}
+
+fn text_of(file: &FileContent) -> Option<&str> {
+    std::str::from_utf8(&file.content).ok()
+}
+
+fn change_shell_file(
+    path: &str,
+    new: String,
+    known: Option<FileContent>,
+    changes: &mut MachineChanges,
+) -> Result<(), ControllerError> {
+    let content = new.into_bytes();
+
+    match &known {
+        Some(file) if file.content == content => return Ok(()),
+        Some(file) if file.mode & OWNER_MAY_WRITE == 0 => {
+            return Err(ControllerError::invalid_file(format!(
+                "~/{path}: the file is read-only, run chmod u+w ~/{path}"
+            )));
+        }
+        _ => {}
+    }
+
+    changes.write_file_in_home_dir(WriteFile {
+        path: path.to_string(),
+        mode: known.as_ref().map_or(MODE_OF_NEW_FILES, |file| file.mode),
+        content,
+        known,
+    });
+
+    Ok(())
+}
+
+fn wrong_shell_file(path: &str, wrong: &WrongBlock) -> ControllerError {
+    ControllerError::invalid_file(format!("~/{path}:{}: {}", wrong.line, wrong.message))
+}
+
+fn during(repository: &Repository) -> impl Fn(Cause) -> Cause + '_ {
+    |cause| {
         cause.during(format!(
-            "reading the repository of namespace \"{namespace}\""
+            "reading the repository of namespace \"{}\"",
+            repository.namespace
         ))
-    };
-    let files_in = |directory: &str| {
-        let path = directory.to_string();
-        let files = ports.reads.read_files_in_data_dir(ReadFiles { path });
+    }
+}
 
-        files.map(Option::unwrap_or_default).map_err(during)
-    };
-
+fn store_of(ports: &MachinePorts, repository: &Repository) -> Result<Store, ControllerError> {
+    let namespace = &repository.namespace;
     let documents = ports
         .reads
         .read_typed_documents_in_data_dir(ReadTypedDocuments {
             path: format!("{namespace}/resources"),
         })
-        .map_err(during)?;
-    let store = Store::of(namespace, documents)?;
+        .map_err(during(repository))?;
+
+    Store::of(namespace, documents)
+}
+
+fn files_of(
+    ports: &MachinePorts,
+    repository: &Repository,
+    store: &Store,
+) -> Result<Vec<(String, InstalledFile)>, ControllerError> {
+    let namespace = &repository.namespace;
+    let files_in = |directory: &str| {
+        let path = directory.to_string();
+        let files = ports.reads.read_files_in_data_dir(ReadFiles { path });
+
+        files
+            .map(Option::unwrap_or_default)
+            .map_err(during(repository))
+    };
     let mut found = Vec::new();
 
     for document in store.sets_of_profile(&repository.profile)? {

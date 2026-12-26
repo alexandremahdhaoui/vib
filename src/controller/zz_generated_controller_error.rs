@@ -62,6 +62,13 @@ impl ControllerError {
         })
     }
 
+    pub fn missing_default_namespace() -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: "missing defaultNamespace in the config file, vib uses the shellFile of the profile in this namespace".to_string(),
+        })
+    }
+
     pub fn missing_kind() -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,

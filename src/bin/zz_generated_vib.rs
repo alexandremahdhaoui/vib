@@ -158,7 +158,7 @@ static PROGRAM: Program = Program {
         },
         Command {
             name: "sync",
-            about: "Install the scripts and files of your profiles",
+            about: "Install the scripts and files of your profiles and load them in your shell",
             arguments: &[
             ],
             flags: &[

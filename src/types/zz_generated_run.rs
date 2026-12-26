@@ -3,6 +3,12 @@
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileContent {
+    pub mode: u32,
+    pub content: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NamedFile {
     pub path: String,
     pub mode: u32,
@@ -14,6 +20,11 @@ pub struct TypedDocument<T> {
     pub path: String,
     pub text: std::sync::Arc<str>,
     pub document: T,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadFile {
+    pub path: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +40,7 @@ pub struct ReadTypedDocuments {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoveOtherManagedFiles {
     pub keep: Vec<String>,
+    pub owners: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,10 +50,25 @@ pub struct RemoveOtherManagedFilesChange {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WriteFile {
+    pub path: String,
+    pub mode: u32,
+    pub content: Vec<u8>,
+    pub known: Option<FileContent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WriteFileChange {
+    pub directory: PathBuf,
+    pub request: WriteFile,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WriteManagedFile {
     pub path: String,
     pub mode: u32,
     pub content: Vec<u8>,
+    pub owner: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +80,7 @@ pub struct WriteManagedFileChange {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
     RemoveOtherManagedFiles(RemoveOtherManagedFilesChange),
+    WriteFile(WriteFileChange),
     WriteManagedFile(WriteManagedFileChange),
 }
 

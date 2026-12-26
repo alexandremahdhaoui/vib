@@ -87,6 +87,7 @@ struct Spec {
     refs: Vec<Reference>,
     fmt: Option<Template>,
     scripts: Vec<Script>,
+    shell_file: Option<Spanned<String>>,
 }
 
 #[derive(Deserialize)]
@@ -176,6 +177,7 @@ fn mistakes_of(spec: &Spec) -> Vec<Mistake> {
     let mut found = repeated("repeated-set", "set", sets);
     found.extend(repeated("repeated-script", "script", scripts));
     found.extend(spec.refs.iter().chain(other).filter_map(unread_namespace));
+    found.extend(spec.shell_file.iter().filter_map(wrong_shell_file));
     found.extend(spec.fmt.iter().filter_map(wrong_template));
     found.extend(spec.key_values.iter().filter_map(wrong_number_of_names));
 
@@ -246,6 +248,18 @@ fn repeated<'a>(
             )
         })
         .collect()
+}
+
+fn wrong_shell_file(path: &Spanned<String>) -> Option<Mistake> {
+    let message = if path.value == ".profile" {
+        "cannot use .profile, because the login also reads it with dash, use .bashrc or .zshrc"
+    } else if path.value.split('/').any(|part| part == "..") {
+        "cannot use .. in shellFile, write the path from your home directory"
+    } else {
+        return None;
+    };
+
+    Some(mistake_at(path, "shell-file", message.to_string()))
 }
 
 fn wrong_template(template: &Template) -> Option<Mistake> {
@@ -561,6 +575,14 @@ mod tests {
             (
                 "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: tools\n    - name: git\n".to_string(),
                 "6:13-16 repeated-set: set \"git\" is listed twice",
+            ),
+            (
+                "kind: Profile\nspec:\n  shellFile: .profile\n  refs: []\n".to_string(),
+                "3:14-22 shell-file: cannot use .profile, because the login also reads it with dash, use .bashrc or .zshrc",
+            ),
+            (
+                "kind: Profile\nspec:\n  shellFile: ../.bashrc\n  refs: []\n".to_string(),
+                "3:14-24 shell-file: cannot use .. in shellFile, write the path from your home directory",
             ),
             (
                 "kind: ScriptSet\nspec:\n  scripts:\n    - name: morning\n    - name: spc\n    - name: morning\n".to_string(),

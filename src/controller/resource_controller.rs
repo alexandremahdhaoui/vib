@@ -20,6 +20,7 @@ use regex::Regex;
 use crate::controller::{ControllerError, ResourceControllerImpl, ResourceMethods, ResourcePorts};
 use crate::types::expression_set::ExpressionSet;
 use crate::types::found_line::FoundLine;
+use crate::types::profile::Profile;
 use crate::types::query::Query;
 use crate::types::reference::Reference;
 use crate::types::repository::Repository;
@@ -278,21 +279,23 @@ impl Store {
         Ok(texts?.join("\n"))
     }
 
+    pub(super) fn profile(&self, name: &str) -> Result<(&str, &Profile), ControllerError> {
+        self.documents
+            .iter()
+            .find_map(|document| match &document.document {
+                Resource::Profile(profile) if profile.metadata.name == name => {
+                    Some((document.path.as_str(), profile))
+                }
+                _ => None,
+            })
+            .ok_or_else(|| self.not_found("profile", name, None))
+    }
+
     pub(super) fn sets_of_profile(
         &self,
         name: &str,
     ) -> Result<Vec<&TypedDocument<Resource>>, ControllerError> {
-        let (path, profile) = self
-            .documents
-            .iter()
-            .find_map(|document| match &document.document {
-                Resource::Profile(profile) if profile.metadata.name == name => {
-                    Some((&document.path, profile))
-                }
-                _ => None,
-            })
-            .ok_or_else(|| self.not_found("profile", name, None))?;
-
+        let (path, profile) = self.profile(name)?;
         let references = profile.spec.refs.iter();
 
         references
@@ -398,7 +401,7 @@ impl Form<'_> {
     }
 }
 
-fn chosen<'a>(
+pub(super) fn chosen<'a>(
     namespace: &'a str,
     default_namespace: &'a str,
     repositories: &[Repository],
@@ -532,7 +535,10 @@ mod tests {
             api_version: String::new(),
             kind: String::new(),
             metadata: metadata(name),
-            spec: ProfileSpec { refs },
+            spec: ProfileSpec {
+                refs,
+                shell_file: None,
+            },
         })
     }
 

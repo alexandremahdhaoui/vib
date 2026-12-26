@@ -14,6 +14,6 @@ impl Restore for RemoveOtherManagedFilesChange {
             .iter()
             .map(|path| Place::new(&self.directory, path))
             .collect();
-        plan.remove_other_managed(&self.directory, &kept?)
+        plan.remove_other_managed(&self.directory, &kept?, &self.request.owners)
     }
 }

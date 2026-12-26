@@ -78,7 +78,10 @@ impl From<crate::types::profile::Profile> for Data {
 
 impl From<crate::types::profile_spec::ProfileSpec> for Data {
     fn from(value: crate::types::profile_spec::ProfileSpec) -> Self {
-        Self::record([("refs", value.refs.into())])
+        Self::record([
+            ("refs", value.refs.into()),
+            ("shellFile", value.shell_file.into()),
+        ])
     }
 }
 

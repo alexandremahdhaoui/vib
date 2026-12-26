@@ -228,6 +228,7 @@ mod tests {
             },
             spec: ProfileSpec {
                 refs: sets.iter().map(reference).collect(),
+                shell_file: None,
             },
         })
     }

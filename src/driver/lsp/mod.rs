@@ -215,6 +215,10 @@ components:
           description: Sets of this profile. vib prints the expression sets in this order.
           items:
             $ref: "#/components/schemas/Reference"
+        shellFile:
+          type: string
+          description: File that loads your profiles in every new shell, for example .bashrc. The path starts in your home directory. vib sync adds a short block to this file. Leave this key out to change no shell file.
+          pattern: "^[A-Za-z0-9_.][A-Za-z0-9_./-]*$"
     Resolver:
       description: Defines how an entry becomes shell code
       allOf:

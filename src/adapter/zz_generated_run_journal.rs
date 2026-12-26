@@ -82,9 +82,15 @@ pub struct Plan {
     states: Vec<StateChange>,
     shown: Vec<ShownChange>,
     named: BTreeSet<String>,
-    written: BTreeMap<Place, String>,
-    recorded: BTreeMap<Place, String>,
+    written: BTreeMap<Place, Recorded>,
+    recorded: BTreeMap<Place, Recorded>,
     record: Option<FileVersion>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct Recorded {
+    checksum: String,
+    owner: String,
 }
 
 impl Plan {
@@ -130,11 +136,19 @@ impl Plan {
         Ok(())
     }
 
-    pub fn write_managed(&mut self, place: Place, new: FileVersion) -> Result<(), Cause> {
+    pub fn write_managed(
+        &mut self,
+        place: Place,
+        new: FileVersion,
+        owner: String,
+    ) -> Result<(), Cause> {
         self.refuse_a_second_change(&place)?;
         refuse_a_mode_that_no_file_needs(&place, &new)?;
         let wanted = new.fingerprint();
-        let recorded = self.recorded.get(&place);
+        let checksum = wanted.clone();
+        self.written
+            .insert(place.clone(), Recorded { checksum, owner });
+        let recorded = self.recorded.get(&place).map(|recorded| &recorded.checksum);
         let current = current_file(&place)?;
         if let Some(current) = current
             .as_ref()
@@ -147,7 +161,6 @@ impl Plan {
             }
             refuse_a_file_of_somebody_else(&place, &current, recorded)?;
         }
-        self.written.insert(place.clone(), wanted);
         self.change_file(" managed", place, current, Some(new));
         Ok(())
     }
@@ -160,20 +173,35 @@ impl Plan {
         self.refuse_a_second_change(&place)?;
         let current = current_file(&place)?;
         if let Some(current) = &current {
-            refuse_a_file_of_somebody_else(
-                &place,
-                &current.fingerprint(),
-                self.recorded.get(&place),
-            )?;
+            let recorded = self.recorded.get(&place).map(|recorded| &recorded.checksum);
+            refuse_a_file_of_somebody_else(&place, &current.fingerprint(), recorded)?;
         }
         self.written.remove(&place);
         self.change_file(kind, place, current, None);
         Ok(())
     }
 
-    pub fn remove_other_managed(&mut self, directory: &Path, kept: &[Place]) -> Result<(), Cause> {
-        let is_removed = |place: &&Place| place.root() == directory && !kept.contains(place);
-        let removed: Vec<Place> = self.recorded.keys().filter(is_removed).cloned().collect();
+    pub fn remove_other_managed(
+        &mut self,
+        directory: &Path,
+        kept: &[Place],
+        owners: &[String],
+    ) -> Result<(), Cause> {
+        let mut removed = Vec::new();
+        let mut files_without_owner: BTreeMap<&String, Vec<&Place>> = BTreeMap::new();
+        for (place, Recorded { owner, .. }) in &self.recorded {
+            if place.root() != directory || kept.contains(place) {
+                continue;
+            }
+            if owners.contains(owner) || !run_files::exists(place)? {
+                removed.push(place.clone());
+            } else {
+                files_without_owner.entry(owner).or_default().push(place);
+            }
+        }
+        if let Some((owner, files)) = files_without_owner.first_key_value() {
+            return Err(files_of_a_missing_owner(owner, files));
+        }
         removed
             .into_iter()
             .try_for_each(|place| self.remove_recorded(" unused", place))
@@ -396,6 +424,7 @@ struct WrittenFiles {
 struct WrittenFile {
     place: Place,
     checksum: String,
+    owner: String,
 }
 
 pub struct Journal<'a> {
@@ -740,6 +769,14 @@ fn refuse_a_file_of_somebody_else(
     }
 }
 
+fn files_of_a_missing_owner(owner: &str, files: &[&Place]) -> Cause {
+    let names: Vec<String> = files.iter().map(ToString::to_string).collect();
+    Cause::new(format!(
+        "cannot find {owner}, but its files are still installed. Add {owner} again, or delete the files: {}",
+        names.join(", ")
+    ))
+}
+
 fn refuse_a_mode_that_no_file_needs(place: &Place, new: &FileVersion) -> Result<(), Cause> {
     if new.mode > 0o777 {
         return Err(Cause::new(format!("{:o} is no mode for {place}", new.mode)));
@@ -798,7 +835,7 @@ fn checksum(content: &[u8]) -> String {
 pub fn files_that_differ_from_the_record(state_dir: &Path) -> Result<Vec<String>, Cause> {
     let mut differing = Vec::new();
     for (place, recorded) in written_files(state_dir, read_record(state_dir)?.as_ref())? {
-        if fingerprint(&place)? != Some(recorded) {
+        if fingerprint(&place)? != Some(recorded.checksum) {
             differing.push(place.to_string());
         }
     }
@@ -815,23 +852,25 @@ fn read_record(state_dir: &Path) -> Result<Option<FileVersion>, Cause> {
 fn written_files(
     state_dir: &Path,
     record: Option<&FileVersion>,
-) -> Result<BTreeMap<Place, String>, Cause> {
+) -> Result<BTreeMap<Place, Recorded>, Cause> {
     let Some(record) = record else {
         return Ok(BTreeMap::new());
     };
     let written: WrittenFiles =
         read_versioned("list", &Place::new(state_dir, WRITTEN)?, &record.content)?;
-    Ok(written
-        .files
-        .into_iter()
-        .map(|file| (file.place, file.checksum))
-        .collect())
+    let recorded = |WrittenFile {
+                        place,
+                        checksum,
+                        owner,
+                    }| (place, Recorded { checksum, owner });
+    Ok(written.files.into_iter().map(recorded).collect())
 }
 
-fn write_written_files(written: &BTreeMap<Place, String>) -> Result<Vec<u8>, Cause> {
-    let files = written.iter().map(|(place, checksum)| WrittenFile {
+fn write_written_files(written: &BTreeMap<Place, Recorded>) -> Result<Vec<u8>, Cause> {
+    let files = written.iter().map(|(place, recorded)| WrittenFile {
         place: place.clone(),
-        checksum: checksum.clone(),
+        checksum: recorded.checksum.clone(),
+        owner: recorded.owner.clone(),
     });
     serde_json::to_vec_pretty(&WrittenFiles {
         version: VERSION,

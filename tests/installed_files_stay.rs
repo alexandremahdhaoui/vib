@@ -1,0 +1,223 @@
+// Copyright 2026 Alexandre Mahdhaoui
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const REPOSITORY: &str = r#"
+mkdir -p .config/vib .local/share/vib code/setup/resources code/setup/scripts/common code/setup/files/tools/.config
+ln -s ../../../code/setup .local/share/vib/private
+cat > .config/vib/config.yaml <<'EOF'
+defaultNamespace: private
+repositories:
+  - namespace: private
+    address: git@github.com:you/your-setup.git
+    profile: laptop
+EOF
+cat > code/setup/resources/profile.yaml <<'EOF'
+apiVersion: vib.amahdha.com/v1alpha1
+kind: Profile
+metadata:
+  name: laptop
+spec:
+  refs:
+    - name: common
+    - name: tools
+EOF
+cat > code/setup/resources/common.yaml <<'EOF'
+apiVersion: vib.amahdha.com/v1alpha1
+kind: ScriptSet
+metadata:
+  name: common
+spec:
+  comment: '#'
+  scripts:
+    - name: morning
+      description: Say hello
+EOF
+cat > code/setup/resources/tools.yaml <<'EOF'
+apiVersion: vib.amahdha.com/v1alpha1
+kind: FileSet
+metadata:
+  name: tools
+spec:
+  comment: '#'
+EOF
+echo 'echo hello' > code/setup/scripts/common/morning
+echo 'mouse on' > code/setup/files/tools/.config/conf
+"#;
+
+const INSTALLED: &str = "# Managed by vib. Source: private/scripts/common/morning
+echo hello
+# Managed by vib. Source: private/files/tools/.config/conf
+mouse on
+";
+
+const SHOW_INSTALLED: &str = "cat .local/bin/morning .config/conf";
+
+struct Home(PathBuf);
+
+impl Home {
+    fn with_installed_files(name: &str) -> Self {
+        let directory = format!("{}-{}", name.replace(' ', "-"), std::process::id());
+        let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join(directory);
+        std::fs::create_dir(&home).expect("the home directory of the test is new");
+
+        let home = Self(home);
+        home.bash(REPOSITORY);
+
+        let (code, printed) = home.sync();
+        assert_eq!(code, Some(0), "{printed}");
+        assert_eq!(home.bash(SHOW_INSTALLED), INSTALLED);
+
+        home
+    }
+
+    fn bash(&self, script: &str) -> String {
+        let output = Command::new("bash")
+            .args(["--noprofile", "--norc", "-e", "-c", script])
+            .current_dir(&self.0)
+            .output()
+            .expect("bash starts");
+
+        assert!(
+            output.status.success(),
+            "{script}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    }
+
+    fn sync(&self) -> (Option<i32>, String) {
+        let output = Command::new(env!("CARGO_BIN_EXE_vib"))
+            .args(["sync", "--force"])
+            .env_clear()
+            .env("HOME", &self.0)
+            .output()
+            .expect("vib starts");
+        let printed = [output.stdout, output.stderr].concat();
+        let home = self.0.to_str().expect("the home directory is UTF-8");
+
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&printed).replace(home, "~"),
+        )
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        self.bash("chmod -R u+rwX .");
+        std::fs::remove_dir_all(&self.0).expect("the test removes its home directory");
+    }
+}
+
+#[test]
+fn sync_stops_and_every_installed_file_stays_when_the_repository_is_not_complete() {
+    for (name, damage, reason) in [
+        (
+            "missing repository",
+            "rm .local/share/vib/private",
+            "private/resources does not exist",
+        ),
+        (
+            "link that leads nowhere",
+            "mv code/setup code/moved",
+            "private/resources does not exist",
+        ),
+        (
+            "empty repository",
+            "rm -r code/setup; mkdir code/setup",
+            "private/resources does not exist",
+        ),
+        (
+            "empty resources",
+            "rm code/setup/resources/*",
+            "cannot find profile \"laptop\"",
+        ),
+        (
+            "missing profile",
+            "rm code/setup/resources/profile.yaml",
+            "cannot find profile \"laptop\"",
+        ),
+        (
+            "missing set",
+            "rm code/setup/resources/tools.yaml",
+            "cannot find set \"tools\"",
+        ),
+        (
+            "invalid set",
+            "echo 'kind: FileSet' > code/setup/resources/tools.yaml",
+            "tools.yaml:1:1",
+        ),
+        (
+            "set without its directory",
+            "rm -r code/setup/files",
+            "cannot find any file in private/files/tools",
+        ),
+        (
+            "script set without its directory",
+            "rm -r code/setup/scripts",
+            "cannot find the script private/scripts/common/morning",
+        ),
+        (
+            "unreadable set",
+            "chmod 0000 code/setup/files/tools",
+            "Permission denied",
+        ),
+        (
+            "unreadable resources",
+            "chmod 0000 code/setup/resources",
+            "Permission denied",
+        ),
+    ] {
+        let home = Home::with_installed_files(name);
+        home.bash(damage);
+
+        let (code, printed) = home.sync();
+
+        assert_eq!(code, Some(1), "{name}: {printed}");
+        assert!(printed.contains(reason), "{name}: {printed}");
+        assert_eq!(home.bash(SHOW_INSTALLED), INSTALLED, "{name}");
+    }
+}
+
+#[test]
+fn a_file_that_became_a_directory_stops_sync_until_somebody_moves_the_file() {
+    let home = Home::with_installed_files("file that became a directory");
+    home.bash(
+        "cd code/setup/files/tools/.config; rm conf; mkdir conf; echo 'mouse off' > conf/file",
+    );
+
+    let refused = home.sync();
+    assert_eq!(refused.0, Some(1), "{}", refused.1);
+    assert!(
+        refused.1.contains("~/.config/conf is a file"),
+        "{}",
+        refused.1
+    );
+    assert_eq!(home.bash(SHOW_INSTALLED), INSTALLED);
+
+    home.bash("rm -f .config/conf");
+    let done = home.sync();
+    assert_eq!(done.0, Some(0), "{}", done.1);
+    assert!(
+        home.bash("cat .config/conf/file").ends_with("mouse off\n"),
+        "{}",
+        done.1
+    );
+}
