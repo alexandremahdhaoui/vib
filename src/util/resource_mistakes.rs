@@ -65,8 +65,17 @@ pub struct DefinedName {
     pub end_column: i64,
 }
 
+#[derive(Debug)]
+pub struct SetWithFiles {
+    pub directory: String,
+    name: Spanned<String>,
+    scripts: Option<Vec<Spanned<String>>>,
+}
+
 #[derive(Deserialize)]
 struct Resource {
+    #[serde(default)]
+    kind: String,
     #[serde(default)]
     metadata: Metadata,
     spec: Spec,
@@ -75,7 +84,7 @@ struct Resource {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Metadata {
-    name: String,
+    name: Option<Spanned<String>>,
 }
 
 #[derive(Deserialize, Default)]
@@ -132,6 +141,8 @@ fn names_of(resource: &Resource) -> Vec<DefinedName> {
         return Vec::new();
     };
 
+    let set = resource.metadata.name.as_ref();
+    let set = set.map(|name| name.value.clone()).unwrap_or_default();
     let pairs = spec.key_values.iter().flat_map(|entry| entry.value.keys());
 
     spec.arbitrary_keys
@@ -141,7 +152,7 @@ fn names_of(resource: &Resource) -> Vec<DefinedName> {
             let place = mistake_at(name, "", String::new());
 
             DefinedName {
-                set: resource.metadata.name.clone(),
+                set: set.clone(),
                 kind,
                 name: name.value.clone(),
                 line: place.line,
@@ -150,6 +161,65 @@ fn names_of(resource: &Resource) -> Vec<DefinedName> {
             }
         })
         .collect()
+}
+
+pub fn sets_with_files_in(text: &str) -> Result<Vec<SetWithFiles>, String> {
+    let sets = resources_in(text)?.into_iter().filter_map(|resource| {
+        let name = resource.metadata.name?;
+        let (directory, scripts) = match resource.kind.as_str() {
+            "FileSet" => ("files", None),
+            "ScriptSet" => {
+                let scripts = resource.spec.scripts.into_iter();
+
+                ("scripts", Some(scripts.map(|script| script.name).collect()))
+            }
+            _ => return None,
+        };
+
+        Some(SetWithFiles {
+            directory: format!("{directory}/{}", name.value),
+            name,
+            scripts,
+        })
+    });
+
+    Ok(sets.collect())
+}
+
+impl SetWithFiles {
+    pub fn mistakes(&self, files: &[&str]) -> Vec<Mistake> {
+        let directory = &self.directory;
+
+        let Some(scripts) = &self.scripts else {
+            let message = format!("cannot find any file in {directory}");
+            let missing = files
+                .is_empty()
+                .then(|| mistake_at(&self.name, "missing-file", message));
+
+            return missing.into_iter().collect();
+        };
+
+        let is_refused_by_the_schema = |name: &str| name.contains('/');
+        let missing = scripts
+            .iter()
+            .filter(|script| !is_refused_by_the_schema(&script.value))
+            .filter(|script| !files.contains(&script.value.as_str()))
+            .map(|script| {
+                let message = format!("cannot find the script {directory}/{}", script.value);
+
+                mistake_at(script, "missing-file", message)
+            });
+        let unlisted = files
+            .iter()
+            .filter(|file| scripts.iter().all(|script| script.value != **file))
+            .map(|file| {
+                let message = format!("missing script \"{file}\", add its name and description or delete {directory}/{file}");
+
+                mistake_at(&self.name, "missing-script", message)
+            });
+
+        missing.chain(unlisted).collect()
+    }
 }
 
 pub fn mistakes_in(text: &str) -> Result<Vec<Mistake>, String> {

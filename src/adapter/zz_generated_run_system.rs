@@ -24,6 +24,7 @@ pub struct RunSystem {
 
 struct CheckedRunSystem {
     run: RunSystem,
+    announcements: Vec<ShownChange>,
     plan: Plan,
 }
 
@@ -114,8 +115,10 @@ impl Run for RunSystem {
         refuse_a_relative_path(&self.state_dir).map_err(refused)?;
         let programs = self.programs().map_err(refused)?;
         let mut plan = Plan::new(&self.state_dir).map_err(refused)?;
+        let mut announcements = Vec::new();
         for change in changes {
             match change {
+                Change::Announcement(text) => announcements.push(ShownChange::announcement(text)),
                 Change::RemoveOtherManagedFiles(change) => {
                     change.plan(&programs, &mut plan).map_err(refused)?
                 }
@@ -127,6 +130,7 @@ impl Run for RunSystem {
         }
         Ok(Box::new(CheckedRunSystem {
             run: self.clone(),
+            announcements,
             plan: plan.finish().map_err(refused)?,
         }))
     }
@@ -154,7 +158,9 @@ impl Run for RunSystem {
 
 impl CheckedRun for CheckedRunSystem {
     fn show(&self) -> Vec<ShownChange> {
-        self.plan.shown().to_vec()
+        let mut shown = self.announcements.clone();
+        shown.extend_from_slice(self.plan.shown());
+        shown
     }
 
     fn perform(self: Box<Self>) -> Result<RunReport, RunError> {

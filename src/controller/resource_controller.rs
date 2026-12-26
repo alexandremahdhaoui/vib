@@ -18,6 +18,7 @@ use std::sync::Arc;
 use regex::Regex;
 
 use crate::controller::{ControllerError, ResourceControllerImpl, ResourceMethods, ResourcePorts};
+use crate::types::edited_resource::EditedResource;
 use crate::types::expression_set::ExpressionSet;
 use crate::types::found_line::FoundLine;
 use crate::types::profile::Profile;
@@ -27,12 +28,13 @@ use crate::types::repository::Repository;
 use crate::types::resolver::Resolver;
 use crate::types::resolver_spec::ResolverSpec;
 use crate::types::resource::Resource;
-use crate::types::run::{ReadTypedDocuments, TypedDocument};
+use crate::types::run::{EditFile, ReadFiles, ReadTypedDocuments, TypedDocument};
 use crate::types::search::Search;
 use crate::types::selection::Selection;
 use crate::types::text::Text;
 use crate::util::resource_mistakes::{mistakes_in, BUILT_IN_RESOLVERS, SYSTEM_NAMESPACE};
 use crate::util::shell_text::filled_template;
+use crate::util::written_resource::{resources_written_in, WrittenResource};
 
 const KINDS: [&str; 5] = [
     "expressionset",
@@ -56,6 +58,49 @@ struct Form<'a> {
 }
 
 impl ResourceMethods for ResourceControllerImpl {
+    fn edit(&self, ports: &ResourcePorts, input: EditedResource) -> Result<Text, ControllerError> {
+        if input.name.is_empty() {
+            return Err(ControllerError::missing_resource_name());
+        }
+
+        let namespace = chosen(
+            &input.namespace,
+            &input.default_namespace,
+            &input.repositories,
+        )?;
+        let resource = resource_to_edit(ports, namespace, &input.name)?;
+        let directory = match resource.kind.as_str() {
+            "fileset" => "files",
+            "scriptset" => "scripts",
+            _ if input.file.is_empty() => "",
+            kind => {
+                return Err(ControllerError::file_of_another_kind(
+                    readable(kind),
+                    input.name,
+                ));
+            }
+        };
+        let path = if input.file.is_empty() {
+            resource.path
+        } else {
+            format!("{namespace}/{directory}/{}/{}", input.name, input.file)
+        };
+
+        ports
+            .reads
+            .edit_file_in_data_dir(EditFile { path: path.clone() })?;
+        self.store(ports, namespace)?;
+
+        let next = match resource.kind.as_str() {
+            "expressionset" | "resolver" => "open a new shell to use your changes",
+            _ => "run vib sync to install your changes",
+        };
+
+        Ok(Text {
+            text: format!("Edited {path}, {next}"),
+        })
+    }
+
     fn get(&self, ports: &ResourcePorts, input: Query) -> Result<Vec<Resource>, ControllerError> {
         let kind = input.kind.to_lowercase();
 
@@ -399,6 +444,38 @@ impl Form<'_> {
 
         filled_template(self.template, &arguments)
     }
+}
+
+fn resource_to_edit(
+    ports: &ResourcePorts,
+    namespace: &str,
+    name: &str,
+) -> Result<WrittenResource, ControllerError> {
+    let directory = format!("{namespace}/resources");
+    let files = ports.reads.read_files_in_data_dir(ReadFiles {
+        path: directory.clone(),
+    })?;
+    let mut found: Vec<WrittenResource> = files
+        .unwrap_or_default()
+        .iter()
+        .filter(|file| file.path.ends_with(".yaml") || file.path.ends_with(".yml"))
+        .flat_map(|file| {
+            let path = format!("{directory}/{}", file.path);
+
+            resources_written_in(&path, &String::from_utf8_lossy(&file.content))
+        })
+        .filter(|resource| resource.name == name)
+        .collect();
+
+    if found.len() > 1 {
+        let paths: Vec<&str> = found.iter().map(|found| found.path.as_str()).collect();
+
+        return Err(ControllerError::ambiguous_name(name, paths.join(" and ")));
+    }
+
+    found
+        .pop()
+        .ok_or_else(|| ControllerError::resource_not_found("resource", name, namespace))
 }
 
 pub(super) fn chosen<'a>(

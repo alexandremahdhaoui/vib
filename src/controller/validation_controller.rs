@@ -22,9 +22,14 @@ use crate::types::document::Document;
 use crate::types::finding::Finding;
 use crate::types::repository::Repository;
 use crate::types::resource::Resource;
-use crate::types::run::{ReadTypedDocuments, TypedDocument};
+use crate::types::run::{ReadProgramOutput, ReadTypedDocuments, TypedDocument};
 use crate::types::severity::Severity;
-use crate::util::resource_mistakes::{defined_names_in, mistakes_in, DefinedName};
+use crate::util::resource_mistakes::{
+    defined_names_in, mistakes_in, sets_with_files_in, DefinedName, Mistake,
+};
+
+const LIST_FILES: &str = r#"[ -d "$1" ] || exit 0
+cd "$1" && find . ! -type d"#;
 
 #[derive(Clone)]
 struct UsedName<'a> {
@@ -71,9 +76,19 @@ impl ValidationMethods for ValidationControllerImpl {
         Ok(findings.into_values().collect())
     }
 
-    fn lint(&self, _: &ValidationPorts, input: Document) -> Result<Vec<Finding>, ControllerError> {
-        let already_refused_by_the_schema = Vec::new();
-        let mistakes = mistakes_in(&input.text).unwrap_or(already_refused_by_the_schema);
+    fn lint(
+        &self,
+        ports: &ValidationPorts,
+        input: Document,
+    ) -> Result<Vec<Finding>, ControllerError> {
+        let Ok(mut mistakes) = mistakes_in(&input.text) else {
+            let already_refused_by_the_schema = Vec::new();
+
+            return Ok(already_refused_by_the_schema);
+        };
+
+        mistakes.extend(mistakes_in_files(ports, &input)?);
+        mistakes.sort_by_key(|mistake| (mistake.line, mistake.column));
 
         let findings = mistakes.into_iter().map(|mistake| Finding {
             path: input.path.clone(),
@@ -128,6 +143,46 @@ impl UsedName<'_> {
             severity: Severity::Info,
         }
     }
+}
+
+fn mistakes_in_files(
+    ports: &ValidationPorts,
+    document: &Document,
+) -> Result<Vec<Mistake>, ControllerError> {
+    let Some((repository, _)) = document.path.rsplit_once("/resources/") else {
+        return Ok(Vec::new());
+    };
+    let mut mistakes = Vec::new();
+
+    for set in sets_with_files_in(&document.text).unwrap_or_default() {
+        let directory = format!("{repository}/{}", set.directory);
+        let program = ["-c", LIST_FILES, "sh", &directory].map(String::from);
+        let output = ports
+            .reads
+            .read_output_of_shell_program(ReadProgramOutput {
+                arguments: program.to_vec(),
+                environment: Vec::new(),
+            })?;
+
+        if output.exit_code != 0 {
+            let reason = String::from_utf8_lossy(&output.stderr);
+
+            return Err(ControllerError::unreadable_directory(
+                &directory,
+                reason.trim_end(),
+            ));
+        }
+
+        let printed = String::from_utf8_lossy(&output.stdout);
+        let mut files: Vec<&str> = printed
+            .lines()
+            .map(|line| line.trim_start_matches("./"))
+            .collect();
+        files.sort_unstable();
+        mistakes.extend(set.mistakes(&files));
+    }
+
+    Ok(mistakes)
 }
 
 fn names_of_profile<'a>(

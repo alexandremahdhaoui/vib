@@ -64,6 +64,13 @@ static PROGRAM: Program = Program {
             help: "Namespace to use [env: VIB_NAMESPACE]",
         },
         Flag {
+            name: "shell-program",
+            value: "PROGRAM",
+            switch: false,
+            secret: false,
+            help: "Shell that starts your editor, lists the files of a set and finds system commands [env: VIB_SHELL_PROGRAM] [default: sh]",
+        },
+        Flag {
             name: "state-dir",
             value: "DIRECTORY",
             switch: false,
@@ -76,6 +83,33 @@ static PROGRAM: Program = Program {
             name: "diff",
             about: "Show the changes of sync and change nothing",
             arguments: &[
+            ],
+            flags: &[
+            ],
+            asks: false,
+            formats: &[],
+            format: "",
+        },
+        Command {
+            name: "edit",
+            about: "Open a resource or one of its files in your editor and lint your repository afterwards",
+            arguments: &[
+                Argument {
+                    name: "name",
+                    value: "NAME",
+                    required: false,
+                    repeats: false,
+                    secret: false,
+                    help: "Name of the resource [env: VIB_NAME]",
+                },
+                Argument {
+                    name: "file",
+                    value: "FILE",
+                    required: false,
+                    repeats: false,
+                    secret: false,
+                    help: "File of the script set or file set, or the YAML file of the resource if you give no file [env: VIB_FILE]",
+                },
             ],
             flags: &[
             ],
@@ -246,6 +280,7 @@ fn directory(parameter: &str, path: &str) -> anyhow::Result<std::path::PathBuf> 
 fn run(command: &str, arguments: &[String], force: bool, format: &str) -> anyhow::Result<i32> {
     match command {
         "diff" => run_diff(arguments),
+        "edit" => run_edit(arguments),
         "get" => run_get(arguments, format),
         "grep" => run_grep(arguments),
         "render" => run_render(arguments),
@@ -263,6 +298,7 @@ fn run_diff(arguments: &[String]) -> anyhow::Result<i32> {
     let machine_settings = MachineSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
         home_dir: directory("homeDir", &config.home_dir)?,
+        shell_program: config.shell_program.clone().into(),
     };
     let machine_controller: Arc<dyn MachineController + Send + Sync> =
         Arc::new(MachineControllerWithPorts::new(MachineControllerPorts {
@@ -303,11 +339,51 @@ fn run_diff(arguments: &[String]) -> anyhow::Result<i32> {
     Ok(0)
 }
 
+fn run_edit(arguments: &[String]) -> anyhow::Result<i32> {
+    let config =
+        vib::config::VibEditConfig::load(arguments).context("loading the configuration")?;
+
+    let resource_settings = ResourceSettings {
+        data_dir: directory("dataDir", &config.data_dir)?,
+        shell_program: config.shell_program.clone().into(),
+    };
+    let resource_controller: Arc<dyn ResourceController + Send + Sync> =
+        Arc::new(ResourceControllerWithPorts::new(ResourceControllerPorts {
+            reads: Arc::new(ResourceReadsSystem::new(resource_settings)),
+        }));
+
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(run));
+
+    let screen = tool::screen::Screen::new(None);
+    let input = vib::types::edited_resource::EditedResource {
+        default_namespace: config.default_namespace.clone(),
+        file: config.file.clone(),
+        name: config.name.clone(),
+        namespace: config.namespace.clone(),
+        repositories: config
+            .repositories
+            .iter()
+            .map(|entry| vib::types::repository::Repository {
+                address: entry.address.clone(),
+                namespace: entry.namespace.clone(),
+                profile: entry.profile.clone(),
+            })
+            .collect(),
+    };
+
+    Ok(tool::EditDriver::new(resource_controller, state, screen).run(input)?)
+}
+
 fn run_get(arguments: &[String], format: &str) -> anyhow::Result<i32> {
     let config = vib::config::VibGetConfig::load(arguments).context("loading the configuration")?;
 
     let resource_settings = ResourceSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
+        shell_program: config.shell_program.clone().into(),
     };
     let resource_controller: Arc<dyn ResourceController + Send + Sync> =
         Arc::new(ResourceControllerWithPorts::new(ResourceControllerPorts {
@@ -370,6 +446,7 @@ fn run_grep(arguments: &[String]) -> anyhow::Result<i32> {
 
     let resource_settings = ResourceSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
+        shell_program: config.shell_program.clone().into(),
     };
     let resource_controller: Arc<dyn ResourceController + Send + Sync> =
         Arc::new(ResourceControllerWithPorts::new(ResourceControllerPorts {
@@ -407,6 +484,7 @@ fn run_render(arguments: &[String]) -> anyhow::Result<i32> {
 
     let resource_settings = ResourceSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
+        shell_program: config.shell_program.clone().into(),
     };
     let resource_controller: Arc<dyn ResourceController + Send + Sync> =
         Arc::new(ResourceControllerWithPorts::new(ResourceControllerPorts {
@@ -446,6 +524,7 @@ fn run_sync(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let machine_settings = MachineSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
         home_dir: directory("homeDir", &config.home_dir)?,
+        shell_program: config.shell_program.clone().into(),
     };
     let machine_controller: Arc<dyn MachineController + Send + Sync> =
         Arc::new(MachineControllerWithPorts::new(MachineControllerPorts {
@@ -491,6 +570,7 @@ fn run_lsp(arguments: &[String]) -> anyhow::Result<i32> {
 
     let validation_settings = ValidationSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
+        shell_program: config.shell_program.clone().into(),
     };
     let validation_controller: Arc<dyn ValidationController + Send + Sync> = Arc::new(
         ValidationControllerWithPorts::new(ValidationControllerPorts {
@@ -543,6 +623,7 @@ fn run_lint(arguments: &[String]) -> anyhow::Result<i32> {
 
     let validation_settings = ValidationSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
+        shell_program: config.shell_program.clone().into(),
     };
     let validation_controller: Arc<dyn ValidationController + Send + Sync> = Arc::new(
         ValidationControllerWithPorts::new(ValidationControllerPorts {

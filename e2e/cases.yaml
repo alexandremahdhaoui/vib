@@ -682,6 +682,11 @@ lint_finds_each_mistake_in_a_script_set_and_a_file_set:
             description: Copy to the clipboard
           - name: spc
             description: Paste from the clipboard
+    dataDir/private/files/tmux/.tmux.conf: "set -g mouse on\n"
+    dataDir/private/scripts/common/spc: "echo spc\n"
+    dataDir/private/scripts/common/tea: "echo tea\n"
+    dataDir/private/scripts/more/spc: "echo spc\n"
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
   run:
     - lint
     - "{dataDir}"
@@ -696,8 +701,208 @@ lint_finds_each_mistake_in_a_script_set_and_a_file_set:
       {dataDir}/private/resources/scripts.yaml:10:7: missing required key "description"
       {dataDir}/private/resources/scripts.yaml:12:7: the value does not match the pattern ^.+$
       {dataDir}/private/resources/twice.yaml:10:13: script "spc" is listed twice
+lint_finds_each_missing_or_unlisted_file_of_a_set:
+  files:
+    dataDir/private/resources/sets.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: "#"
+        scripts:
+          - name: morning
+            description: Print the tasks of the day
+          - name: spc
+            description: Copy to the clipboard
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: tools
+      spec:
+        comment: "#"
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: nvim
+      spec:
+        comment: "--"
+    dataDir/private/files/nvim/.config/nvim/init.lua: "vim.o.number = true\n"
+    dataDir/private/scripts/common/morning: "echo hello\n"
+    dataDir/private/scripts/common/evening: "echo bye\n"
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
+  run:
+    - lint
+    - "{dataDir}"
+  expect:
+    exit: 1
+    stdout: |
+      {dataDir}/private/resources/sets.yaml:4:9: missing script "evening", add its name and description or delete scripts/common/evening
+      {dataDir}/private/resources/sets.yaml:10:13: cannot find the script scripts/common/spc
+      {dataDir}/private/resources/sets.yaml:16:9: cannot find any file in files/tools
+an_editor_marks_each_missing_or_unlisted_file_of_a_set:
+  files:
+    dataDir/resources/sets.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: "#"
+        scripts:
+          - name: spc
+            description: Copy to the clipboard
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: tools
+      spec:
+        comment: "#"
+    dataDir/scripts/common/evening: "echo bye\n"
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
+  run:
+    - lsp
+  editor:
+    - open: dataDir/resources/sets.yaml
+      findings:
+        - '4:9-15 missing-script: missing script "evening", add its name and description or delete scripts/common/evening'
+        - '8:13-16 missing-file: cannot find the script scripts/common/spc'
+        - '14:9-14 missing-file: cannot find any file in files/tools'
+edit_opens_the_file_of_a_resource_also_when_the_file_is_invalid:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        resolverRef:
+          name: aliass
+          namespace: vib-system
+        keyValues:
+          - gs: git status
+    dataDir/private/resources/scripts.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: "#"
+        scripts:
+          - name: morning
+            description: Print the tasks of the day
+    dataDir/private/scripts/common/morning: "echo aliass\n"
+    shellProgram: "#!/bin/sh\nunset VISUAL\nEDITOR='sed -i s/aliass/alias/'\nexport EDITOR\nexec /bin/sh \"$@\"\n"
+  run:
+    - edit
+    - git
+  expect:
+    stdout: |
+      Edited private/resources/git.yaml, open a new shell to use your changes
+    files:
+      dataDir/private/resources/git.yaml: |
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: ExpressionSet
+        metadata:
+          name: git
+        spec:
+          resolverRef:
+            name: alias
+            namespace: vib-system
+          keyValues:
+            - gs: git status
+edit_opens_one_file_of_a_set:
+  after: edit_opens_the_file_of_a_resource_also_when_the_file_is_invalid
+  run:
+    - edit
+    - common
+    - morning
+  expect:
+    stdout: |
+      Edited private/scripts/common/morning, run vib sync to install your changes
+    files:
+      dataDir/private/scripts/common/morning: "echo alias\n"
+edit_reports_a_mistake_after_the_editor_closes:
+  after: edit_opens_the_file_of_a_resource_also_when_the_file_is_invalid
+  files:
+    shellProgram: "#!/bin/sh\nunset VISUAL\nEDITOR='sed -i s/alias/other/'\nexport EDITOR\nexec /bin/sh \"$@\"\n"
+  run:
+    - edit
+    - git
+  expect:
+    exit: 1
+    stderr: |
+      vib: invalid file private/resources/git.yaml:7:11: unknown resolver "other", expected alias, environment, environment-exported, function or plain
+    files:
+      dataDir/private/resources/git.yaml: |
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: ExpressionSet
+        metadata:
+          name: git
+        spec:
+          resolverRef:
+            name: other
+            namespace: vib-system
+          keyValues:
+            - gs: git status
+edit_refuses_a_file_of_an_expression_set:
+  after: edit_opens_the_file_of_a_resource_also_when_the_file_is_invalid
+  run:
+    - edit
+    - git
+    - morning
+  expect:
+    exit: 1
+    stderr: |
+      vib: cannot use a file name with the expression set "git", only a file set or a script set contains files
+edit_refuses_an_unknown_name:
+  after: edit_opens_the_file_of_a_resource_also_when_the_file_is_invalid
+  run:
+    - edit
+    - kubectl
+  expect:
+    exit: 1
+    stderr: |
+      vib: cannot find resource "kubectl" in namespace "private"
+edit_needs_a_name:
+  after: edit_opens_the_file_of_a_resource_also_when_the_file_is_invalid
+  run:
+    - edit
+  expect:
+    exit: 1
+    stderr: |
+      vib: missing name of the resource, use vib edit NAME
+edit_refuses_a_name_that_two_resources_use:
+  after: edit_opens_the_file_of_a_resource_also_when_the_file_is_invalid
+  files:
+    dataDir/private/resources/laptop.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: git
+      spec:
+        refs:
+          - name: git
+  run:
+    - edit
+    - git
+  expect:
+    exit: 1
+    stderr: |
+      vib: cannot choose a file, "git" is defined in private/resources/git.yaml and private/resources/laptop.yaml. Open one of these files in your editor
 an_editor_marks_a_script_without_a_description:
   files:
+    dataDir/scripts/common/morning: "echo hello\n"
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
     dataDir/resources/scripts.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: ScriptSet
@@ -4369,6 +4574,7 @@ sync_installs_the_scripts_and_files_of_the_profile:
     dataDir/private/files/claude/.claude/settings.json: "{}\n"
     dataDir/private/files/tools/.tmux.conf: "set -g mouse on\n"
     dataDir/private/files/server/.motd: "not in the profile\n"
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
   run:
     - sync
   stdin: "y\n"
@@ -4463,7 +4669,7 @@ sync_refuses_to_overwrite_an_edited_copy:
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: refusing the changes: {homeDir}/.tmux.conf was edited after vib wrote it
+      vib: Nothing changed: refusing the changes: {homeDir}/.tmux.conf was edited after vib wrote it. Save your edits in another file, delete this file and start the command again
 sync_refuses_to_overwrite_a_file_that_vib_did_not_write:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -4540,6 +4746,7 @@ sync_refuses_two_sets_with_the_same_file:
       spec:
         comment: "#"
     dataDir/team/files/shared/.local/bin/morning: "echo team\n"
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
   run:
     - sync
     - --force
@@ -4547,8 +4754,99 @@ sync_refuses_two_sets_with_the_same_file:
     exit: 1
     stderr: |
       vib: Nothing changed: invalid file team/resources/all.yaml: ~/.local/bin/morning is already installed by private/resources/all.yaml
+sync_refuses_a_script_that_hides_a_system_command:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: common
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: "#"
+        scripts:
+          - name: morning
+            description: Print the tasks of the day
+          - name: ls
+            description: List files
+    dataDir/private/scripts/common/ls: "echo hello\n"
+    dataDir/private/scripts/common/morning: "echo hello\n"
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: invalid file private/resources/all.yaml: script "ls" would hide the system command ls, rename it or add replacesSystemCommand: true
+sync_installs_a_script_that_replaces_a_system_command_on_purpose:
+  after: sync_refuses_a_script_that_hides_a_system_command
+  files:
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: common
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: "#"
+        scripts:
+          - name: morning
+            description: Print the tasks of the day
+          - name: ls
+            description: List files
+            replacesSystemCommand: true
+  run:
+    - sync
+    - --force
+  expect:
+    stdout: |
+      create managed {homeDir}/.local/bin/ls
+        + # Managed by vib. Source: private/scripts/common/ls
+        + echo hello
+      create managed {homeDir}/.local/bin/morning
+        + # Managed by vib. Source: private/scripts/common/morning
+        + echo hello
+      Done
+    files:
+      homeDir/.local/bin/ls: "# Managed by vib. Source: private/scripts/common/ls\necho hello\n"
+      homeDir/.local/bin/morning: "# Managed by vib. Source: private/scripts/common/morning\necho hello\n"
+    modes:
+      homeDir/.local/bin/ls: "555"
+      homeDir/.local/bin/morning: "555"
+sync_refuses_a_shell_that_does_not_answer:
+  after: sync_refuses_a_script_that_hides_a_system_command
+  files:
+    shellProgram: "#!/bin/sh\nexit 1\n"
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: cannot find out which system commands exist, set shellProgram to a shell such as sh
 sync_refuses_a_listed_script_without_a_file:
   files:
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
     homeDir/.config/vib/config.yaml: |
       repositories:
         - namespace: private
@@ -4741,23 +5039,40 @@ sync_moves_the_block_to_a_new_shell_file:
           eval "$("$HOME/.local/bin/vib" render)"
         fi
         # <<< vib <<<
-sync_refuses_an_edited_block:
+sync_asks_before_it_overwrites_an_edited_block:
   after: sync_adds_the_block_to_the_shell_file
   files:
     homeDir/.bashrc: |
       PS1='$ '
       # >>> vib >>> managed by vib, run "vib setup" to change this block
       if [ -x "$HOME/.local/bin/vib" ]; then
-        eval "$("$HOME/.local/bin/vib" render | grep -v gs)"
+        eval "$("$HOME/.local/bin/vib" render)"
+        export EDITOR=vim
       fi
       # <<< vib <<<
   run:
     - sync
-    - --force
+  stdin: "n\n"
   expect:
     exit: 1
+    stdout: "error: ~/.bashrc:5: this line was edited, but vib manages this block. To keep the line, move it outside of the block first\noverwrite the block of vib in ~/.bashrc, line 5 was edited and gets lost:   export EDITOR=vim\nchange {homeDir}/.bashrc\n  -   export EDITOR=vim\nPerform this change? [y/N] "
     stderr: |
-      vib: Nothing changed: invalid file ~/.bashrc:4: the vib block was edited, delete lines 2 to 6 and run vib sync again
+      vib: Canceled, nothing was changed
+sync_overwrites_an_edited_block_with_force_and_prints_the_lost_line:
+  after: sync_asks_before_it_overwrites_an_edited_block
+  run:
+    - sync
+    - --force
+  expect:
+    stdout: "error: ~/.bashrc:5: this line was edited, but vib manages this block. To keep the line, move it outside of the block first\noverwrite the block of vib in ~/.bashrc, line 5 was edited and gets lost:   export EDITOR=vim\nchange {homeDir}/.bashrc\n  -   export EDITOR=vim\nDone\n"
+    files:
+      homeDir/.bashrc: |
+        PS1='$ '
+        # >>> vib >>> managed by vib, run "vib setup" to change this block
+        if [ -x "$HOME/.local/bin/vib" ]; then
+          eval "$("$HOME/.local/bin/vib" render)"
+        fi
+        # <<< vib <<<
 sync_refuses_a_block_without_its_last_line:
   after: sync_adds_the_block_to_the_shell_file
   files:
@@ -4835,7 +5150,7 @@ sync_refuses_a_namespace:
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: cannot use --namespace here, sync always installs the files of all repositories
+      vib: Nothing changed: cannot use --namespace or VIB_NAMESPACE here, sync always installs the files of all repositories
 sync_without_repositories_removes_nothing:
   after: sync_installs_the_scripts_and_files_of_the_profile
   files:

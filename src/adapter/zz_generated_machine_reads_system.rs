@@ -2,12 +2,14 @@
 
 use crate::adapter::read_file;
 use crate::adapter::read_files;
+use crate::adapter::read_program_output;
 use crate::adapter::read_typed_documents;
 use crate::port::failure::Cause;
 use crate::port::machine_reads::MachineReads;
 use crate::types::machine_ports::MachineSettings;
 use crate::types::run::{
-    FileContent, NamedFile, ReadFile, ReadFiles, ReadTypedDocuments, TypedDocument,
+    FileContent, NamedFile, ProgramOutput, ReadFile, ReadFiles, ReadProgramOutput,
+    ReadTypedDocuments, TypedDocument,
 };
 
 pub struct MachineReadsSystem {
@@ -27,6 +29,13 @@ impl MachineReads for MachineReadsSystem {
 
     fn read_files_in_data_dir(&self, request: ReadFiles) -> Result<Option<Vec<NamedFile>>, Cause> {
         read_files::read(&self.settings.data_dir, &request)
+    }
+
+    fn read_output_of_shell_program(
+        &self,
+        request: ReadProgramOutput,
+    ) -> Result<ProgramOutput, Cause> {
+        read_program_output::read(&self.settings.shell_program, &request)
     }
 
     fn read_typed_documents_in_data_dir(

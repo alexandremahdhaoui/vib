@@ -11,6 +11,7 @@ use crate::types::run::{
 pub struct MachineSettings {
     pub data_dir: PathBuf,
     pub home_dir: PathBuf,
+    pub shell_program: PathBuf,
 }
 
 #[derive(Debug)]
@@ -29,6 +30,10 @@ impl MachineChanges {
 
     pub fn into_list(self) -> Vec<Change> {
         self.changes
+    }
+
+    pub fn announce(&mut self, text: impl Into<String>) {
+        self.changes.push(Change::Announcement(text.into()));
     }
 
     pub fn remove_other_managed_files_in_home_dir(&mut self, request: RemoveOtherManagedFiles) {

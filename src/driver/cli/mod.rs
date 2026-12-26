@@ -15,6 +15,42 @@ pub use zz_generated_screen as screen;
 
 use zz_generated_screen::{DriverError, Screen};
 
+pub struct EditDriver {
+    controller: Arc<dyn crate::controller::ResourceController>,
+    state: Arc<dyn crate::controller::changes::StateController>,
+    screen: Screen,
+}
+
+impl EditDriver {
+    pub fn new(
+        controller: Arc<dyn crate::controller::ResourceController>,
+        state: Arc<dyn crate::controller::changes::StateController>,
+        screen: Screen,
+    ) -> Self {
+        Self {
+            controller,
+            state,
+            screen,
+        }
+    }
+
+    pub fn run(
+        &self,
+        input: crate::types::edited_resource::EditedResource,
+    ) -> Result<i32, DriverError> {
+        self.screen.warn(self.state.warning());
+
+        let answer = self
+            .controller
+            .edit(input)
+            .map_err(|error| self.screen.error(None, &error))?;
+
+        self.screen.print(format_args!("{}", answer.text))?;
+
+        Ok(0)
+    }
+}
+
 pub struct GetDriver {
     controller: Arc<dyn crate::controller::ResourceController>,
     state: Arc<dyn crate::controller::changes::StateController>,

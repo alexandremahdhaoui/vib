@@ -19,8 +19,8 @@ still available as release `v1.0.0`, but it uses a different directory layout.
 | `lsp` | available | Show the same errors in your editor |
 | `sync` | available | Install the scripts and files of your profiles and load them in your shell. Commit, pull and push are planned |
 | `diff` | available | Show the changes of `sync` and change nothing |
+| `edit` | available | Open a resource or one of its files in your editor and lint your repository afterwards |
 | `apply` | planned | Save a resource and install its files |
-| `edit` | planned | Open a resource in your editor and check it afterwards |
 | `setup` | planned | Set up vib on a new machine |
 
 ## Installation
@@ -220,8 +220,10 @@ Edit the source and run `vib sync` again.
   program changes the files itself.
 - vib never overwrites or deletes a file that you created or edited yourself. The
   command stops and prints the path of the file.
-- vib changes only its own block in your shell file. If you edit the block, the
-  command stops and prints the lines to delete.
+- vib changes only its own block in your shell file. If you edited the block, vib
+  shows the lines that get lost before it asks.
+- vib does not install a script with the name of a system command such as `ls`. Add
+  `replacesSystemCommand: true` to the script if you want to replace the command.
 - vib deletes an installed file when the file is no longer in your profile. The
   list shows each deleted file and their number.
 - vib deletes nothing if a repository, a profile or a set is missing or cannot be

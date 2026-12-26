@@ -32,25 +32,22 @@ impl<Input: Send + Sync + 'static> ChangesDriver<Input> {
         self.report("The last run stopped in the middle.", &recovered);
 
         let checked = self.show(input)?;
-        let count = checked.show().len();
+        let count = number_of_changes(checked.as_ref());
 
-        if count == 0 {
-            return self.screen.print("Nothing to do");
-        }
-
-        if !force {
+        if count > 0 && !force {
             self.screen.ask(count)?;
         }
 
         let done = checked.perform().map_err(|error| self.explain(error))?;
         self.keep(&done.kept);
-        self.screen.print("Done")
+        self.screen
+            .print(if count == 0 { "Nothing to do" } else { "Done" })
     }
 
     pub fn preview(&self, input: &Input) -> Result<(), DriverError> {
         self.screen.warn(self.state.warning());
 
-        if self.show(input)?.show().is_empty() {
+        if number_of_changes(self.show(input)?.as_ref()) == 0 {
             return self.screen.print("Nothing to do");
         }
 
@@ -104,4 +101,12 @@ impl<Input: Send + Sync + 'static> ChangesDriver<Input> {
         self.keep(&error.kept);
         self.screen.error(None, &error)
     }
+}
+
+fn number_of_changes(checked: &dyn CheckedChanges) -> usize {
+    checked
+        .show()
+        .iter()
+        .filter(|change| !change.is_announcement())
+        .count()
 }

@@ -131,6 +131,10 @@ impl From<crate::types::script::Script> for Data {
         Self::record([
             ("description", value.description.into()),
             ("name", value.name.into()),
+            (
+                "replacesSystemCommand",
+                value.replaces_system_command.into(),
+            ),
         ])
     }
 }

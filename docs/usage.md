@@ -2,7 +2,9 @@
 
 ## Commands
 
-No command changes your files yet.
+Only `vib sync` and `vib edit` change files. `vib sync` shows all changes and asks
+first. `vib edit` starts the editor from the variable `VISUAL` or `EDITOR`, or `vi` if
+you set neither.
 
 | Command | Description |
 |---|---|
@@ -12,6 +14,10 @@ No command changes your files yet.
 | `vib grep PATTERN` | Search resource files with a regular expression |
 | `vib lint DIRECTORY` | Check the files of one repository, or of all repositories in a directory |
 | `vib lsp` | Start the language server. Your editor runs this command |
+| `vib sync` | Install the scripts and files of all profiles in your config file, and remove the ones that no profile uses anymore |
+| `vib diff` | Show the changes of `vib sync` and change nothing |
+| `vib edit NAME` | Open the YAML file of a resource in your editor and lint your repository afterwards |
+| `vib edit NAME FILE` | Open one file of a script set or file set, for example `vib edit common morning` |
 
 `KIND` is `expressionset`, `profile` or `resolver`. You can write it in upper or
 lower case.
@@ -73,10 +79,34 @@ one namespace, which is the first of these values that you set:
 
 `vib render --namespace=team-a` prints only the profile of this repository.
 
+`vib sync` and `vib diff` always work on all repositories in your config file. They stop
+if you set `--namespace` or `VIB_NAMESPACE`. If your shell exports the variable, run
+`env -u VIB_NAMESPACE vib sync`.
+
 A repository can only use its own resources and the built-in resolvers. If a
 profile refers to an expression set from another namespace, `vib lint` reports an
 error, and the other commands stop. To fix it, copy the expression set into your
 repository and remove `namespace` from the reference.
+
+## Installed files
+
+| Key | Kind | Description |
+|---|---|---|
+| `shellFile` | `Profile` | File in your home directory that loads your profiles in every new shell. vib uses the value from the profile of `defaultNamespace` |
+| `comment` | `ScriptSet` and `FileSet` | Start of a comment line, for example `#`. vib adds a comment with the path of the source to each installed file. Use `none` for files without comments, for example JSON |
+| `replacesSystemCommand` | Script in a `ScriptSet` | Set it to `true` to install a script with the name of a system command such as `ls` |
+| `writable` | `FileSet` | Set it to `true` if a program changes the files itself |
+
+vib stores a list of its installed files in `~/.local/state/vib`. It never overwrites
+or deletes any other file.
+
+If you edited an installed file, `vib sync` stops. Copy your edit to the source, delete
+the installed file and run `vib sync` again.
+
+If you edited the vib block in your shell file, `vib sync` prints an error for each
+edited line and shows which lines get lost. Answer `n` to change nothing, and move your
+lines outside of the block. `vib sync --force` overwrites the block without a question
+and prints the lost lines.
 
 ## Resolvers
 
@@ -123,6 +153,9 @@ Most files in `src` are generated. These are the files that you edit:
 | `controllers.yaml` | Settings, types, controllers and error messages |
 | `src/controller/resource_controller.rs` | `render`, `get` and `grep` |
 | `src/controller/validation_controller.rs` | `lint` and the errors in the editor |
+| `src/controller/machine_controller.rs` | `sync` and `diff` |
+| `src/util/installed_file.rs` | Path, mode and comment of an installed file |
+| `src/util/shell_block.rs` | The vib block in the shell file |
 | `src/util/resource_mistakes.rs` | Checks that a schema cannot express |
 | `src/util/shell_text.rs` | Shell quoting and resolver templates |
 | `src/driver/cli/cli.yaml` | Commands |

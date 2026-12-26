@@ -175,6 +175,11 @@ fn sync_stops_and_every_installed_file_stays_when_the_repository_is_not_complete
             "cannot find the script private/scripts/common/morning",
         ),
         (
+            "file below an installed file",
+            "mkdir -p code/setup/files/tools/.local/bin/morning; echo a > code/setup/files/tools/.local/bin/morning/file",
+            "cannot install ~/.local/bin/morning/file, because private/resources/common.yaml installs a file at ~/.local/bin/morning",
+        ),
+        (
             "unreadable set",
             "chmod 0000 code/setup/files/tools",
             "Permission denied",
@@ -194,6 +199,56 @@ fn sync_stops_and_every_installed_file_stays_when_the_repository_is_not_complete
         assert!(printed.contains(reason), "{name}: {printed}");
         assert_eq!(home.bash(SHOW_INSTALLED), INSTALLED, "{name}");
     }
+}
+
+#[test]
+fn a_file_that_the_user_deleted_and_wrote_again_belongs_to_the_user() {
+    let home = Home::with_installed_files("deleted and written again");
+    home.bash("sed -i '/name: tools/d' code/setup/resources/profile.yaml; rm -f .config/conf");
+    assert_eq!(home.sync(), (Some(0), "Nothing to do\n".to_string()));
+
+    home.bash("echo 'my own file' > .config/conf");
+
+    assert_eq!(home.sync(), (Some(0), "Nothing to do\n".to_string()));
+    assert_eq!(home.bash("cat .config/conf"), "my own file\n");
+}
+
+#[test]
+fn sync_writes_a_lost_record_again_when_no_file_changes() {
+    let home = Home::with_installed_files("lost record");
+    home.bash("rm -r .local/state/vib");
+    assert_eq!(home.sync(), (Some(0), "Nothing to do\n".to_string()));
+
+    home.bash("echo 'mouse off' > code/setup/files/tools/.config/conf");
+
+    let (code, printed) = home.sync();
+    assert_eq!(code, Some(0), "{printed}");
+    assert!(home.bash("cat .config/conf").ends_with("mouse off\n"));
+}
+
+#[test]
+fn an_edited_block_stays_complete_when_a_later_change_of_the_same_run_fails() {
+    let home = Home::with_installed_files("edited block and a failed run");
+    home.bash("echo '  shellFile: .bashrc' >> code/setup/resources/profile.yaml");
+    let (code, printed) = home.sync();
+    assert_eq!(code, Some(0), "{printed}");
+
+    home.bash("sed -i 's/^fi$/export EDITOR=vim\\nfi/' .bashrc");
+    let edited = home.bash("cat .bashrc");
+    home.bash("echo 'mouse off' > code/setup/files/tools/.config/conf; chmod a-w .config");
+
+    let (code, printed) = home.sync();
+    assert_eq!(code, Some(1), "{printed}");
+    assert!(
+        printed.contains("gets lost: export EDITOR=vim"),
+        "{printed}"
+    );
+    assert_eq!(home.bash("cat .bashrc"), edited);
+
+    home.bash("chmod u+w .config");
+    let (code, printed) = home.sync();
+    assert_eq!(code, Some(0), "{printed}");
+    assert!(!home.bash("cat .bashrc").contains("EDITOR"), "{printed}");
 }
 
 #[test]

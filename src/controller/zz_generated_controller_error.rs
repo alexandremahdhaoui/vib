@@ -41,6 +41,30 @@ impl ControllerError {
         }
     }
 
+    pub fn ambiguous_name(name: impl std::fmt::Display, paths: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: format!("cannot choose a file, \"{}\" is defined in {}. Open one of these files in your editor", escaped(&name), escaped(&paths)),
+        })
+    }
+
+    pub fn broken_shell() -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: "cannot find out which system commands exist, set shellProgram to a shell such as sh".to_string(),
+        })
+    }
+
+    pub fn file_of_another_kind(
+        kind: impl std::fmt::Display,
+        name: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: format!("cannot use a file name with the {} \"{}\", only a file set or a script set contains files", escaped(&kind), escaped(&name)),
+        })
+    }
+
     pub fn invalid_file(mistake: impl std::fmt::Display) -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
@@ -89,12 +113,17 @@ impl ControllerError {
         })
     }
 
+    pub fn missing_resource_name() -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: "missing name of the resource, use vib edit NAME".to_string(),
+        })
+    }
+
     pub fn namespace_of_sync() -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
-            message:
-                "cannot use --namespace here, sync always installs the files of all repositories"
-                    .to_string(),
+            message: "cannot use --namespace or VIB_NAMESPACE here, sync always installs the files of all repositories".to_string(),
         })
     }
 
@@ -157,6 +186,20 @@ impl ControllerError {
                 "unknown namespace \"{}\", expected {}",
                 escaped(&namespace),
                 escaped(&known)
+            ),
+        })
+    }
+
+    pub fn unreadable_directory(
+        directory: impl std::fmt::Display,
+        reason: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: format!(
+                "cannot list the files of {}, {}",
+                escaped(&directory),
+                escaped(&reason)
             ),
         })
     }

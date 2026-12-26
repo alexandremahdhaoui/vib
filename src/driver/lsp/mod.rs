@@ -165,6 +165,9 @@ components:
           type: string
           description: What the script does, in one line
           pattern: "^.+$"
+        replacesSystemCommand:
+          type: boolean
+          description: Use true if the script has the name of a system command on purpose, for example ls. Without this key vib refuses such a name.
     FileSet:
       description: Files for your home directory. The directory files/NAME of your repository contains them with the same paths.
       allOf:

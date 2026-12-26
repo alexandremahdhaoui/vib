@@ -23,14 +23,26 @@ use crate::types::machine_ports::MachineChanges;
 use crate::types::repository::Repository;
 use crate::types::resource::Resource;
 use crate::types::run::{
-    FileContent, NamedFile, ReadFile, ReadFiles, ReadTypedDocuments, RemoveOtherManagedFiles,
-    WriteFile, WriteManagedFile,
+    FileContent, NamedFile, ReadFile, ReadFiles, ReadProgramOutput, ReadTypedDocuments,
+    RemoveOtherManagedFiles, Variable, WriteFile, WriteManagedFile,
 };
 use crate::types::script_set::ScriptSet;
 use crate::util::installed_file::{installed_file, installed_script, InstalledFile, Origin};
-use crate::util::shell_block::{with_block, without_block, WrongBlock};
+use crate::util::shell_block::{with_block, without_block, Edit, MissingMark};
 
 const COMMON_SHELL_FILES: [&str; 3] = [".bash_profile", ".bashrc", ".zshrc"];
+
+const FIRST_SYSTEM_COMMAND: &str = r#"for name; do
+  if command -v "$name" > /dev/null; then
+    echo "$name"
+    exit 0
+  fi
+done
+exit 3"#;
+
+const NO_SYSTEM_COMMAND: i32 = 3;
+
+const SYSTEM_DIRECTORIES: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
 
 const MODE_OF_NEW_FILES: u32 = 0o644;
 
@@ -89,6 +101,8 @@ impl MachineMethods for MachineControllerImpl {
             }
         }
 
+        refuse_a_file_below_a_file(&set_of_path)?;
+
         let shell_file = used_shell_file.as_deref();
 
         if let Some((path, set)) = shell_file.and_then(|path| set_of_path.get_key_value(path)) {
@@ -111,6 +125,24 @@ impl MachineMethods for MachineControllerImpl {
     }
 }
 
+fn refuse_a_file_below_a_file(
+    set_of_path: &BTreeMap<String, String>,
+) -> Result<(), ControllerError> {
+    for (path, set) in set_of_path {
+        for (end, _) in path.match_indices('/') {
+            let parent = &path[..end];
+
+            if let Some(other) = set_of_path.get(parent) {
+                return Err(ControllerError::invalid_file(format!(
+                    "{set}: cannot install ~/{path}, because {other} installs a file at ~/{parent}"
+                )));
+            }
+        }
+    }
+
+    Ok(())
+}
+
 fn owner_of_files(repository: &Repository) -> String {
     format!("repository \"{}\"", repository.namespace)
 }
@@ -126,9 +158,10 @@ fn change_shell_files(
         let known = read_home_file(ports, path).unwrap_or(unreadable_file_without_a_block);
 
         if let Some(text) = known.as_ref().and_then(text_of) {
-            let new = without_block(text).map_err(|wrong| wrong_shell_file(path, &wrong))?;
+            let new = without_block(text).map_err(|missing| missing_mark(path, &missing))?;
 
-            change_shell_file(path, new, known, changes)?;
+            announce_edits("remove", path, &new.edits, changes);
+            change_shell_file(path, new.text, known, changes)?;
         }
     }
 
@@ -140,9 +173,10 @@ fn change_shell_files(
                 ControllerError::invalid_file(format!("~/{path}: the file is not UTF-8"))
             })?,
         };
-        let new = with_block(text).map_err(|wrong| wrong_shell_file(path, &wrong))?;
+        let new = with_block(text).map_err(|missing| missing_mark(path, &missing))?;
 
-        change_shell_file(path, new, known, changes)?;
+        announce_edits("overwrite", path, &new.edits, changes);
+        change_shell_file(path, new.text, known, changes)?;
     }
 
     Ok(())
@@ -189,8 +223,27 @@ fn change_shell_file(
     Ok(())
 }
 
-fn wrong_shell_file(path: &str, wrong: &WrongBlock) -> ControllerError {
-    ControllerError::invalid_file(format!("~/{path}:{}: {}", wrong.line, wrong.message))
+fn announce_edits(action: &str, path: &str, edits: &[Edit], changes: &mut MachineChanges) {
+    for Edit { line, lost } in edits {
+        match lost {
+            Some(lost) => {
+                changes.announce(format!("error: ~/{path}:{line}: this line was edited, but vib manages this block. To keep the line, move it outside of the block first"));
+                changes.announce(format!("{action} the block of vib in ~/{path}, line {line} was edited and gets lost: {lost}"));
+            }
+            None => {
+                changes.announce(format!(
+                    "error: ~/{path}:{line}: this block was edited, but vib manages this block"
+                ));
+                changes.announce(format!("{action} the block of vib in ~/{path}"));
+            }
+        }
+    }
+}
+
+fn missing_mark(path: &str, missing: &MissingMark) -> ControllerError {
+    let MissingMark { line, mark } = missing;
+
+    ControllerError::invalid_file(format!("~/{path}:{line}: missing \"{mark}\", delete the other lines of the vib block and run vib sync again"))
 }
 
 fn during(repository: &Repository) -> impl Fn(Cause) -> Cause + '_ {
@@ -239,6 +292,7 @@ fn files_of(
             }
             Resource::ScriptSet(set) => {
                 let directory = format!("{namespace}/scripts/{}", set.metadata.name);
+                refuse_a_hidden_system_command(ports, set, &document.path)?;
 
                 scripts_of(set, &directory, &files_in(&directory)?)
             }
@@ -256,6 +310,48 @@ fn files_of(
     }
 
     Ok(found)
+}
+
+fn refuse_a_hidden_system_command(
+    ports: &MachinePorts,
+    set: &ScriptSet,
+    path: &str,
+) -> Result<(), ControllerError> {
+    let names: Vec<String> = set
+        .spec
+        .scripts
+        .iter()
+        .filter(|script| script.replaces_system_command != Some(true))
+        .map(|script| script.name.clone())
+        .collect();
+
+    if names.is_empty() {
+        return Ok(());
+    }
+
+    let program = ["-c", FIRST_SYSTEM_COMMAND, "sh"].map(String::from);
+    let output = ports
+        .reads
+        .read_output_of_shell_program(ReadProgramOutput {
+            arguments: program.into_iter().chain(names).collect(),
+            environment: vec![Variable {
+                name: "PATH".to_string(),
+                value: SYSTEM_DIRECTORIES.to_string(),
+            }],
+        })?;
+
+    if output.exit_code == NO_SYSTEM_COMMAND {
+        return Ok(());
+    }
+
+    let printed = String::from_utf8_lossy(&output.stdout);
+    let hidden = printed.trim_end();
+
+    if output.exit_code != 0 || hidden.is_empty() {
+        return Err(ControllerError::broken_shell());
+    }
+
+    Err(ControllerError::invalid_file(format!("{path}: script \"{hidden}\" would hide the system command {hidden}, rename it or add replacesSystemCommand: true")))
 }
 
 fn scripts_of(

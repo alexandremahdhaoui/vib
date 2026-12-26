@@ -763,7 +763,7 @@ fn refuse_a_file_of_somebody_else(
     match recorded {
         None => Err(Cause::new(format!("{TOOL} did not write {place}"))),
         Some(recorded) if recorded != current => Err(Cause::new(format!(
-            "{place} was edited after {TOOL} wrote it"
+            "{place} was edited after {TOOL} wrote it. Save your edits in another file, delete this file and start the command again"
         ))),
         Some(_) => Ok(()),
     }

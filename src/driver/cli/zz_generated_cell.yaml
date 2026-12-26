@@ -12,6 +12,25 @@ provides:
       - repositories
       preview: sync
     - arguments:
+      - name
+      - file
+      calls: Resource.edit
+      description: Open a resource or one of its files in your editor and lint your
+        repository afterwards
+      input:
+      - name
+      - file
+      - defaultNamespace
+      - namespace
+      - repositories
+      name: edit
+      parameters:
+      - defaultNamespace
+      - file
+      - name
+      - namespace
+      - repositories
+    - arguments:
       - kind
       - names
       calls: Resource.get
@@ -99,6 +118,11 @@ provides:
       defaultNamespace:
         default: ""
         description: Namespace to use if you do not set --namespace
+        type: string
+      file:
+        default: ""
+        description: File of the script set or file set, or the YAML file of the resource
+          if you give no file
         type: string
       kind:
         default: ""

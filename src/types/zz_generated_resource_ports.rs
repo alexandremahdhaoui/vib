@@ -5,4 +5,5 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResourceSettings {
     pub data_dir: PathBuf,
+    pub shell_program: PathBuf,
 }

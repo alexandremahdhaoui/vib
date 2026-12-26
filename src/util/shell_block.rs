@@ -25,37 +25,71 @@ const START: &str = "# >>> vib >>>";
 const END: &str = "# <<< vib <<<";
 
 #[derive(Debug, PartialEq)]
-pub struct WrongBlock {
+pub struct MissingMark {
     pub line: usize,
-    pub message: String,
+    pub mark: &'static str,
 }
 
-pub fn with_block(text: &str) -> Result<String, WrongBlock> {
+#[derive(Debug, PartialEq)]
+pub struct Edit {
+    pub line: usize,
+    pub lost: Option<String>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct NewText {
+    pub text: String,
+    pub edits: Vec<Edit>,
+}
+
+struct Block {
+    lines: RangeInclusive<usize>,
+    edits: Vec<Edit>,
+}
+
+pub fn with_block(text: &str) -> Result<NewText, MissingMark> {
     let blocks = blocks_in(text)?;
 
-    if let Some((_, others)) = blocks.split_first() {
-        return Ok(without_lines(text, others));
+    if !blocks.is_empty() {
+        return Ok(rewritten(text, blocks, true));
     }
 
     let is_complete = text.is_empty() || text.ends_with('\n');
     let line_end = if is_complete { "" } else { "\n" };
 
-    Ok(format!("{text}{line_end}{BLOCK}"))
+    Ok(NewText {
+        text: format!("{text}{line_end}{BLOCK}"),
+        edits: Vec::new(),
+    })
 }
 
-pub fn without_block(text: &str) -> Result<String, WrongBlock> {
-    Ok(without_lines(text, &blocks_in(text)?))
+pub fn without_block(text: &str) -> Result<NewText, MissingMark> {
+    Ok(rewritten(text, blocks_in(text)?, false))
 }
 
-fn without_lines(text: &str, removed: &[RangeInclusive<usize>]) -> String {
-    (1..)
-        .zip(text.split_inclusive('\n'))
-        .filter(|(number, _)| !removed.iter().any(|lines| lines.contains(number)))
-        .map(|(_, line)| line)
-        .collect()
+fn rewritten(text: &str, blocks: Vec<Block>, keeps_the_first: bool) -> NewText {
+    let mut new = String::new();
+
+    for (number, line) in (1..).zip(text.split_inclusive('\n')) {
+        let block = blocks
+            .iter()
+            .position(|block| block.lines.contains(&number));
+
+        match block {
+            None => new.push_str(line),
+            Some(0) if keeps_the_first && blocks[0].edits.is_empty() => new.push_str(line),
+            Some(0) if keeps_the_first && number == *blocks[0].lines.start() => new.push_str(BLOCK),
+            Some(_) => {}
+        }
+    }
+
+    NewText {
+        text: new,
+        edits: blocks.into_iter().flat_map(|block| block.edits).collect(),
+    }
 }
 
-fn blocks_in(text: &str) -> Result<Vec<RangeInclusive<usize>>, WrongBlock> {
+fn blocks_in(text: &str) -> Result<Vec<Block>, MissingMark> {
     let mut blocks = Vec::new();
     let mut start = None;
 
@@ -64,12 +98,16 @@ fn blocks_in(text: &str) -> Result<Vec<RangeInclusive<usize>>, WrongBlock> {
         let is_end = line.starts_with(END);
 
         match start {
-            Some(open) if is_start => return Err(incomplete(open, END)),
-            None if is_end => return Err(incomplete(number, START)),
+            Some(line) if is_start => return Err(MissingMark { line, mark: END }),
+            None if is_end => {
+                return Err(MissingMark {
+                    line: number,
+                    mark: START,
+                })
+            }
             None if is_start => start = Some(number),
             Some(open) if is_end => {
-                refuse_an_edit(text, open, number)?;
-                blocks.push(open..=number);
+                blocks.push(block_at(text, open..=number));
                 start = None;
             }
             _ => {}
@@ -77,48 +115,50 @@ fn blocks_in(text: &str) -> Result<Vec<RangeInclusive<usize>>, WrongBlock> {
     }
 
     match start {
-        Some(open) => Err(incomplete(open, END)),
+        Some(line) => Err(MissingMark { line, mark: END }),
         None => Ok(blocks),
     }
 }
 
-fn incomplete(line: usize, missing: &str) -> WrongBlock {
-    WrongBlock {
-        line,
-        message: format!(
-            "missing \"{missing}\", delete the other lines of the vib block and run vib sync again"
-        ),
-    }
-}
+fn block_at(text: &str, lines: RangeInclusive<usize>) -> Block {
+    let start = *lines.start();
+    let present: Vec<&str> = text
+        .split('\n')
+        .skip(start - 1)
+        .take(lines.clone().count())
+        .collect();
+    let expected: Vec<&str> = BLOCK.lines().collect();
 
-fn refuse_an_edit(text: &str, start: usize, end: usize) -> Result<(), WrongBlock> {
-    let present = text.split('\n').skip(start - 1).take(end + 1 - start);
-    let mut expected = BLOCK.lines();
+    let mut edits: Vec<Edit> = (start..)
+        .zip(&present)
+        .map(|(line, text)| (line, text.trim_end_matches('\r')))
+        .filter(|(_, text)| !expected.contains(text))
+        .map(|(line, text)| Edit {
+            line,
+            lost: Some(text.to_string()),
+        })
+        .collect();
 
-    for (number, line) in (start..).zip(present) {
-        if expected.next() != Some(line) {
-            return Err(edited(number, start, end));
-        }
+    if edits.is_empty() && present != expected {
+        edits.push(Edit {
+            line: start,
+            lost: None,
+        });
     }
 
-    match expected.next() {
-        Some(_) => Err(edited(end, start, end)),
-        None => Ok(()),
-    }
-}
-
-fn edited(line: usize, start: usize, end: usize) -> WrongBlock {
-    WrongBlock {
-        line,
-        message: format!(
-            "the vib block was edited, delete lines {start} to {end} and run vib sync again"
-        ),
-    }
+    Block { lines, edits }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn unedited(text: impl Into<String>) -> NewText {
+        NewText {
+            text: text.into(),
+            edits: Vec::new(),
+        }
+    }
 
     #[test]
     fn the_block_goes_to_the_end_and_a_second_call_changes_nothing() {
@@ -127,10 +167,8 @@ mod tests {
             ("a\n", format!("a\n{BLOCK}")),
             ("a", format!("a\n{BLOCK}")),
         ] {
-            let once = with_block(text).unwrap();
-
-            assert_eq!(once, expected);
-            assert_eq!(with_block(&once).unwrap(), once);
+            assert_eq!(with_block(text), Ok(unedited(expected.clone())));
+            assert_eq!(with_block(&expected), Ok(unedited(expected)));
         }
     }
 
@@ -138,32 +176,46 @@ mod tests {
     fn a_second_block_disappears_and_every_other_line_stays() {
         let text = format!("a\n{BLOCK}b\n{BLOCK}c");
 
-        assert_eq!(with_block(&text).unwrap(), format!("a\n{BLOCK}b\nc"));
-        assert_eq!(without_block(&text).unwrap(), "a\nb\nc");
+        assert_eq!(with_block(&text), Ok(unedited(format!("a\n{BLOCK}b\nc"))));
+        assert_eq!(without_block(&text), Ok(unedited("a\nb\nc")));
     }
 
     #[test]
     fn a_file_without_a_block_keeps_every_byte() {
         for text in ["", "a", "a\r\nb\n\n"] {
-            assert_eq!(without_block(text).unwrap(), text);
+            assert_eq!(without_block(text), Ok(unedited(text)));
         }
     }
 
     #[test]
-    fn an_edited_block_is_refused_with_its_line() {
-        let start_and_end =
-            "# >>> vib >>> managed by vib, run \"vib setup\" to change this block\n# <<< vib <<<\n";
+    fn an_edited_block_gets_the_right_text_and_each_lost_line_is_named() {
+        let end_only = BLOCK.lines().last().unwrap();
+        let without_the_middle = format!("{}\n{end_only}\n", BLOCK.lines().next().unwrap());
 
-        for (text, line) in [
-            (BLOCK.replace(" render", " render | grep -v gs"), 3),
-            (BLOCK.replace("fi\n", "fi\nalias a=b\n"), 5),
-            (BLOCK.replace('\n', "\r\n"), 1),
-            (start_and_end.to_string(), 2),
+        for (block, lost) in [
+            (
+                BLOCK.replace("fi\n", "export EDITOR=vim\nfi\nalias a=b\n"),
+                vec![(5, Some("export EDITOR=vim")), (7, Some("alias a=b"))],
+            ),
+            (BLOCK.replace('\n', "\r\n"), vec![(2, None)]),
+            (without_the_middle, vec![(2, None)]),
         ] {
-            let refused = with_block(&text).unwrap_err();
+            let text = format!("before\n{block}after\n");
+            let edits: Vec<Edit> = lost
+                .into_iter()
+                .map(|(line, lost)| Edit {
+                    line,
+                    lost: lost.map(String::from),
+                })
+                .collect();
 
-            assert_eq!(refused.line, line, "{text}");
-            assert_eq!(without_block(&text).unwrap_err(), refused);
+            let repaired = with_block(&text).unwrap();
+            assert_eq!(repaired.text, format!("before\n{BLOCK}after\n"));
+            assert_eq!(repaired.edits, edits);
+
+            let removed = without_block(&text).unwrap();
+            assert_eq!(removed.text, "before\nafter\n");
+            assert_eq!(removed.edits, edits);
         }
     }
 
@@ -173,17 +225,12 @@ mod tests {
         let end = "a\n# <<< vib <<<\n";
         let two_starts = format!("# >>> vib >>> x\n{BLOCK}");
 
-        for (text, line, missing) in [
+        for (text, line, mark) in [
             (start, 2, END),
             (end, 2, START),
             (two_starts.as_str(), 1, END),
         ] {
-            let refused = with_block(text).unwrap_err();
-
-            assert_eq!(refused.line, line);
-            assert!(refused
-                .message
-                .starts_with(&format!("missing \"{missing}\"")));
+            assert_eq!(with_block(text), Err(MissingMark { line, mark }));
         }
     }
 }

@@ -4,4 +4,5 @@
 pub struct Script {
     pub description: String,
     pub name: String,
+    pub replaces_system_command: Option<bool>,
 }

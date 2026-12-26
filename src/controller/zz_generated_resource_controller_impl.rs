@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::controller::ControllerError;
 use crate::controller::ResourceController;
 use crate::port::resource_reads::ResourceReads;
+use crate::types::edited_resource::EditedResource;
 use crate::types::found_line::FoundLine;
 use crate::types::query::Query;
 use crate::types::resource::Resource;
@@ -17,6 +18,7 @@ pub struct ResourcePorts<'a> {
 }
 
 pub trait ResourceMethods {
+    fn edit(&self, ports: &ResourcePorts, input: EditedResource) -> Result<Text, ControllerError>;
     fn get(&self, ports: &ResourcePorts, input: Query) -> Result<Vec<Resource>, ControllerError>;
     fn grep(&self, ports: &ResourcePorts, input: Search)
         -> Result<Vec<FoundLine>, ControllerError>;
@@ -49,6 +51,10 @@ impl ResourceControllerWithPorts {
 }
 
 impl ResourceController for ResourceControllerWithPorts {
+    fn edit(&self, input: EditedResource) -> Result<Text, ControllerError> {
+        self.call(|ports| ResourceMethods::edit(&ResourceControllerImpl, ports, input))
+    }
+
     fn get(&self, input: Query) -> Result<Vec<Resource>, ControllerError> {
         self.call(|ports| ResourceMethods::get(&ResourceControllerImpl, ports, input))
     }

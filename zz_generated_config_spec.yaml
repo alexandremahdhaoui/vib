@@ -18,6 +18,7 @@ components:
           type: string
           x-commands:
           - diff
+          - edit
           - get
           - grep
           - render
@@ -32,12 +33,23 @@ components:
           type: string
           x-commands:
           - diff
+          - edit
           - get
           - grep
           - render
           - sync
           x-env: VIB_DEFAULT_NAMESPACE
           x-general: true
+        file:
+          default: ""
+          description: File of the script set or file set, or the YAML file of the
+            resource if you give no file
+          type: string
+          x-argument-of:
+          - edit
+          x-commands:
+          - edit
+          x-env: VIB_FILE
         handles:
           description: Print the type of this file instead of starting the server.
             Exits with 1 if the server does not support the file
@@ -71,8 +83,10 @@ components:
           description: Name of the resource
           type: string
           x-argument-of:
+          - edit
           - render
           x-commands:
+          - edit
           - render
           x-env: VIB_NAME
         names:
@@ -92,6 +106,7 @@ components:
           type: string
           x-commands:
           - diff
+          - edit
           - get
           - grep
           - render
@@ -137,10 +152,28 @@ components:
           - lsp
           - lint
           - diff
+          - edit
           - get
           - grep
           - render
           - sync
+          x-general: true
+        shellProgram:
+          default: sh
+          description: Shell that starts your editor, lists the files of a set and
+            finds system commands
+          minLength: 1
+          type: string
+          x-commands:
+          - diff
+          - edit
+          - get
+          - grep
+          - render
+          - sync
+          - lsp
+          - lint
+          x-env: VIB_SHELL_PROGRAM
           x-general: true
         stateDir:
           default: '{homeDir}/.local/state/vib'
@@ -150,6 +183,7 @@ components:
           type: string
           x-commands:
           - diff
+          - edit
           - get
           - grep
           - render
@@ -163,6 +197,7 @@ components:
       type: object
       x-commands:
       - diff
+      - edit
       - get
       - grep
       - render

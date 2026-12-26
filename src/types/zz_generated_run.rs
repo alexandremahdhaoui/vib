@@ -15,11 +15,35 @@ pub struct NamedFile {
     pub content: Vec<u8>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProgramOutput {
+    pub exit_code: i32,
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypedDocument<T> {
     pub path: String,
     pub text: std::sync::Arc<str>,
     pub document: T,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Variable {
+    pub name: String,
+    pub value: String,
+}
+
+impl std::fmt::Debug for Variable {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "Variable({} with a hidden value)", self.name)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditFile {
+    pub path: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +54,12 @@ pub struct ReadFile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadFiles {
     pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadProgramOutput {
+    pub arguments: Vec<String>,
+    pub environment: Vec<Variable>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,6 +109,7 @@ pub struct WriteManagedFileChange {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
+    Announcement(String),
     RemoveOtherManagedFiles(RemoveOtherManagedFilesChange),
     WriteFile(WriteFileChange),
     WriteManagedFile(WriteManagedFileChange),
@@ -96,6 +127,14 @@ pub struct ShownChange {
 }
 
 impl ShownChange {
+    pub fn announcement(text: impl Into<String>) -> Self {
+        Self::without_content(text, String::new())
+    }
+
+    pub fn is_announcement(&self) -> bool {
+        self.target.is_empty()
+    }
+
     pub fn without_content(action: impl Into<String>, target: impl Into<String>) -> Self {
         Self {
             action: action.into(),
