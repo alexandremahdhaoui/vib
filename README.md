@@ -76,8 +76,8 @@ There are five kinds of resources.
 | `Profile` | The sets for one type of machine |
 | `Resolver` | A template that turns a name and a value into shell code |
 
-`NAME` is the name of the set. vib checks script sets and file sets, but does not
-install their files yet.
+`NAME` is the name of the set. Today, `vib lint` and your editor check script sets
+and file sets. A later version of vib will install their files.
 
 Your repository is a directory in `~/.local/share/vib`. The name of that directory
 is called the namespace. The following example creates an expression set and a

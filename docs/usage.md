@@ -16,6 +16,9 @@ No command changes your files yet.
 `KIND` is `expressionset`, `fileset`, `profile`, `resolver` or `scriptset`. You can
 write it in upper or lower case.
 
+Today, `vib lint` and your editor check script sets and file sets. A later version of
+vib will install their files. `vib render` prints only profiles and expression sets.
+
 `vib get` prints a table by default. Use `--output` to get `json`, `yaml` or `name`
 instead. If you give exactly one name, `json` and `yaml` print a single object.
 Otherwise they print a list.

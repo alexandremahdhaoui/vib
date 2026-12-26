@@ -17,7 +17,7 @@ kind: vectors
 version: 0.1.0
 description: The end to end cases of vib. The stage e2e runs the program inside bubblewrap.
 language: rust
-generator: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/vectors-rust@v0.62.0
+generator: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/vectors-rust@v0.63.0
 wiring:
   specPath: ./cases.yaml
 generate:
