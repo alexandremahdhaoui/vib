@@ -66,10 +66,11 @@ examples/resources/git.yaml:35:    - gP: git push
 
 ## Getting started
 
-There are five kinds of resources.
+There are six kinds of resources.
 
 | Kind | Description |
 |---|---|
+| `DocSet` | Your notes. The files are in `docs/NAME`, and vib never copies them |
 | `ExpressionSet` | A list of names and values, for example aliases |
 | `ScriptSet` | Scripts for `~/.local/bin`. The files are in `scripts/NAME` |
 | `FileSet` | Files for your home directory. The files are in `files/NAME` |

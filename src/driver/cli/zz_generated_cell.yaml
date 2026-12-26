@@ -64,7 +64,7 @@ provides:
     - arguments:
       - pattern
       calls: Resource.grep
-      description: Search resource files with a regular expression
+      description: Search resource files, scripts and notes with a regular expression
       input:
       - pattern
       - defaultNamespace

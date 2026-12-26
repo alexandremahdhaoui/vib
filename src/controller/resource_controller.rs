@@ -37,16 +37,11 @@ use crate::util::resource_mistakes::{mistakes_in, BUILT_IN_RESOLVERS, SYSTEM_NAM
 use crate::util::resource_text::{read, ResourceText};
 use crate::util::shell_text::filled_template;
 use crate::util::written_resource::{
-    group_of, readable, resources_written_in, same_name, WrittenResource,
+    doc_set_in_a_profile, group_of, readable, resources_written_in, same_name, WrittenResource,
+    KINDS,
 };
 
-const KINDS: [&str; 5] = [
-    "expressionset",
-    "fileset",
-    "profile",
-    "resolver",
-    "scriptset",
-];
+const DIRECTORIES_WITH_TEXT: [&str; 2] = ["docs", "scripts"];
 
 pub(super) struct Store {
     namespace: String,
@@ -72,6 +67,7 @@ impl ResourceMethods for ResourceControllerImpl {
         )?;
         let resource = resource_to_edit(ports, namespace, &input.name)?;
         let directory = match resource.kind.as_str() {
+            "docset" => "docs",
             "fileset" => "files",
             "scriptset" => "scripts",
             _ if input.file.is_empty() => "",
@@ -94,12 +90,13 @@ impl ResourceMethods for ResourceControllerImpl {
         self.store(ports, namespace)?;
 
         let next = match resource.kind.as_str() {
-            "expressionset" | "resolver" => "open a new shell to use your changes",
-            _ => "run vib sync to install your changes",
+            "docset" => "",
+            "expressionset" | "resolver" => ", open a new shell to use your changes",
+            _ => ", run vib sync to install your changes",
         };
 
         Ok(Text {
-            text: format!("Edited {path}, {next}"),
+            text: format!("Edited {path}{next}"),
         })
     }
 
@@ -140,8 +137,13 @@ impl ResourceMethods for ResourceControllerImpl {
             &input.default_namespace,
             &input.repositories,
         )?;
-        let store = self.store(ports, namespace)?;
-        let lines = store.texts.iter().flat_map(|(path, text)| {
+        let mut texts = self.store(ports, namespace)?.texts;
+
+        for directory in DIRECTORIES_WITH_TEXT {
+            texts.extend(texts_below(ports, &format!("{namespace}/{directory}"))?);
+        }
+
+        let lines = texts.iter().flat_map(|(path, text)| {
             (1..).zip(text.lines()).map(|(line, text)| FoundLine {
                 path: path.clone(),
                 line,
@@ -162,7 +164,7 @@ impl ResourceMethods for ResourceControllerImpl {
                 return Err(ControllerError::missing_name(kind));
             }
             "expressionset" | "profile" => {}
-            "fileset" | "resolver" | "scriptset" => {
+            "docset" | "fileset" | "resolver" | "scriptset" => {
                 return Err(ControllerError::no_shell_code(readable(&kind)));
             }
             _ => return Err(ControllerError::unknown_kind(input.kind)),
@@ -339,7 +341,8 @@ impl Store {
 
         references
             .map(|reference| {
-                self.documents
+                let set = self
+                    .documents
                     .iter()
                     .filter(|_| reference.namespace.is_none())
                     .find(|document| {
@@ -347,7 +350,15 @@ impl Store {
 
                         name == reference.name && group_of(kind) == "set"
                     })
-                    .ok_or_else(|| self.not_found("set", &reference.name, Some(path)))
+                    .ok_or_else(|| self.not_found("set", &reference.name, Some(path)))?;
+
+                if let Resource::DocSet(_) = set.document {
+                    let reason = doc_set_in_a_profile(&reference.name);
+
+                    return Err(ControllerError::invalid_file(format!("{path}: {reason}")));
+                }
+
+                Ok(set)
             })
             .collect()
     }
@@ -447,6 +458,22 @@ impl Form<'_> {
     }
 }
 
+fn texts_below(
+    ports: &ResourcePorts,
+    directory: &str,
+) -> Result<Vec<(String, Arc<str>)>, ControllerError> {
+    let files = ports.reads.read_files_in_data_dir(ReadFiles {
+        path: directory.to_string(),
+    })?;
+    let texts = files.unwrap_or_default().into_iter().filter_map(|file| {
+        let text = String::from_utf8(file.content).ok()?;
+
+        Some((format!("{directory}/{}", file.path), Arc::from(text)))
+    });
+
+    Ok(texts.collect())
+}
+
 fn resource_to_edit(
     ports: &ResourcePorts,
     namespace: &str,
@@ -491,13 +518,11 @@ fn resource_to_edit(
         .find_map(|(path, text)| Some((path, text.syntax_mistake.as_ref()?)));
 
     match broken {
-        Some((path, mistake)) if suggestion.is_empty() => {
-            Err(ControllerError::invalid_file(format!(
-                "{path}:{}:{}: {}",
-                mistake.place.line, mistake.place.column, mistake.message
-            )))
-        }
-        _ => Err(ControllerError::resource_not_found(
+        Some((path, mistake)) => Err(ControllerError::invalid_file(format!(
+            "{path}:{}:{}: {}",
+            mistake.place.line, mistake.place.column, mistake.message
+        ))),
+        None => Err(ControllerError::resource_not_found(
             "resource", name, namespace, suggestion,
         )),
     }
@@ -535,6 +560,7 @@ pub(super) fn chosen<'a>(
 
 fn identity(resource: &Resource) -> (&'static str, &str) {
     match resource {
+        Resource::DocSet(set) => ("docset", &set.metadata.name),
         Resource::ExpressionSet(set) => ("expressionset", &set.metadata.name),
         Resource::FileSet(set) => ("fileset", &set.metadata.name),
         Resource::Profile(profile) => ("profile", &profile.metadata.name),
@@ -681,6 +707,9 @@ mod tests {
         text: &'static str,
     ) -> ResourceControllerWithPorts {
         let mut reads = MockResourceReads::new();
+        reads
+            .expect_read_files_in_data_dir()
+            .returning(|_| Ok(None));
 
         for (namespace, resources) in repositories {
             reads
@@ -921,7 +950,7 @@ mod tests {
             (
                 vec![],
                 "Aliases",
-                "unknown kind \"Aliases\", expected expressionset, fileset, profile, resolver or scriptset",
+                "unknown kind \"Aliases\", expected docset, expressionset, fileset, profile, resolver or scriptset",
             ),
             (
                 vec![],

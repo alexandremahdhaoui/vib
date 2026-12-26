@@ -19,7 +19,7 @@ use rust_lsp_common::types::document::Place;
 use super::near_word::suggestion;
 use super::resource_text::{Entry, Reference, Resource, Spec, Template, Word};
 use super::shell_text::{double_quoted, filled_template, open_function_body};
-use super::written_resource::{group_of, same_name, WrittenResource};
+use super::written_resource::{doc_set_in_a_profile, group_of, same_name, WrittenResource, KINDS};
 
 pub const SYSTEM_NAMESPACE: &str = "vib-system";
 
@@ -112,6 +112,7 @@ pub fn sets_with_files_in(resources: &[Resource]) -> Vec<SetWithFiles<'_>> {
     let sets = resources.iter().filter_map(|resource| {
         let name = resource.name.as_ref()?;
         let (directory, scripts) = match resource.kind.as_str() {
+            "DocSet" => ("docs", None),
             "FileSet" => ("files", None),
             "ScriptSet" => ("scripts", Some(resource.spec.scripts.as_slice())),
             _ => return None,
@@ -229,17 +230,28 @@ fn unknown_name(
     reference: &Reference,
     written: &[WrittenResource],
 ) -> Option<Mistake> {
-    let known: BTreeSet<&str> = written
-        .iter()
-        .filter(|resource| group_of(&resource.kind) == group)
-        .map(|resource| resource.name.as_str())
-        .collect();
     let name = &reference.name;
+    let of_the_group = || {
+        written
+            .iter()
+            .filter(|resource| group_of(&resource.kind) == group)
+    };
+    let found = of_the_group().find(|resource| resource.name == name.value);
 
-    if reference.namespace.is_some() || known.contains(name.value.as_str()) {
-        return None;
+    match found {
+        _ if reference.namespace.is_some() => return None,
+        Some(set) if set.kind == "docset" => {
+            let message = doc_set_in_a_profile(&name.value);
+
+            return Some(mistake_at(name, "doc-set-in-profile", message));
+        }
+        Some(_) => return None,
+        None => {}
     }
 
+    let known: BTreeSet<&str> = of_the_group()
+        .map(|resource| resource.name.as_str())
+        .collect();
     let suggestion = suggestion(&name.value, known);
     let message = format!("cannot find {group} \"{}\"{suggestion}", name.value);
 
@@ -249,12 +261,31 @@ fn unknown_name(
 pub fn mistakes_in(resources: &[Resource]) -> Vec<Mistake> {
     let mut found: Vec<Mistake> = resources
         .iter()
-        .flat_map(|resource| mistakes_of(&resource.spec))
+        .flat_map(|resource| {
+            let mut found = mistakes_of(&resource.spec);
+            found.extend(reserved_name(resource));
+
+            found
+        })
         .collect();
 
     found.sort_by_key(|mistake| (mistake.line, mistake.column));
 
     found
+}
+
+fn reserved_name(resource: &Resource) -> Option<Mistake> {
+    let name = resource.name.as_ref()?;
+    let is_a_kind = KINDS.contains(&name.value.as_str());
+
+    (resource.kind.ends_with("Set") && is_a_kind).then(|| {
+        let message = format!(
+            "cannot use the name \"{}\" for a set, because it is the name of a kind",
+            name.value
+        );
+
+        mistake_at(name, "reserved-name", message)
+    })
 }
 
 fn mistakes_of(spec: &Spec) -> Vec<Mistake> {

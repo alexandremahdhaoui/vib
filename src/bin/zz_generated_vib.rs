@@ -146,7 +146,7 @@ static PROGRAM: Program = Program {
         },
         Command {
             name: "grep",
-            about: "Search resource files with a regular expression",
+            about: "Search resource files, scripts and notes with a regular expression",
             arguments: &[
                 Argument {
                     name: "pattern",

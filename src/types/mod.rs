@@ -7,6 +7,7 @@
 )]
 
 pub mod zz_generated_choices;
+pub mod zz_generated_doc_set;
 pub mod zz_generated_document;
 pub mod zz_generated_edited_resource;
 pub mod zz_generated_expression_set;
@@ -42,6 +43,8 @@ pub mod zz_generated_text;
 pub mod zz_generated_validation_ports;
 
 pub use zz_generated_choices as choices;
+
+pub use zz_generated_doc_set as doc_set;
 
 pub use zz_generated_document as document;
 

@@ -11,17 +11,18 @@ you set neither.
 | `vib render` | Print the shell code of all profiles in your config file |
 | `vib render KIND NAME` | Print the shell code of one profile or expression set |
 | `vib get KIND [NAME]...` | List resources of one kind, sorted by name |
-| `vib grep PATTERN` | Search resource files with a regular expression |
+| `vib grep PATTERN` | Search your resource files, scripts and notes with a regular expression |
 | `vib lint DIRECTORY` | Check the files of one repository, or of all repositories in a directory |
 | `vib lsp` | Start the language server. Your editor runs this command |
 | `vib setup` | Write the config file and do everything that `vib sync` does |
 | `vib sync` | Install the scripts and files of all profiles in your config file, and remove the ones that no profile uses anymore |
 | `vib diff` | Show the changes of `vib sync` and change nothing |
 | `vib edit NAME` | Open the YAML file of a resource in your editor and report invalid resources afterwards |
-| `vib edit NAME FILE` | Open one file of a script set or file set, for example `vib edit common morning` |
+| `vib edit NAME FILE` | Open one file of a script set, file set or doc set, for example `vib edit common morning` |
 
-`KIND` is `expressionset`, `profile` or `resolver`. You can write it in upper or
-lower case.
+`KIND` is `docset`, `expressionset`, `fileset`, `profile`, `resolver` or `scriptset`. You
+can write it in upper or lower case. `vib render` accepts only `expressionset` and
+`profile`.
 
 `vib get` prints a table by default. Use `--output` to get `json`, `yaml` or `name`
 instead. If you give exactly one name, `json` and `yaml` print a single object.
@@ -113,6 +114,22 @@ A repository can only use its own resources and the built-in resolvers. If a
 profile refers to an expression set from another namespace, `vib lint` reports an
 error, and the other commands stop. To fix it, copy the expression set into your
 repository and remove `namespace` from the reference.
+
+## Notes
+
+A `DocSet` is a directory of notes. vib reads the notes and never copies them to your
+home directory, so a profile cannot list a `DocSet`. Write this resource and put your
+notes into `docs/notes`:
+
+```yaml
+apiVersion: vib.amahdha.com/v1alpha1
+kind: DocSet
+metadata:
+  name: notes
+```
+
+`vib edit notes todo.md` opens the note `docs/notes/todo.md` in your editor, and
+`vib grep` finds its lines.
 
 ## Installed files
 

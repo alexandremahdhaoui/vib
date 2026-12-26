@@ -68,7 +68,7 @@ impl ControllerError {
     ) -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
-            message: format!("cannot use a file name with the {} \"{}\", only a file set or a script set contains files", escaped(&kind), escaped(&name)),
+            message: format!("cannot use a file name with the {} \"{}\", only a doc set, a file set or a script set contains files", escaped(&kind), escaped(&name)),
         })
     }
 
@@ -120,9 +120,7 @@ impl ControllerError {
     pub fn missing_kind() -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
-            message:
-                "missing kind, expected expressionset, fileset, profile, resolver or scriptset"
-                    .to_string(),
+            message: "missing kind, expected docset, expressionset, fileset, profile, resolver or scriptset".to_string(),
         })
     }
 
@@ -215,7 +213,7 @@ impl ControllerError {
     pub fn unknown_kind(kind: impl std::fmt::Display) -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
-            message: format!("unknown kind \"{}\", expected expressionset, fileset, profile, resolver or scriptset", escaped(&kind)),
+            message: format!("unknown kind \"{}\", expected docset, expressionset, fileset, profile, resolver or scriptset", escaped(&kind)),
         })
     }
 

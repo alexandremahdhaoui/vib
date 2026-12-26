@@ -34,10 +34,21 @@ pub fn resources_written_in(path: &str, resources: &[Resource]) -> Vec<WrittenRe
         .collect()
 }
 
-const KINDS_OF_SETS: [&str; 3] = ["expressionset", "fileset", "scriptset"];
+pub const KINDS: [&str; 6] = [
+    "docset",
+    "expressionset",
+    "fileset",
+    "profile",
+    "resolver",
+    "scriptset",
+];
+
+pub fn doc_set_in_a_profile(name: &str) -> String {
+    format!("cannot use the doc set \"{name}\" in a profile, because vib does not install notes")
+}
 
 pub fn group_of(kind: &str) -> &str {
-    if KINDS_OF_SETS.contains(&kind) {
+    if kind.ends_with("set") {
         "set"
     } else {
         kind
@@ -46,6 +57,7 @@ pub fn group_of(kind: &str) -> &str {
 
 pub fn readable(kind: &str) -> &str {
     match kind {
+        "docset" => "doc set",
         "expressionset" => "expression set",
         "fileset" => "file set",
         "scriptset" => "script set",

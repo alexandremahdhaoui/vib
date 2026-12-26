@@ -185,7 +185,7 @@ errors:
     message: vib setup changes only ~/.config/vib/config.yaml, but your config comes from another file. Start the command without --config-file and VIB_CONFIG_FILE
   fileOfAnotherKind:
     kind: invalid
-    message: cannot use a file name with the {kind} "{name}", only a file set or a script set contains files
+    message: cannot use a file name with the {kind} "{name}", only a doc set, a file set or a script set contains files
   invalidAddress:
     kind: invalid
     message: invalid address "{address}", an address cannot start with -
@@ -203,7 +203,7 @@ errors:
     message: missing {flags}, use vib setup --namespace=NAMESPACE --repository=ADDRESS --profile=PROFILE
   missingKind:
     kind: invalid
-    message: missing kind, expected expressionset, fileset, profile, resolver or scriptset
+    message: missing kind, expected docset, expressionset, fileset, profile, resolver or scriptset
   missingName:
     kind: invalid
     message: missing name of the {kind}, use vib render {kind} NAME
@@ -233,7 +233,7 @@ errors:
     message: cannot add the repository to ~/.config/vib/config.yaml, write each repository as a list entry with namespace, address and profile on separate lines
   unknownKind:
     kind: invalid
-    message: unknown kind "{kind}", expected expressionset, fileset, profile, resolver or scriptset
+    message: unknown kind "{kind}", expected docset, expressionset, fileset, profile, resolver or scriptset
   unreadableDirectory:
     kind: invalid
     message: cannot list the files of {directory}, {reason}

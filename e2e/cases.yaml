@@ -439,6 +439,159 @@ lint_finds_an_unknown_set_and_two_resources_with_one_name:
       {dataDir}/private/resources/laptop.yaml:8:13: cannot find set "tool"
       {dataDir}/private/resources/laptop.yaml:13:9: profile "laptop" is already defined in resources/laptop.yaml
       {dataDir}/private/resources/tools.yaml:4:9: file set "git" has the same name as the expression set in resources/git.yaml, rename one of them
+grep_searches_resources_scripts_and_notes:
+  files:
+    shellProgram: "#!/bin/sh\nunset VISUAL\nEDITOR='sed -i s/milk/bread/'\nexport EDITOR\nexec /bin/sh \"$@\"\n"
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/private/resources/sets.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: DocSet
+      metadata:
+        name: notes
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: shopping
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - buy: echo milk
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: "#"
+        scripts:
+          - name: morning
+            description: Print the tasks of the day
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: common
+          - name: shopping
+    dataDir/private/docs/notes/todo.md: |
+      # Today
+      Buy milk
+    dataDir/private/scripts/common/morning: |
+      #!/bin/sh
+      echo "Drink milk"
+  run:
+    - grep
+    - milk
+  expect:
+    stdout: |
+      private/docs/notes/todo.md:2:Buy milk
+      private/resources/sets.yaml:15:    - buy: echo milk
+      private/scripts/common/morning:2:echo "Drink milk"
+edit_opens_a_note_of_a_doc_set:
+  after: grep_searches_resources_scripts_and_notes
+  run:
+    - edit
+    - notes
+    - todo.md
+  expect:
+    stdout: |
+      Edited private/docs/notes/todo.md
+    files:
+      dataDir/private/docs/notes/todo.md: |
+        # Today
+        Buy bread
+get_lists_a_doc_set:
+  after: grep_searches_resources_scripts_and_notes
+  run:
+    - get
+    - docset
+  expect:
+    stdout: |
+      NAME    KIND
+      notes   DocSet
+render_refuses_a_doc_set:
+  after: grep_searches_resources_scripts_and_notes
+  run:
+    - render
+    - docset
+    - notes
+  expect:
+    exit: 1
+    stderr: |
+      vib: cannot render a doc set, only a profile or an expression set
+sync_refuses_a_doc_set_in_a_profile:
+  after: grep_searches_resources_scripts_and_notes
+  files:
+    dataDir/private/resources/sets.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: DocSet
+      metadata:
+        name: notes
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: notes
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: invalid file private/resources/sets.yaml: cannot use the doc set "notes" in a profile, because vib does not install notes
+lint_finds_each_mistake_with_a_doc_set:
+  files:
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
+    dataDir/private/resources/sets.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: DocSet
+      metadata:
+        name: notes
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: notes
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: DocSet
+      metadata:
+        name: profile
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: notes
+      spec:
+        comment: none
+    dataDir/private/docs/profile/a.md: "a\n"
+    dataDir/private/files/notes/.notes: "a\n"
+  run:
+    - lint
+    - "{dataDir}/private"
+  expect:
+    exit: 1
+    stdout: |
+      {dataDir}/private/resources/sets.yaml:4:9: cannot find any file in docs/notes
+      {dataDir}/private/resources/sets.yaml:12:13: cannot use the doc set "notes" in a profile, because vib does not install notes
+      {dataDir}/private/resources/sets.yaml:17:9: cannot use the name "profile" for a set, because it is the name of a kind
+      {dataDir}/private/resources/sets.yaml:22:9: file set "notes" has the same name as the doc set in resources/sets.yaml, rename one of them
 lint_finds_each_set_in_every_form_of_yaml:
   files:
     shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
@@ -1138,7 +1291,7 @@ edit_refuses_a_file_of_an_expression_set:
   expect:
     exit: 1
     stderr: |
-      vib: cannot use a file name with the expression set "git", only a file set or a script set contains files
+      vib: cannot use a file name with the expression set "git", only a doc set, a file set or a script set contains files
 edit_refuses_an_unknown_name:
   after: edit_opens_the_file_of_a_resource_also_when_the_file_is_invalid
   run:
@@ -1392,7 +1545,7 @@ render_refuses_an_unknown_kind:
   expect:
     exit: 1
     stderr: |
-      vib: unknown kind "aliases", expected expressionset, fileset, profile, resolver or scriptset
+      vib: unknown kind "aliases", expected docset, expressionset, fileset, profile, resolver or scriptset
 render_without_a_name_prints_the_profile_of_each_repository_in_the_order_of_the_config:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -1537,7 +1690,7 @@ get_refuses_a_missing_kind:
   expect:
     exit: 1
     stderr: |
-      vib: missing kind, expected expressionset, fileset, profile, resolver or scriptset
+      vib: missing kind, expected docset, expressionset, fileset, profile, resolver or scriptset
 render_refuses_a_config_without_repositories:
   run:
     - render

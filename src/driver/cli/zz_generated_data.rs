@@ -2,6 +2,16 @@
 
 use crate::types::formatting::Data;
 
+impl From<crate::types::doc_set::DocSet> for Data {
+    fn from(value: crate::types::doc_set::DocSet) -> Self {
+        Self::record([
+            ("apiVersion", value.api_version.into()),
+            ("kind", value.kind.into()),
+            ("metadata", value.metadata.into()),
+        ])
+    }
+}
+
 impl From<crate::types::expression_set::ExpressionSet> for Data {
     fn from(value: crate::types::expression_set::ExpressionSet) -> Self {
         Self::record([
@@ -117,6 +127,7 @@ impl From<crate::types::resolver_spec::ResolverSpec> for Data {
 impl From<crate::types::resource::Resource> for Data {
     fn from(value: crate::types::resource::Resource) -> Self {
         match value {
+            crate::types::resource::Resource::DocSet(chosen) => chosen.into(),
             crate::types::resource::Resource::ExpressionSet(chosen) => chosen.into(),
             crate::types::resource::Resource::FileSet(chosen) => chosen.into(),
             crate::types::resource::Resource::Profile(chosen) => chosen.into(),

@@ -40,6 +40,7 @@ components:
     Resource:
       description: A vib resource. The value of kind selects the schema.
       oneOf:
+        - $ref: "#/components/schemas/DocSet"
         - $ref: "#/components/schemas/ExpressionSet"
         - $ref: "#/components/schemas/FileSet"
         - $ref: "#/components/schemas/Profile"
@@ -128,6 +129,10 @@ components:
             description: A name and its value
             additionalProperties:
               type: string
+    DocSet:
+      description: Your notes. The files are in the directory docs/NAME of your repository. vib never copies them to your home directory.
+      allOf:
+        - $ref: "#/components/schemas/Head"
     ScriptSet:
       description: Scripts for ~/.local/bin. The files are in the directory scripts/NAME of your repository.
       allOf:

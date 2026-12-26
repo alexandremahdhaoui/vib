@@ -447,7 +447,10 @@ fn files_of(
 
                 scripts_of(set, &directory, &files_in(&directory)?)
             }
-            Resource::ExpressionSet(_) | Resource::Profile(_) | Resource::Resolver(_) => continue,
+            Resource::DocSet(_)
+            | Resource::ExpressionSet(_)
+            | Resource::Profile(_)
+            | Resource::Resolver(_) => continue,
         }
         .map_err(|mistake| {
             ControllerError::invalid_file(format!("{}: {mistake}", document.path))

@@ -98,7 +98,7 @@ commands:
         - name: KIND
           value: kind
   grep:
-    description: Search resource files with a regular expression
+    description: Search resource files, scripts and notes with a regular expression
     arguments:
       - pattern
     calls: Resource.grep
