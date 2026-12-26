@@ -13,6 +13,8 @@
 // limitations under the License.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::error::Error;
+use std::iter::successors;
 
 use super::resource_controller::{chosen, Store};
 use crate::controller::{ControllerError, MachineControllerImpl, MachineMethods, MachinePorts};
@@ -262,7 +264,7 @@ fn lines_of_file(
     let parts: Vec<&str> = file.source.splitn(4, '/').collect();
     let (set, name) = (parts[2], parts[3]);
     let state = match read_home_file(ports, &file.path) {
-        Err(error) => &error.to_string(),
+        Err(error) => &with_every_cause(&error),
         Ok(None) => "not installed, run vib sync",
         Ok(Some(present)) if present.content == file.content && present.mode == file.mode => {
             "up to date"
@@ -282,6 +284,14 @@ fn lines_of_file(
     lines.push(("State", state.to_string()));
 
     Ok(lines)
+}
+
+fn with_every_cause(error: &dyn Error) -> String {
+    let texts: Vec<String> = successors(Some(error), |error| (*error).source())
+        .map(ToString::to_string)
+        .collect();
+
+    texts.join(": ")
 }
 
 fn aligned(lines: &[(&str, String)]) -> String {

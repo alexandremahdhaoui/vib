@@ -243,6 +243,11 @@ fn describe_finds_an_installed_file_by_its_complete_path_only() {
         );
     }
 
+    home.bash("chmod 0000 .config/conf");
+    let printed = describe(".", "~/.config/conf");
+
+    assert!(printed.contains("Permission denied"), "{printed}");
+
     home.bash("rm -f .config/conf; mkdir .config/conf");
     let printed = describe(".", "~/.config/conf");
 
