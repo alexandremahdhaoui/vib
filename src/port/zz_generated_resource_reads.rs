@@ -15,12 +15,12 @@
 // limitations under the License.
 
 use crate::port::failure::Cause;
-use crate::types::run::{FileContent, ReadFile, TypedDocument};
+use crate::types::run::{ReadTypedDocuments, TypedDocument};
 
 #[cfg_attr(test, mockall::automock)]
 pub trait ResourceReads: Send + Sync {
-    fn read_typed_documents_in_resources_dir(
+    fn read_typed_documents_in_data_dir(
         &self,
+        request: ReadTypedDocuments,
     ) -> Result<Vec<TypedDocument<crate::types::resource::Resource>>, Cause>;
-    fn read_file_in_resources_dir(&self, request: ReadFile) -> Result<Option<FileContent>, Cause>;
 }

@@ -27,10 +27,17 @@ pub struct Finding {
     pub end_column: usize,
     pub rule: String,
     pub message: String,
+    pub severity: String,
 }
 
 impl From<Finding> for document::Finding {
     fn from(v: Finding) -> Self {
+        let severity = match v.severity.as_str() {
+            "warning" => document::Severity::Warning,
+            "info" => document::Severity::Information,
+            _ => document::Severity::Error,
+        };
+
         Self {
             path: v.path,
             place: document::Place {
@@ -40,7 +47,7 @@ impl From<Finding> for document::Finding {
             },
             rule: v.rule,
             message: v.message,
-            severity: document::Severity::Error,
+            severity,
         }
     }
 }
@@ -62,6 +69,7 @@ impl TryFrom<crate::types::finding::Finding> for crate::driver::lsp::zz_generate
                 .map_err(|cause| format!("endColumn: {cause}"))?,
             rule: v.rule,
             message: v.message,
+            severity: "error".to_string(),
         })
     }
 }

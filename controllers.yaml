@@ -18,14 +18,6 @@ settings:
     format: directory
     default: "{homeDir}/.local/share/vib"
     description: Directory where the repositories are stored
-  namespace:
-    type: string
-    description: Namespace to use
-  resourcesDir:
-    type: string
-    format: directory
-    default: "{dataDir}/{namespace}/resources"
-    description: Directory of the resource files
 types:
   Document:
     path: string
@@ -42,14 +34,30 @@ types:
     line: integer
     text: string
   Query:
+    defaultNamespace: string
     kind: string
     names:
       list: string
+    namespace: string
+    repositories:
+      list: Repository
+  Repository:
+    address: string
+    namespace: string
+    profile: string
   Search:
+    defaultNamespace: string
+    namespace: string
     pattern: string
+    repositories:
+      list: Repository
   Selection:
+    defaultNamespace: string
     kind: string
     name: string
+    namespace: string
+    repositories:
+      list: Repository
   Text:
     text: string
 controllers:
@@ -57,11 +65,8 @@ controllers:
     ports:
       - kind: readTypedDocuments
         spec:
-          directory: resourcesDir
+          directory: dataDir
           schema: Resource
-      - kind: readFile
-        spec:
-          directory: resourcesDir
     methods:
       get:
         input: Query
@@ -87,12 +92,27 @@ errors:
   invalidPattern:
     kind: invalid
     message: invalid regular expression "{pattern}", {reason}
+  missingKind:
+    kind: invalid
+    message: missing kind, expected expressionset, profile or resolver
+  missingName:
+    kind: invalid
+    message: missing name of the {kind}, use vib render {kind} NAME
+  noNamespace:
+    kind: invalid
+    message: no namespace selected, use --namespace or set defaultNamespace in the config file
+  noRepositories:
+    kind: invalid
+    message: no repositories configured, add repositories to the config file
   resolverHasNoShellCode:
     kind: invalid
     message: cannot render a resolver, only a profile or an expression set
   resourceNotFound:
     kind: notFound
-    message: cannot find {kind} "{name}"
+    message: cannot find {kind} "{name}" in namespace "{namespace}"
   unknownKind:
     kind: invalid
     message: unknown kind "{kind}", expected expressionset, profile or resolver
+  unknownNamespace:
+    kind: invalid
+    message: unknown namespace "{namespace}", expected {known}

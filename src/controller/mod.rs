@@ -55,11 +55,15 @@ pub use zz_generated_port_errors as port_errors;
 pub use zz_generated_resource_controller::ResourceController;
 
 #[cfg(feature = "layer-controller")]
-pub use zz_generated_resource_controller_impl::{ResourceControllerImpl, ResourceControllerPorts};
+pub use zz_generated_resource_controller_impl::{
+    ResourceControllerImpl, ResourceControllerPorts, ResourceControllerWithPorts, ResourceMethods,
+    ResourcePorts,
+};
 
 pub use zz_generated_validation_controller::ValidationController;
 
 #[cfg(feature = "layer-controller")]
 pub use zz_generated_validation_controller_impl::{
-    ValidationControllerImpl, ValidationControllerPorts,
+    ValidationControllerImpl, ValidationControllerPorts, ValidationControllerWithPorts,
+    ValidationMethods,
 };

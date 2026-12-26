@@ -35,16 +35,47 @@ pub enum ConfigError {
 
 impl std::fmt::Display for ConfigError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            ConfigError::MissingRequired(k) => write!(f, "resolving {k}"),
-            ConfigError::UnknownFlag(k) => write!(f, "checking flag {k:?}"),
-            ConfigError::Parse(m) => write!(f, "{m}"),
-            ConfigError::File(m) => write!(f, "reading config file {m}"),
-        }
+        let text = match self {
+            ConfigError::MissingRequired(k) => format!("resolving {k}"),
+            ConfigError::UnknownFlag(k) => format!("checking flag {k:?}"),
+            ConfigError::Parse(m) => m.clone(),
+            ConfigError::File(m) => format!("reading config file {m}"),
+        };
+
+        f.write_str(&without_logins(&text))
     }
 }
 
 impl std::error::Error for ConfigError {}
+
+fn without_logins(text: &str) -> String {
+    let mut shown = String::new();
+    let mut rest = text;
+
+    while let Some((before, address)) = rest.split_once("://") {
+        let end = address
+            .find([' ', '\t', '\r', '\n'])
+            .unwrap_or(address.len());
+        let login = address[..end].rfind('@');
+        let start = login.unwrap_or(0);
+        let query = address[start..end]
+            .find(['?', '#'])
+            .map_or(end, |at| start + at);
+
+        shown.push_str(before);
+        shown.push_str(if login.is_some() { "://***" } else { "://" });
+        shown.push_str(&address[start..query]);
+        rest = &address[query..];
+
+        if query < end {
+            shown.push_str("?***");
+            let behind = address[query..end].find(['"', '\'', '\u{60}']);
+            rest = &address[behind.map_or(end, |at| query + at)..];
+        }
+    }
+
+    shown + rest
+}
 
 type Flags = HashMap<String, Vec<String>>;
 
@@ -250,11 +281,36 @@ where
     T::deserialize(deserializer).map(Some)
 }
 
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RepositoriesEntry {
+    #[serde(rename = "address")]
+    pub address: String,
+    #[serde(rename = "namespace")]
+    pub namespace: String,
+    #[serde(rename = "profile")]
+    pub profile: String,
+}
+
+impl RepositoriesEntry {
+    fn json(&self) -> String {
+        let pairs = [
+            format!("{}:\"{}\"", "\"address\"", json_escape(&self.address)),
+            format!("{}:\"{}\"", "\"namespace\"", json_escape(&self.namespace)),
+            format!("{}:\"{}\"", "\"profile\"", json_escape(&self.profile)),
+        ];
+
+        ["{", &pairs.join(","), "}"].concat()
+    }
+}
+
 #[derive(Default, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct VibFile {
     #[serde(rename = "dataDir", deserialize_with = "present")]
     data_dir: Option<String>,
+    #[serde(rename = "defaultNamespace", deserialize_with = "present")]
+    default_namespace: Option<String>,
     #[serde(rename = "handles", deserialize_with = "present")]
     handles: Option<String>,
     #[serde(rename = "kind", deserialize_with = "present")]
@@ -269,20 +325,43 @@ struct VibFile {
     pattern: Option<String>,
     #[serde(rename = "projectDir", deserialize_with = "present")]
     project_dir: Option<String>,
-    #[serde(rename = "resourcesDir", deserialize_with = "present")]
-    resources_dir: Option<String>,
+    #[serde(rename = "repositories", deserialize_with = "present")]
+    repositories: Option<Vec<RepositoriesEntry>>,
+}
+
+#[derive(Default, serde::Deserialize)]
+#[serde(default)]
+struct VibFileStrings {
+    #[serde(rename = "dataDir", deserialize_with = "present")]
+    data_dir: Option<String>,
+    #[serde(rename = "defaultNamespace", deserialize_with = "present")]
+    default_namespace: Option<String>,
+    #[serde(rename = "handles", deserialize_with = "present")]
+    handles: Option<String>,
+    #[serde(rename = "kind", deserialize_with = "present")]
+    kind: Option<String>,
+    #[serde(rename = "name", deserialize_with = "present")]
+    name: Option<String>,
+    #[serde(rename = "names", deserialize_with = "present")]
+    names: Option<Vec<String>>,
+    #[serde(rename = "namespace", deserialize_with = "present")]
+    namespace: Option<String>,
+    #[serde(rename = "pattern", deserialize_with = "present")]
+    pattern: Option<String>,
+    #[serde(rename = "projectDir", deserialize_with = "present")]
+    project_dir: Option<String>,
+    #[serde(rename = "repositories", deserialize_with = "present")]
+    repositories: Option<Vec<RepositoriesEntry>>,
 }
 
 impl VibFile {
-    #[allow(clippy::disallowed_methods)]
+    #[allow(clippy::disallowed_methods, clippy::single_element_loop)]
     fn read(path: &str, named: bool) -> Result<Self, ConfigError> {
         if path.is_empty() {
             return Ok(Self::default());
         }
 
-        let refuse = |cause: String| {
-            ConfigError::File(format!("{path:?}: {}", cause.trim_start_matches("error: ")))
-        };
+        let refuse = |cause: String| ConfigError::File(format!("{path:?}: {cause}"));
 
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
@@ -292,9 +371,27 @@ impl VibFile {
             Err(error) => return Err(refuse(error.to_string())),
         };
 
-        let refuse_text = |error: serde_saphyr::Error| refuse(error.to_string());
+        let refuse_text = |error: serde_saphyr::Error| {
+            let place = error.location().map_or_else(String::new, |at| {
+                format!("line {} column {}: ", at.line(), at.column())
+            });
 
-        let options = serde_saphyr::options! { with_snippet: true };
+            let cause = match &error {
+                serde_saphyr::Error::NullIntoString { .. } => "the value is missing".to_string(),
+                serde_saphyr::Error::QuotingRequired { value, .. } => {
+                    format!("expected a string but found {value}, add quotes: \"{value}\"")
+                }
+                _ => serde_saphyr::MessageFormatter::format_message(
+                    &serde_saphyr::UserMessageFormatter,
+                    &error,
+                )
+                .into_owned(),
+            };
+
+            refuse(format!("{place}{cause}"))
+        };
+
+        let options = serde_saphyr::options! { with_snippet: false };
         let entries: HashMap<String, serde::de::IgnoredAny> =
             serde_saphyr::from_str_with_options(&text, options.clone()).map_err(refuse_text)?;
 
@@ -312,6 +409,10 @@ impl VibFile {
         let file: Self =
             serde_saphyr::from_str_with_options(&text, options).map_err(refuse_text)?;
 
+        let options = serde_saphyr::options! { with_snippet: false, no_schema: true };
+        let _: VibFileStrings =
+            serde_saphyr::from_str_with_options(&text, options).map_err(refuse_text)?;
+
         if file.data_dir.as_ref().is_some_and(String::is_empty) {
             return Err(refuse("entry \"dataDir\": the value is empty".to_string()));
         }
@@ -326,12 +427,6 @@ impl VibFile {
             ));
         }
 
-        if file.resources_dir.as_ref().is_some_and(String::is_empty) {
-            return Err(refuse(
-                "entry \"resourcesDir\": the value is empty".to_string(),
-            ));
-        }
-
         Ok(file)
     }
 }
@@ -341,14 +436,16 @@ impl VibFile {
 pub struct VibGetConfig {
     /// Directory where the repositories are stored
     pub data_dir: String,
+    /// Namespace to use if you do not set --namespace
+    pub default_namespace: String,
     /// Kind of the resource, for example expressionset or profile
     pub kind: String,
     /// Names of the resources to list, or all if you give no name
     pub names: Vec<String>,
     /// Namespace to use
     pub namespace: String,
-    /// Directory of the resource files
-    pub resources_dir: String,
+    /// Repositories that vib reads, with the profile to use from each one
+    pub repositories: Vec<RepositoriesEntry>,
 }
 
 impl VibGetConfig {
@@ -357,11 +454,11 @@ impl VibGetConfig {
         let mut known: HashMap<&str, bool> = HashMap::new();
         known.insert("config-file", false);
         known.insert("data-dir", false);
+        known.insert("default-namespace", false);
         known.insert("home-dir", false);
         known.insert("kind", false);
         known.insert("names", false);
         known.insert("namespace", false);
-        known.insert("resources-dir", false);
 
         let flags = parse_flags(args, &known)?;
 
@@ -403,6 +500,19 @@ impl VibGetConfig {
             None if raw_home_dir.is_empty() => return Err(ConfigError::MissingRequired("dataDir: its default needs homeDir, set dataDir with --data-dir, VIB_DATA_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
             None => [raw_home_dir.as_str(), "/.local/share/vib"].concat(),
         };
+        let from_default_namespace = Source {
+            key: "defaultNamespace",
+            flag: "default-namespace",
+            variable: "VIB_DEFAULT_NAMESPACE",
+            argument: false,
+        };
+        let raw_default_namespace: Option<String> = from_default_namespace
+            .read(&flags)?
+            .or_else(|| file.default_namespace.clone());
+        let raw_default_namespace = match raw_default_namespace {
+            Some(v) => v,
+            None => "".to_string(),
+        };
         let from_kind = Source {
             key: "kind",
             flag: "kind",
@@ -412,11 +522,7 @@ impl VibGetConfig {
         let raw_kind: Option<String> = from_kind.read(&flags)?.or_else(|| file.kind.clone());
         let raw_kind = match raw_kind {
             Some(v) => v,
-            None => {
-                return Err(ConfigError::MissingRequired(
-                    "kind: set it with the argument kind, VIB_KIND or the config file".to_string(),
-                ))
-            }
+            None => "".to_string(),
         };
         let from_names = Source {
             key: "names",
@@ -439,53 +545,40 @@ impl VibGetConfig {
             .or_else(|| file.namespace.clone());
         let raw_namespace = match raw_namespace {
             Some(v) => v,
-            None => {
-                return Err(ConfigError::MissingRequired(
-                    "namespace: set it with --namespace, VIB_NAMESPACE or the config file"
-                        .to_string(),
-                ))
-            }
+            None => "".to_string(),
         };
-        let from_resources_dir = Source {
-            key: "resourcesDir",
-            flag: "resources-dir",
-            variable: "VIB_RESOURCES_DIR",
-            argument: false,
-        };
-        let raw_resources_dir: Option<String> = from_resources_dir
-            .read_filled(&flags)?
-            .or_else(|| file.resources_dir.clone());
-        let raw_resources_dir = match raw_resources_dir {
-            Some(v) => v,
-            None => [
-                raw_data_dir.as_str(),
-                "/",
-                raw_namespace.as_str(),
-                "/resources",
-            ]
-            .concat(),
-        };
+        let raw_repositories = file.repositories.clone().unwrap_or_default();
 
         Ok(Self {
             data_dir: raw_data_dir,
+            default_namespace: raw_default_namespace,
             kind: raw_kind,
             names: raw_names,
             namespace: raw_namespace,
-            resources_dir: raw_resources_dir,
+            repositories: raw_repositories,
         })
     }
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 5] = [
+        let mut pairs: [String; 6] = [
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
+            format!(
+                "{}:\"{}\"",
+                "\"defaultNamespace\"",
+                json_escape(&self.default_namespace)
+            ),
             format!("{}:\"{}\"", "\"kind\"", json_escape(&self.kind)),
             format!("{}:{}", "\"names\"", json_list(&self.names)),
             format!("{}:\"{}\"", "\"namespace\"", json_escape(&self.namespace)),
             format!(
-                "{}:\"{}\"",
-                "\"resourcesDir\"",
-                json_escape(&self.resources_dir)
+                "{}:[{}]",
+                "\"repositories\"",
+                self.repositories
+                    .iter()
+                    .map(RepositoriesEntry::json)
+                    .collect::<Vec<_>>()
+                    .join(",")
             ),
         ];
         pairs.sort();
@@ -505,12 +598,14 @@ impl VibGetConfig {
 pub struct VibGrepConfig {
     /// Directory where the repositories are stored
     pub data_dir: String,
+    /// Namespace to use if you do not set --namespace
+    pub default_namespace: String,
     /// Namespace to use
     pub namespace: String,
     /// Regular expression to search for
     pub pattern: String,
-    /// Directory of the resource files
-    pub resources_dir: String,
+    /// Repositories that vib reads, with the profile to use from each one
+    pub repositories: Vec<RepositoriesEntry>,
 }
 
 impl VibGrepConfig {
@@ -519,10 +614,10 @@ impl VibGrepConfig {
         let mut known: HashMap<&str, bool> = HashMap::new();
         known.insert("config-file", false);
         known.insert("data-dir", false);
+        known.insert("default-namespace", false);
         known.insert("home-dir", false);
         known.insert("namespace", false);
         known.insert("pattern", false);
-        known.insert("resources-dir", false);
 
         let flags = parse_flags(args, &known)?;
 
@@ -564,6 +659,19 @@ impl VibGrepConfig {
             None if raw_home_dir.is_empty() => return Err(ConfigError::MissingRequired("dataDir: its default needs homeDir, set dataDir with --data-dir, VIB_DATA_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
             None => [raw_home_dir.as_str(), "/.local/share/vib"].concat(),
         };
+        let from_default_namespace = Source {
+            key: "defaultNamespace",
+            flag: "default-namespace",
+            variable: "VIB_DEFAULT_NAMESPACE",
+            argument: false,
+        };
+        let raw_default_namespace: Option<String> = from_default_namespace
+            .read(&flags)?
+            .or_else(|| file.default_namespace.clone());
+        let raw_default_namespace = match raw_default_namespace {
+            Some(v) => v,
+            None => "".to_string(),
+        };
         let from_namespace = Source {
             key: "namespace",
             flag: "namespace",
@@ -575,12 +683,7 @@ impl VibGrepConfig {
             .or_else(|| file.namespace.clone());
         let raw_namespace = match raw_namespace {
             Some(v) => v,
-            None => {
-                return Err(ConfigError::MissingRequired(
-                    "namespace: set it with --namespace, VIB_NAMESPACE or the config file"
-                        .to_string(),
-                ))
-            }
+            None => "".to_string(),
         };
         let from_pattern = Source {
             key: "pattern",
@@ -599,44 +702,36 @@ impl VibGrepConfig {
                 ))
             }
         };
-        let from_resources_dir = Source {
-            key: "resourcesDir",
-            flag: "resources-dir",
-            variable: "VIB_RESOURCES_DIR",
-            argument: false,
-        };
-        let raw_resources_dir: Option<String> = from_resources_dir
-            .read_filled(&flags)?
-            .or_else(|| file.resources_dir.clone());
-        let raw_resources_dir = match raw_resources_dir {
-            Some(v) => v,
-            None => [
-                raw_data_dir.as_str(),
-                "/",
-                raw_namespace.as_str(),
-                "/resources",
-            ]
-            .concat(),
-        };
+        let raw_repositories = file.repositories.clone().unwrap_or_default();
 
         Ok(Self {
             data_dir: raw_data_dir,
+            default_namespace: raw_default_namespace,
             namespace: raw_namespace,
             pattern: raw_pattern,
-            resources_dir: raw_resources_dir,
+            repositories: raw_repositories,
         })
     }
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 4] = [
+        let mut pairs: [String; 5] = [
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
+            format!(
+                "{}:\"{}\"",
+                "\"defaultNamespace\"",
+                json_escape(&self.default_namespace)
+            ),
             format!("{}:\"{}\"", "\"namespace\"", json_escape(&self.namespace)),
             format!("{}:\"{}\"", "\"pattern\"", json_escape(&self.pattern)),
             format!(
-                "{}:\"{}\"",
-                "\"resourcesDir\"",
-                json_escape(&self.resources_dir)
+                "{}:[{}]",
+                "\"repositories\"",
+                self.repositories
+                    .iter()
+                    .map(RepositoriesEntry::json)
+                    .collect::<Vec<_>>()
+                    .join(",")
             ),
         ];
         pairs.sort();
@@ -656,14 +751,16 @@ impl VibGrepConfig {
 pub struct VibRenderConfig {
     /// Directory where the repositories are stored
     pub data_dir: String,
+    /// Namespace to use if you do not set --namespace
+    pub default_namespace: String,
     /// Kind of the resource, for example expressionset or profile
     pub kind: String,
     /// Name of the resource
     pub name: String,
     /// Namespace to use
     pub namespace: String,
-    /// Directory of the resource files
-    pub resources_dir: String,
+    /// Repositories that vib reads, with the profile to use from each one
+    pub repositories: Vec<RepositoriesEntry>,
 }
 
 impl VibRenderConfig {
@@ -672,11 +769,11 @@ impl VibRenderConfig {
         let mut known: HashMap<&str, bool> = HashMap::new();
         known.insert("config-file", false);
         known.insert("data-dir", false);
+        known.insert("default-namespace", false);
         known.insert("home-dir", false);
         known.insert("kind", false);
         known.insert("name", false);
         known.insert("namespace", false);
-        known.insert("resources-dir", false);
 
         let flags = parse_flags(args, &known)?;
 
@@ -718,6 +815,19 @@ impl VibRenderConfig {
             None if raw_home_dir.is_empty() => return Err(ConfigError::MissingRequired("dataDir: its default needs homeDir, set dataDir with --data-dir, VIB_DATA_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
             None => [raw_home_dir.as_str(), "/.local/share/vib"].concat(),
         };
+        let from_default_namespace = Source {
+            key: "defaultNamespace",
+            flag: "default-namespace",
+            variable: "VIB_DEFAULT_NAMESPACE",
+            argument: false,
+        };
+        let raw_default_namespace: Option<String> = from_default_namespace
+            .read(&flags)?
+            .or_else(|| file.default_namespace.clone());
+        let raw_default_namespace = match raw_default_namespace {
+            Some(v) => v,
+            None => "".to_string(),
+        };
         let from_kind = Source {
             key: "kind",
             flag: "kind",
@@ -727,11 +837,7 @@ impl VibRenderConfig {
         let raw_kind: Option<String> = from_kind.read(&flags)?.or_else(|| file.kind.clone());
         let raw_kind = match raw_kind {
             Some(v) => v,
-            None => {
-                return Err(ConfigError::MissingRequired(
-                    "kind: set it with the argument kind, VIB_KIND or the config file".to_string(),
-                ))
-            }
+            None => "".to_string(),
         };
         let from_name = Source {
             key: "name",
@@ -742,11 +848,7 @@ impl VibRenderConfig {
         let raw_name: Option<String> = from_name.read(&flags)?.or_else(|| file.name.clone());
         let raw_name = match raw_name {
             Some(v) => v,
-            None => {
-                return Err(ConfigError::MissingRequired(
-                    "name: set it with the argument name, VIB_NAME or the config file".to_string(),
-                ))
-            }
+            None => "".to_string(),
         };
         let from_namespace = Source {
             key: "namespace",
@@ -759,53 +861,40 @@ impl VibRenderConfig {
             .or_else(|| file.namespace.clone());
         let raw_namespace = match raw_namespace {
             Some(v) => v,
-            None => {
-                return Err(ConfigError::MissingRequired(
-                    "namespace: set it with --namespace, VIB_NAMESPACE or the config file"
-                        .to_string(),
-                ))
-            }
+            None => "".to_string(),
         };
-        let from_resources_dir = Source {
-            key: "resourcesDir",
-            flag: "resources-dir",
-            variable: "VIB_RESOURCES_DIR",
-            argument: false,
-        };
-        let raw_resources_dir: Option<String> = from_resources_dir
-            .read_filled(&flags)?
-            .or_else(|| file.resources_dir.clone());
-        let raw_resources_dir = match raw_resources_dir {
-            Some(v) => v,
-            None => [
-                raw_data_dir.as_str(),
-                "/",
-                raw_namespace.as_str(),
-                "/resources",
-            ]
-            .concat(),
-        };
+        let raw_repositories = file.repositories.clone().unwrap_or_default();
 
         Ok(Self {
             data_dir: raw_data_dir,
+            default_namespace: raw_default_namespace,
             kind: raw_kind,
             name: raw_name,
             namespace: raw_namespace,
-            resources_dir: raw_resources_dir,
+            repositories: raw_repositories,
         })
     }
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 5] = [
+        let mut pairs: [String; 6] = [
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
+            format!(
+                "{}:\"{}\"",
+                "\"defaultNamespace\"",
+                json_escape(&self.default_namespace)
+            ),
             format!("{}:\"{}\"", "\"kind\"", json_escape(&self.kind)),
             format!("{}:\"{}\"", "\"name\"", json_escape(&self.name)),
             format!("{}:\"{}\"", "\"namespace\"", json_escape(&self.namespace)),
             format!(
-                "{}:\"{}\"",
-                "\"resourcesDir\"",
-                json_escape(&self.resources_dir)
+                "{}:[{}]",
+                "\"repositories\"",
+                self.repositories
+                    .iter()
+                    .map(RepositoriesEntry::json)
+                    .collect::<Vec<_>>()
+                    .join(",")
             ),
         ];
         pairs.sort();
@@ -833,10 +922,10 @@ impl VibLspConfig {
         let mut known: HashMap<&str, bool> = HashMap::new();
         known.insert("config-file", false);
         known.insert("data-dir", false);
+        known.insert("default-namespace", false);
         known.insert("handles", false);
         known.insert("home-dir", false);
         known.insert("namespace", false);
-        known.insert("resources-dir", false);
 
         let flags = parse_flags(args, &known)?;
 
@@ -871,6 +960,13 @@ impl VibLspConfig {
             argument: false,
         };
         from_data_dir.read(&flags)?;
+        let from_default_namespace = Source {
+            key: "defaultNamespace",
+            flag: "default-namespace",
+            variable: "VIB_DEFAULT_NAMESPACE",
+            argument: false,
+        };
+        from_default_namespace.read(&flags)?;
         let from_handles = Source {
             key: "handles",
             flag: "handles",
@@ -891,13 +987,6 @@ impl VibLspConfig {
             argument: false,
         };
         from_namespace.read(&flags)?;
-        let from_resources_dir = Source {
-            key: "resourcesDir",
-            flag: "resources-dir",
-            variable: "VIB_RESOURCES_DIR",
-            argument: false,
-        };
-        from_resources_dir.read(&flags)?;
 
         Ok(Self {
             handles: raw_handles,
@@ -936,10 +1025,10 @@ impl VibLintConfig {
         let mut known: HashMap<&str, bool> = HashMap::new();
         known.insert("config-file", false);
         known.insert("data-dir", false);
+        known.insert("default-namespace", false);
         known.insert("home-dir", false);
         known.insert("namespace", false);
         known.insert("project-dir", false);
-        known.insert("resources-dir", false);
 
         let flags = parse_flags(args, &known)?;
 
@@ -974,6 +1063,13 @@ impl VibLintConfig {
             argument: false,
         };
         from_data_dir.read(&flags)?;
+        let from_default_namespace = Source {
+            key: "defaultNamespace",
+            flag: "default-namespace",
+            variable: "VIB_DEFAULT_NAMESPACE",
+            argument: false,
+        };
+        from_default_namespace.read(&flags)?;
         let from_namespace = Source {
             key: "namespace",
             flag: "namespace",
@@ -994,13 +1090,6 @@ impl VibLintConfig {
             Some(v) => v,
             None => return Err(ConfigError::MissingRequired("projectDir: set it with the argument projectDir, VIB_PROJECT_DIR or the config file".to_string())),
         };
-        let from_resources_dir = Source {
-            key: "resourcesDir",
-            flag: "resources-dir",
-            variable: "VIB_RESOURCES_DIR",
-            argument: false,
-        };
-        from_resources_dir.read(&flags)?;
 
         Ok(Self {
             project_dir: raw_project_dir,

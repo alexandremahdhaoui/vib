@@ -18,5 +18,5 @@ use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResourceSettings {
-    pub resources_dir: PathBuf,
+    pub data_dir: PathBuf,
 }

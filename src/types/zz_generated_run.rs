@@ -14,19 +14,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FileContent {
-    pub mode: u32,
-    pub content: Vec<u8>,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypedDocument<T> {
     pub path: String,
+    pub text: std::sync::Arc<str>,
     pub document: T,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReadFile {
+pub struct ReadTypedDocuments {
     pub path: String,
 }

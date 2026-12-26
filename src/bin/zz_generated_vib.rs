@@ -25,8 +25,10 @@ use std::sync::Arc;
 use anyhow::{bail, Context};
 
 use vib::adapter::resource_reads_system::ResourceReadsSystem;
-use vib::controller::{ResourceController, ResourceControllerImpl, ResourceControllerPorts};
-use vib::controller::{ValidationController, ValidationControllerImpl, ValidationControllerPorts};
+use vib::controller::{ResourceController, ResourceControllerPorts, ResourceControllerWithPorts};
+use vib::controller::{
+    ValidationController, ValidationControllerPorts, ValidationControllerWithPorts,
+};
 use vib::driver::cli as tool;
 use vib::driver::cli::program::{Argument, Command, Flag, Program};
 use vib::types::resource_ports::ResourceSettings;
@@ -51,6 +53,13 @@ static PROGRAM: Program = Program {
             help: "Directory where the repositories are stored [env: VIB_DATA_DIR] [default: {homeDir}/.local/share/vib]",
         },
         Flag {
+            name: "default-namespace",
+            value: "TEXT",
+            switch: false,
+            secret: false,
+            help: "Namespace to use if you do not set --namespace [env: VIB_DEFAULT_NAMESPACE]",
+        },
+        Flag {
             name: "home-dir",
             value: "DIRECTORY",
             switch: false,
@@ -62,14 +71,7 @@ static PROGRAM: Program = Program {
             value: "TEXT",
             switch: false,
             secret: false,
-            help: "Namespace to use [env: VIB_NAMESPACE] [required by some commands]",
-        },
-        Flag {
-            name: "resources-dir",
-            value: "DIRECTORY",
-            switch: false,
-            secret: false,
-            help: "Directory of the resource files [env: VIB_RESOURCES_DIR] [default: {dataDir}/{namespace}/resources]",
+            help: "Namespace to use [env: VIB_NAMESPACE]",
         },
     ],
     commands: &[
@@ -80,10 +82,10 @@ static PROGRAM: Program = Program {
                 Argument {
                     name: "kind",
                     value: "KIND",
-                    required: true,
+                    required: false,
                     repeats: false,
                     secret: false,
-                    help: "Kind of the resource, for example expressionset or profile [env: VIB_KIND] [required]",
+                    help: "Kind of the resource, for example expressionset or profile [env: VIB_KIND]",
                 },
                 Argument {
                     name: "names",
@@ -121,23 +123,23 @@ static PROGRAM: Program = Program {
         },
         Command {
             name: "render",
-            about: "Print the shell code of a profile or an expression set",
+            about: "Print the shell code of one resource, or of the profiles in your config file",
             arguments: &[
                 Argument {
                     name: "kind",
                     value: "KIND",
-                    required: true,
+                    required: false,
                     repeats: false,
                     secret: false,
-                    help: "Kind of the resource, for example expressionset or profile [env: VIB_KIND] [required]",
+                    help: "Kind of the resource, for example expressionset or profile [env: VIB_KIND]",
                 },
                 Argument {
                     name: "name",
                     value: "NAME",
-                    required: true,
+                    required: false,
                     repeats: false,
                     secret: false,
-                    help: "Name of the resource [env: VIB_NAME] [required]",
+                    help: "Name of the resource [env: VIB_NAME]",
                 },
             ],
             flags: &[
@@ -232,17 +234,28 @@ fn run_get(arguments: &[String], format: &str) -> anyhow::Result<i32> {
     let config = vib::config::VibGetConfig::load(arguments).context("loading the configuration")?;
 
     let resource_settings = ResourceSettings {
-        resources_dir: directory("resourcesDir", &config.resources_dir)?,
+        data_dir: directory("dataDir", &config.data_dir)?,
     };
     let resource_controller: Arc<dyn ResourceController + Send + Sync> =
-        Arc::new(ResourceControllerImpl::new(ResourceControllerPorts {
+        Arc::new(ResourceControllerWithPorts::new(ResourceControllerPorts {
             reads: Arc::new(ResourceReadsSystem::new(resource_settings)),
         }));
 
     let screen = tool::screen::Screen::new(None);
     let input = vib::types::query::Query {
+        default_namespace: config.default_namespace.clone(),
         kind: config.kind.clone(),
         names: config.names.clone(),
+        namespace: config.namespace.clone(),
+        repositories: config
+            .repositories
+            .iter()
+            .map(|entry| vib::types::repository::Repository {
+                address: entry.address.clone(),
+                namespace: entry.namespace.clone(),
+                profile: entry.profile.clone(),
+            })
+            .collect(),
     };
 
     let formatting = Arc::new(vib::controller::FormattingControllerImpl::new(
@@ -277,16 +290,27 @@ fn run_grep(arguments: &[String]) -> anyhow::Result<i32> {
         vib::config::VibGrepConfig::load(arguments).context("loading the configuration")?;
 
     let resource_settings = ResourceSettings {
-        resources_dir: directory("resourcesDir", &config.resources_dir)?,
+        data_dir: directory("dataDir", &config.data_dir)?,
     };
     let resource_controller: Arc<dyn ResourceController + Send + Sync> =
-        Arc::new(ResourceControllerImpl::new(ResourceControllerPorts {
+        Arc::new(ResourceControllerWithPorts::new(ResourceControllerPorts {
             reads: Arc::new(ResourceReadsSystem::new(resource_settings)),
         }));
 
     let screen = tool::screen::Screen::new(None);
     let input = vib::types::search::Search {
+        default_namespace: config.default_namespace.clone(),
+        namespace: config.namespace.clone(),
         pattern: config.pattern.clone(),
+        repositories: config
+            .repositories
+            .iter()
+            .map(|entry| vib::types::repository::Repository {
+                address: entry.address.clone(),
+                namespace: entry.namespace.clone(),
+                profile: entry.profile.clone(),
+            })
+            .collect(),
     };
 
     Ok(tool::GrepDriver::new(resource_controller, screen).run(input)?)
@@ -297,17 +321,28 @@ fn run_render(arguments: &[String]) -> anyhow::Result<i32> {
         vib::config::VibRenderConfig::load(arguments).context("loading the configuration")?;
 
     let resource_settings = ResourceSettings {
-        resources_dir: directory("resourcesDir", &config.resources_dir)?,
+        data_dir: directory("dataDir", &config.data_dir)?,
     };
     let resource_controller: Arc<dyn ResourceController + Send + Sync> =
-        Arc::new(ResourceControllerImpl::new(ResourceControllerPorts {
+        Arc::new(ResourceControllerWithPorts::new(ResourceControllerPorts {
             reads: Arc::new(ResourceReadsSystem::new(resource_settings)),
         }));
 
     let screen = tool::screen::Screen::new(None);
     let input = vib::types::selection::Selection {
+        default_namespace: config.default_namespace.clone(),
         kind: config.kind.clone(),
         name: config.name.clone(),
+        namespace: config.namespace.clone(),
+        repositories: config
+            .repositories
+            .iter()
+            .map(|entry| vib::types::repository::Repository {
+                address: entry.address.clone(),
+                namespace: entry.namespace.clone(),
+                profile: entry.profile.clone(),
+            })
+            .collect(),
     };
 
     Ok(tool::RenderDriver::new(resource_controller, screen).run(input)?)
@@ -316,8 +351,9 @@ fn run_render(arguments: &[String]) -> anyhow::Result<i32> {
 fn run_lsp(arguments: &[String]) -> anyhow::Result<i32> {
     let config = vib::config::VibLspConfig::load(arguments).context("loading the configuration")?;
 
-    let validation_controller: Arc<dyn ValidationController + Send + Sync> =
-        Arc::new(ValidationControllerImpl::new(ValidationControllerPorts {}));
+    let validation_controller: Arc<dyn ValidationController + Send + Sync> = Arc::new(
+        ValidationControllerWithPorts::new(ValidationControllerPorts {}),
+    );
 
     let language_controller = Arc::new(rust_lsp_common::controller::LanguageControllerImpl::new(
         vib::driver::lsp::file_kinds(),
@@ -348,8 +384,9 @@ fn run_lint(arguments: &[String]) -> anyhow::Result<i32> {
     let config =
         vib::config::VibLintConfig::load(arguments).context("loading the configuration")?;
 
-    let validation_controller: Arc<dyn ValidationController + Send + Sync> =
-        Arc::new(ValidationControllerImpl::new(ValidationControllerPorts {}));
+    let validation_controller: Arc<dyn ValidationController + Send + Sync> = Arc::new(
+        ValidationControllerWithPorts::new(ValidationControllerPorts {}),
+    );
 
     let language_controller = Arc::new(rust_lsp_common::controller::LanguageControllerImpl::new(
         vib::driver::lsp::file_kinds(),
@@ -367,11 +404,11 @@ fn run_lint(arguments: &[String]) -> anyhow::Result<i32> {
         bail!("reading the parameter projectDir: the directory {project:?} does not exist");
     }
 
-    let findings = driver
+    let (lines, code) = driver
         .lint(&project.to_string_lossy())
         .context("running lint")?;
 
-    tool::screen::Screen::new(None).print(findings.concat())?;
+    tool::screen::Screen::new(None).print(lines)?;
 
-    Ok(i32::from(!findings.is_empty()))
+    Ok(code)
 }

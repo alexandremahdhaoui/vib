@@ -40,38 +40,67 @@ provides:
       input:
       - kind
       - names
+      - defaultNamespace
+      - namespace
+      - repositories
       name: get
       parameters:
+      - defaultNamespace
       - kind
       - names
+      - namespace
+      - repositories
     - arguments:
       - pattern
       calls: Resource.grep
       description: Search resource files with a regular expression
       input:
       - pattern
+      - defaultNamespace
+      - namespace
+      - repositories
       name: grep
       parameters:
+      - defaultNamespace
+      - namespace
       - pattern
+      - repositories
     - arguments:
       - kind
       - name
       calls: Resource.render
-      description: Print the shell code of a profile or an expression set
+      description: Print the shell code of one resource, or of the profiles in your
+        config file
       input:
       - kind
       - name
+      - defaultNamespace
+      - namespace
+      - repositories
       name: render
       parameters:
+      - defaultNamespace
       - kind
       - name
+      - namespace
+      - repositories
     description: Manage your shell configuration in a Git repository
+    general:
+    - defaultNamespace
+    - namespace
+    - repositories
     name: vib
     parameters:
+      defaultNamespace:
+        default: ""
+        description: Namespace to use if you do not set --namespace
+        type: string
       kind:
+        default: ""
         description: Kind of the resource, for example expressionset or profile
         type: string
       name:
+        default: ""
         description: Name of the resource
         type: string
       names:
@@ -80,7 +109,29 @@ provides:
         items:
           type: string
         type: array
+      namespace:
+        default: ""
+        description: Namespace to use
+        type: string
       pattern:
         description: Regular expression to search for
         type: string
+      repositories:
+        default: []
+        description: Repositories that vib reads, with the profile to use from each
+          one
+        items:
+          properties:
+            address:
+              type: string
+            namespace:
+              type: string
+            profile:
+              type: string
+          required:
+          - address
+          - namespace
+          - profile
+          type: object
+        type: array
 version: "1"

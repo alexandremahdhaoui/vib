@@ -14,12 +14,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::adapter::read_file;
 use crate::adapter::read_typed_documents;
 use crate::port::failure::Cause;
 use crate::port::resource_reads::ResourceReads;
 use crate::types::resource_ports::ResourceSettings;
-use crate::types::run::{FileContent, ReadFile, TypedDocument};
+use crate::types::run::{ReadTypedDocuments, TypedDocument};
 
 pub struct ResourceReadsSystem {
     settings: ResourceSettings,
@@ -32,13 +31,10 @@ impl ResourceReadsSystem {
 }
 
 impl ResourceReads for ResourceReadsSystem {
-    fn read_typed_documents_in_resources_dir(
+    fn read_typed_documents_in_data_dir(
         &self,
+        request: ReadTypedDocuments,
     ) -> Result<Vec<TypedDocument<crate::types::resource::Resource>>, Cause> {
-        read_typed_documents::read(&self.settings.resources_dir, "Resource")
-    }
-
-    fn read_file_in_resources_dir(&self, request: ReadFile) -> Result<Option<FileContent>, Cause> {
-        read_file::read(&self.settings.resources_dir, &request)
+        read_typed_documents::read(&self.settings.data_dir, "Resource", &request)
     }
 }

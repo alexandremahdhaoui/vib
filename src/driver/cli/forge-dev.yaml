@@ -17,7 +17,7 @@ kind: cli
 version: 0.1.0
 description: Manage your shell configuration in a Git repository
 language: rust
-generator: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/cli-rust-clap@v0.61.0
+generator: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/cli-rust-clap@eb32fcd1f10719c78d25ccdf215feb9e776ca0e7
 wiring:
   specPath: ./cli.yaml
 generate:

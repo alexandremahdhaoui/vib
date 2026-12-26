@@ -16,6 +16,14 @@
 
 use crate::controller::PortError;
 
-impl PortError for crate::port::failure::Cause {}
+impl PortError for crate::port::failure::Cause {
+    fn unavailable(&self) -> Option<&'static str> {
+        None
+    }
+}
 
-impl PortError for crate::port::formatter::FormatterError {}
+impl PortError for crate::port::formatter::FormatterError {
+    fn unavailable(&self) -> Option<&'static str> {
+        None
+    }
+}

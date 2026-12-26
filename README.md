@@ -12,7 +12,7 @@ layout.
 
 | Command | Status | Description |
 |---|---|---|
-| `render` | available | Print the shell code of a profile or an expression set |
+| `render` | available | Print the shell code of your profiles, or of one resource |
 | `get` | available | List resources as a table, names, JSON or YAML |
 | `grep` | available | Search your files with a regular expression |
 | `lint` | available | Check your files for errors |
@@ -41,7 +41,7 @@ these commands in the root directory of this repository.
 
 ```sh
 vib lint examples
-vib get expressionset --namespace=example --resources-dir=examples/resources
+vib get expressionset --config-file=examples/config.yaml --data-dir=.
 ```
 
 ```text
@@ -56,12 +56,12 @@ kubectl-aliases   ExpressionSet
 `vib lint` prints nothing if all files are valid.
 
 ```sh
-vib grep 'git (push|pull)' --namespace=example --resources-dir=examples/resources
+vib grep 'git (push|pull)' --config-file=examples/config.yaml --data-dir=.
 ```
 
 ```text
-git.yaml:34:    - gp: git pull
-git.yaml:35:    - gP: git push
+examples/resources/git.yaml:34:    - gp: git pull
+examples/resources/git.yaml:35:    - gP: git push
 ```
 
 ## Getting started
@@ -102,21 +102,21 @@ spec:
   refs:
     - name: git
 EOF
-vib render profile laptop --namespace=private
 ```
 
-```text
-alias gs='git status'
-alias gd='git diff'
-```
-
-Set the namespace in the config file, so that you do not have to type `--namespace`
-every time.
+The config file lists your repositories and the profile to use from each one. vib
+ignores a repository that is not in this list.
 
 ```sh
 mkdir -p ~/.config/vib
-echo 'namespace: private' > ~/.config/vib/config.yaml
-vib render profile laptop
+cat > ~/.config/vib/config.yaml <<'EOF'
+defaultNamespace: private
+repositories:
+  - namespace: private
+    address: git@github.com:you/your-setup.git
+    profile: laptop
+EOF
+vib render
 ```
 
 ```text
@@ -124,10 +124,10 @@ alias gs='git status'
 alias gd='git diff'
 ```
 
-Add this line to `~/.bashrc` or `~/.zshrc` to load the profile in every new shell.
+Add this line to `~/.bashrc` or `~/.zshrc` to load your profiles in every new shell.
 
 ```sh
-eval "$(vib render profile laptop)"
+eval "$(vib render)"
 ```
 
 ## Documentation

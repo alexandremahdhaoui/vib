@@ -34,6 +34,7 @@ pub mod zz_generated_profile;
 pub mod zz_generated_profile_spec;
 pub mod zz_generated_query;
 pub mod zz_generated_reference;
+pub mod zz_generated_repository;
 pub mod zz_generated_resolver;
 pub mod zz_generated_resolver_spec;
 pub mod zz_generated_resource;
@@ -69,6 +70,8 @@ pub use zz_generated_profile_spec as profile_spec;
 pub use zz_generated_query as query;
 
 pub use zz_generated_reference as reference;
+
+pub use zz_generated_repository as repository;
 
 pub use zz_generated_resolver as resolver;
 

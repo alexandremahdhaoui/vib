@@ -19,7 +19,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rust_lsp_common::controller::{LanguageController, LanguageControllerImpl};
-use rust_lsp_common::port::{DocumentError, Documents, ProjectFiles, ProjectFilesError};
+use rust_lsp_common::port::{
+    DocumentError, Documents, FoundFiles, ProjectFiles, ProjectFilesError,
+};
 use rust_lsp_common::types::document::{
     DescribedBy, Document, FileKind, Finding, Place as Position,
 };
@@ -30,7 +32,7 @@ use crate::adapter::run_documents::{FromNode, OPENAPI};
 use crate::adapter::run_files::{self, Found, Place};
 use crate::adapter::run_names::quoted_path;
 use crate::port::failure::Cause;
-use crate::types::run::TypedDocument;
+use crate::types::run::{ReadTypedDocuments, TypedDocument};
 
 const ADDRESS: &str = "openapi";
 
@@ -45,19 +47,28 @@ impl Documents for Described {
 }
 
 impl ProjectFiles for Saved {
-    fn files(&self, _root: &str, _patterns: &[&str]) -> Result<Vec<Document>, ProjectFilesError> {
-        Ok(self.0.clone())
+    fn files(&self, _root: &str, _patterns: &[&str]) -> Result<FoundFiles, ProjectFilesError> {
+        Ok(self.0.clone().into())
     }
 }
 
-pub fn read<T: FromNode>(directory: &Path, schema: &str) -> Result<Vec<TypedDocument<T>>, Cause> {
+pub fn read<T: FromNode>(
+    directory: &Path,
+    schema: &str,
+    request: &ReadTypedDocuments,
+) -> Result<Vec<TypedDocument<T>>, Cause> {
+    let first = Path::new(&request.path);
+    let root = match request.path.as_str() {
+        "" => directory.to_path_buf(),
+        _ => Place::new(directory, first)?.path(),
+    };
     let mut wrong = Vec::new();
     let mut names = Vec::new();
     let mut saved = Vec::new();
-    for path in yaml_files_below(directory)? {
-        match document_of(&Place::new(directory, &path)?)? {
+    for path in yaml_files_below(&root, directory)? {
+        match document_of(&Place::new(&root, &path)?)? {
             Ok(document) => {
-                names.push(name_of(directory, &path)?);
+                names.push(name_of(directory, &first.join(&path))?);
                 saved.push(document);
             }
             Err(finding) => wrong.push(finding),
@@ -68,10 +79,12 @@ pub fn read<T: FromNode>(directory: &Path, schema: &str) -> Result<Vec<TypedDocu
     let mut wrong = Vec::new();
     let mut typed = Vec::new();
     for (path, saved) in names.into_iter().zip(saved) {
+        let text: Arc<str> = Arc::from(saved.text.as_str());
         for node in yaml::parse(&saved.text).documents {
             match T::from_node(&node) {
                 Ok(document) => typed.push(TypedDocument {
                     path: path.clone(),
+                    text: Arc::clone(&text),
                     document,
                 }),
                 Err(value) => wrong.push(Finding::error(
@@ -87,7 +100,7 @@ pub fn read<T: FromNode>(directory: &Path, schema: &str) -> Result<Vec<TypedDocu
     Ok(typed)
 }
 
-fn yaml_files_below(root: &Path) -> Result<Vec<PathBuf>, Cause> {
+fn yaml_files_below(root: &Path, may_be_missing: &Path) -> Result<Vec<PathBuf>, Cause> {
     let mut found = Vec::new();
     let mut directories = vec![PathBuf::new()];
     while let Some(directory) = directories.pop() {
@@ -99,10 +112,14 @@ fn yaml_files_below(root: &Path) -> Result<Vec<PathBuf>, Cause> {
             )
         };
         let entries = match std::fs::read_dir(&listed) {
-            Err(error)
-                if error.kind() == ErrorKind::NotFound && directory.as_os_str().is_empty() =>
-            {
+            Err(error) if error.kind() == ErrorKind::NotFound && listed == may_be_missing => {
                 return Ok(found)
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound && listed == root => {
+                return Err(Cause::new(format!(
+                    "the directory {} does not exist, add the directory and start the command again",
+                    quoted_path(&listed)
+                )));
             }
             Err(error) if error.kind() == ErrorKind::NotFound => {
                 return Err(disappeared(&quoted_path(&listed)))

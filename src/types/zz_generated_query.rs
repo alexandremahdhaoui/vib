@@ -16,6 +16,9 @@
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Query {
+    pub default_namespace: String,
     pub kind: String,
     pub names: Vec<String>,
+    pub namespace: String,
+    pub repositories: Vec<super::repository::Repository>,
 }

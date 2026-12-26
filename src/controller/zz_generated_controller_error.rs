@@ -23,6 +23,7 @@ pub enum ErrorKind {
     Invalid,
     Semantic,
     RateLimited,
+    Unavailable,
     NotImplemented,
 }
 
@@ -36,6 +37,13 @@ enum Reason {
     Refused { kind: ErrorKind, message: String },
     #[error(transparent)]
     Port(Box<dyn std::error::Error + Send + Sync>),
+
+    #[error("{message}")]
+    Unavailable {
+        message: &'static str,
+        #[source]
+        source: Box<dyn std::error::Error + Send + Sync>,
+    },
 }
 
 impl ControllerError {
@@ -43,6 +51,7 @@ impl ControllerError {
         match self.0 {
             Reason::Refused { kind, .. } => kind,
             Reason::Port(_) => ErrorKind::Runtime,
+            Reason::Unavailable { .. } => ErrorKind::Unavailable,
         }
     }
 
@@ -67,6 +76,40 @@ impl ControllerError {
         })
     }
 
+    pub fn missing_kind() -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: "missing kind, expected expressionset, profile or resolver".to_string(),
+        })
+    }
+
+    pub fn missing_name(kind: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: format!(
+                "missing name of the {}, use vib render {} NAME",
+                escaped(&kind),
+                escaped(&kind)
+            ),
+        })
+    }
+
+    pub fn no_namespace() -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message:
+                "no namespace selected, use --namespace or set defaultNamespace in the config file"
+                    .to_string(),
+        })
+    }
+
+    pub fn no_repositories() -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: "no repositories configured, add repositories to the config file".to_string(),
+        })
+    }
+
     pub fn resolver_has_no_shell_code() -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
@@ -74,10 +117,19 @@ impl ControllerError {
         })
     }
 
-    pub fn resource_not_found(kind: impl std::fmt::Display, name: impl std::fmt::Display) -> Self {
+    pub fn resource_not_found(
+        kind: impl std::fmt::Display,
+        name: impl std::fmt::Display,
+        namespace: impl std::fmt::Display,
+    ) -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::NotFound,
-            message: format!("cannot find {} \"{}\"", escaped(&kind), escaped(&name)),
+            message: format!(
+                "cannot find {} \"{}\" in namespace \"{}\"",
+                escaped(&kind),
+                escaped(&name),
+                escaped(&namespace)
+            ),
         })
     }
 
@@ -90,13 +142,35 @@ impl ControllerError {
             ),
         })
     }
+
+    pub fn unknown_namespace(
+        namespace: impl std::fmt::Display,
+        known: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: format!(
+                "unknown namespace \"{}\", expected {}",
+                escaped(&namespace),
+                escaped(&known)
+            ),
+        })
+    }
 }
 
-pub trait PortError: std::error::Error + Send + Sync + 'static {}
+pub trait PortError: std::error::Error + Send + Sync + 'static {
+    fn unavailable(&self) -> Option<&'static str>;
+}
 
 impl<E: PortError> From<E> for ControllerError {
     fn from(error: E) -> Self {
-        Self(Reason::Port(Box::new(error)))
+        let message = error.unavailable();
+        let source = Box::new(error);
+
+        Self(match message {
+            Some(message) => Reason::Unavailable { message, source },
+            None => Reason::Port(source),
+        })
     }
 }
 

@@ -24,7 +24,6 @@ pub mod zz_generated_embedded_documents;
 pub mod zz_generated_json_formatter;
 pub mod zz_generated_name_formatter;
 pub mod zz_generated_project_directory;
-pub mod zz_generated_read_file;
 pub mod zz_generated_read_typed_documents;
 pub mod zz_generated_resource_reads_system;
 pub mod zz_generated_run_documents;
@@ -40,8 +39,6 @@ pub use zz_generated_json_formatter as json_formatter;
 pub use zz_generated_name_formatter as name_formatter;
 
 pub use zz_generated_project_directory as project_directory;
-
-pub use zz_generated_read_file as read_file;
 
 pub use zz_generated_read_typed_documents as read_typed_documents;
 

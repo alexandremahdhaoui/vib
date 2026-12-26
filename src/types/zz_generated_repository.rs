@@ -14,17 +14,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use std::path::Path;
-
-use crate::adapter::run_files::{self, Found, Place};
-use crate::port::failure::Cause;
-use crate::types::run::{FileContent, ReadFile};
-
-pub fn read(directory: &Path, request: &ReadFile) -> Result<Option<FileContent>, Cause> {
-    let place = Place::new(directory, &request.path)?;
-    match run_files::look(&place)? {
-        Found::Nothing => Ok(None),
-        Found::File { mode, content, .. } => Ok(Some(FileContent { mode, content })),
-        Found::Other { kind, .. } => Err(run_files::in_the_way(&place, kind, "file")),
-    }
+#[derive(Debug, Clone, PartialEq)]
+pub struct Repository {
+    pub address: String,
+    pub namespace: String,
+    pub profile: String,
 }
