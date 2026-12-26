@@ -6,6 +6,7 @@ provides:
   - calls:
     - Validation.findOverriddenNames
     - Validation.lint
+    - Validation.lintConfig
     command: lsp
     module: driver::lsp
     name: lsp

@@ -15,6 +15,10 @@
 use serde::Deserialize;
 use serde_saphyr::{Location, Spanned};
 
+use super::resource_mistakes::{mistake_at, Mistake};
+
+const USER_IN_ADDRESS: &str = "cannot use an address with a user name or a password, use an SSH address or the credential helper of git";
+
 const WORDS_WITH_ANOTHER_TYPE: [&str; 8] = ["false", "n", "no", "null", "off", "on", "true", "y"];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -59,13 +63,47 @@ pub fn with_entry(text: &str, entry: &Entry) -> Option<String> {
             with_added_entry(text, &config, entry)
         }
     };
-    let written = config_in(&new)?;
-    let default = written.default_namespace.as_ref()?;
-    let expected_default = config
-        .default_namespace
-        .map_or(entry.namespace.clone(), |default| default.value);
+    let (new, default) = match config.default_namespace {
+        Some(default) => (new, default.value),
+        None => {
+            let first = wanted.first()?.namespace.clone();
 
-    (entries_of(&written) == wanted && default.value == expected_default).then_some(new)
+            (
+                format!("defaultNamespace: {}\n{new}", scalar(&first)),
+                first,
+            )
+        }
+    };
+    let written = config_in(&new)?;
+    let has_the_default = written.default_namespace.as_ref()?.value == default;
+
+    (entries_of(&written) == wanted && has_the_default).then_some(new)
+}
+
+pub fn mistakes_in_config(text: &str) -> Vec<Mistake> {
+    let repositories = config_in(text).unwrap_or_default().repositories;
+
+    repositories
+        .iter()
+        .filter(|entry| has_a_user_or_a_password(&entry.address.value))
+        .map(|entry| {
+            let message = USER_IN_ADDRESS.to_string();
+
+            mistake_at(&entry.address, "user-in-address", message)
+        })
+        .collect()
+}
+
+pub fn has_a_user_or_a_password(address: &str) -> bool {
+    let Some((scheme, rest)) = address.split_once("://") else {
+        return false;
+    };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+
+    match host.rsplit_once('@') {
+        None => false,
+        Some((user, _)) => !scheme.ends_with("ssh") || user.contains(':'),
+    }
 }
 
 fn config_in(text: &str) -> Option<Config> {
@@ -146,12 +184,6 @@ fn with_added_entry(text: &str, config: &Config, entry: &Entry) -> String {
         before.push_str("repositories:\n");
     }
 
-    if config.default_namespace.is_none() {
-        let default = format!("defaultNamespace: {}\n", scalar(&entry.namespace));
-
-        return format!("{default}{before}{added}{after}");
-    }
-
     format!("{before}{added}{after}")
 }
 
@@ -212,6 +244,47 @@ mod tests {
 
             assert_eq!(with_entry(text, &entry), Some(expected.clone()));
             assert_eq!(with_entry(&expected, &entry), Some(expected));
+        }
+    }
+
+    #[test]
+    fn a_missing_default_namespace_becomes_the_first_repository() {
+        let entries =
+            "repositories:\n  - namespace: private\n    address: a\n    profile: laptop\n";
+
+        for (namespace, new) in [
+            ("private", entries.replace("laptop", "wsl")),
+            (
+                "team",
+                format!("{entries}  - namespace: team\n    address: a\n    profile: wsl\n"),
+            ),
+        ] {
+            assert_eq!(
+                with_entry(entries, &entry(namespace, "a", "wsl")),
+                Some(format!("defaultNamespace: private\n{new}"))
+            );
+        }
+    }
+
+    #[test]
+    fn only_an_ssh_address_may_contain_a_user_and_no_address_a_password() {
+        for address in [
+            "git@github.com:you/setup.git",
+            "ssh://git@github.com/you/setup.git",
+            "https://github.com/you/setup.git",
+            "https://github.com/you/setup.git?name=a@b",
+            "/home/you/a@b",
+        ] {
+            assert!(!has_a_user_or_a_password(address), "{address}");
+        }
+
+        for address in [
+            "https://token@github.com/you/setup.git",
+            "https://user:password@github.com/you/setup.git",
+            "http://a@b@github.com",
+            "ssh://git:password@github.com/you/setup.git",
+        ] {
+            assert!(has_a_user_or_a_password(address), "{address}");
         }
     }
 

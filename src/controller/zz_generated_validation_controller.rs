@@ -8,4 +8,5 @@ use crate::types::finding::Finding;
 pub trait ValidationController: Send + Sync {
     fn find_overridden_names(&self, input: Document) -> Result<Vec<Finding>, ControllerError>;
     fn lint(&self, input: Document) -> Result<Vec<Finding>, ControllerError>;
+    fn lint_config(&self, input: Document) -> Result<Vec<Finding>, ControllerError>;
 }

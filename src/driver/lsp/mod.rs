@@ -286,19 +286,26 @@ components:
 )];
 
 pub fn file_kinds() -> Vec<FileKind> {
-    vec![FileKind {
-        name: "resource".to_string(),
-        files: vec![
-            "resources/*.yaml".to_string(),
-            "resources/*.yml".to_string(),
-            "*/resources/*.yaml".to_string(),
-            "*/resources/*.yml".to_string(),
-        ],
-        described_by: Some(DescribedBy {
-            document: "openapi".to_string(),
-            schema: "Resource".to_string(),
-        }),
-    }]
+    vec![
+        FileKind {
+            name: "config".to_string(),
+            files: vec!["**/.config/vib/config.yaml".to_string()],
+            described_by: None,
+        },
+        FileKind {
+            name: "resource".to_string(),
+            files: vec![
+                "resources/*.yaml".to_string(),
+                "resources/*.yml".to_string(),
+                "*/resources/*.yaml".to_string(),
+                "*/resources/*.yml".to_string(),
+            ],
+            described_by: Some(DescribedBy {
+                document: "openapi".to_string(),
+                schema: "Resource".to_string(),
+            }),
+        },
+    ]
 }
 
 pub struct Parameters {
@@ -356,6 +363,25 @@ struct Calls {
 impl ControllerCalls for Calls {
     fn check(&self, kind: &str, document: &Document) -> Result<Vec<Finding>, CallError> {
         let answer = match kind {
+            "config" => {
+                let answer =
+                    self.validation_controller
+                        .lint_config(crate::types::document::Document {
+                            path: document.path.clone(),
+                            text: document.text.clone(),
+                            repositories: self.parameters.repositories.clone(),
+                        })?;
+
+                crate::driver::lsp::zz_generated_wire::Findings {
+                    entries: answer
+                        .into_iter()
+                        .map(crate::driver::lsp::zz_generated_wire::Finding::try_from)
+                        .collect::<Result<_, String>>()
+                        .map_err(|cause| {
+                            format!("reading the answer of Validation.lintConfig: {cause}")
+                        })?,
+                }
+            }
             "resource" => {
                 let answer = self
                     .validation_controller

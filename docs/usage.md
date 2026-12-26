@@ -63,6 +63,11 @@ repositories:
 a symbolic link there. The first repository becomes the `defaultNamespace`. The command
 changes only single values or adds lines at the end of the list, so your comments stay.
 
+vib refuses an address such as `https://TOKEN@github.com/you/setup.git`, because other
+programs can read the config file. Use an SSH address, or let the credential helper of
+git store the token. `vib lint ~/.config/vib` and your editor find such an address in an
+existing config file.
+
 `vib render` prints the profiles in the order of the list. If two profiles define the
 same alias, the shell uses the last one. In this example, your own aliases override the
 aliases of your team.

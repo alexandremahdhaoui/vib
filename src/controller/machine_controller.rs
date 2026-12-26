@@ -28,7 +28,9 @@ use crate::types::run::{
     RemoveOtherManagedFiles, Variable, WriteFile, WriteManagedFile,
 };
 use crate::types::script_set::ScriptSet;
-use crate::util::config_text::{entries_in, with_entry, Entry};
+use crate::util::config_text::{
+    entries_in, has_a_user_or_a_password, mistakes_in_config, with_entry, Entry,
+};
 use crate::util::installed_file::{installed_file, installed_script, InstalledFile, Origin};
 use crate::util::shell_block::{with_block, without_block, Edit, MissingMark};
 
@@ -61,9 +63,9 @@ impl MachineMethods for MachineControllerImpl {
     ) -> Result<(), ControllerError> {
         let entry = chosen_entry(&input)?;
 
-        refuse_a_password(&entry.address)?;
-        refuse_a_missing_repository(ports, &entry)?;
+        refuse_an_unsafe_address(&input.repository)?;
         change_config(ports, &input, &entry, changes)?;
+        refuse_a_missing_repository(ports, &entry)?;
 
         let mut repositories = input.repositories;
         let present = repositories
@@ -198,15 +200,18 @@ fn chosen_entry(input: &Choices) -> Result<Repository, ControllerError> {
     }
 }
 
-fn refuse_a_password(address: &str) -> Result<(), ControllerError> {
-    let user = address
-        .split_once("://")
-        .and_then(|(_, rest)| rest.split('/').next()?.rsplit_once('@'));
+fn refuse_an_unsafe_address(address: &str) -> Result<(), ControllerError> {
+    let is_an_option_for_git = address.starts_with('-');
 
-    match user {
-        Some((user, _)) if user.contains(':') => Err(ControllerError::password_in_address()),
-        _ => Ok(()),
+    if is_an_option_for_git {
+        return Err(ControllerError::invalid_address(address));
     }
+
+    if has_a_user_or_a_password(address) {
+        return Err(ControllerError::user_in_address());
+    }
+
+    Ok(())
 }
 
 fn refuse_a_missing_repository(
@@ -238,6 +243,13 @@ fn change_config(
 
     if entries_in(text) != Some(present) {
         return Err(ControllerError::another_config_file());
+    }
+
+    if let Some(mistake) = mistakes_in_config(text).first() {
+        return Err(ControllerError::invalid_file(format!(
+            "~/{CONFIG_FILE}:{}:{}: {}",
+            mistake.line, mistake.column, mistake.message
+        )));
     }
 
     let new =

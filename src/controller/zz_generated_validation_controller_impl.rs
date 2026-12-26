@@ -23,6 +23,11 @@ pub trait ValidationMethods {
         ports: &ValidationPorts,
         input: Document,
     ) -> Result<Vec<Finding>, ControllerError>;
+    fn lint_config(
+        &self,
+        ports: &ValidationPorts,
+        input: Document,
+    ) -> Result<Vec<Finding>, ControllerError>;
 }
 
 pub struct ValidationControllerImpl;
@@ -59,5 +64,9 @@ impl ValidationController for ValidationControllerWithPorts {
 
     fn lint(&self, input: Document) -> Result<Vec<Finding>, ControllerError> {
         self.call(|ports| ValidationMethods::lint(&ValidationControllerImpl, ports, input))
+    }
+
+    fn lint_config(&self, input: Document) -> Result<Vec<Finding>, ControllerError> {
+        self.call(|ports| ValidationMethods::lint_config(&ValidationControllerImpl, ports, input))
     }
 }

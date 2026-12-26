@@ -5166,16 +5166,98 @@ setup_explains_how_to_get_a_missing_repository:
     exit: 1
     stderr: |
       vib: Nothing changed: the repository "private" does not exist. Clone it with git clone git@github.com:you/your-setup.git ~/.local/share/vib/private, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/private
-setup_refuses_an_address_with_a_password_and_never_prints_it:
+setup_refuses_an_address_with_a_token_and_never_prints_it:
   run:
     - setup
     - --namespace=private
-    - --repository=https://user:invented-password@example.com/setup.git
+    - --repository=https://invented-token@github.com/you/your-setup.git
     - --profile=laptop
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: cannot use an address with a password, use an SSH address or a credential helper of git
+      vib: Nothing changed: cannot use an address with a user name or a password, use an SSH address or the credential helper of git
+setup_refuses_a_config_file_with_a_token_and_never_prints_it:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          address: https://invented-token@github.com/you/your-setup.git
+          profile: laptop
+  run:
+    - setup
+    - --repository=git@github.com:you/your-setup.git
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: invalid file ~/.config/vib/config.yaml:4:14: cannot use an address with a user name or a password, use an SSH address or the credential helper of git
+setup_refuses_an_address_that_git_would_read_as_an_option:
+  run:
+    - setup
+    - --namespace=private
+    - --repository=--upload-pack=x
+    - --profile=laptop
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: invalid address "--upload-pack=x", an address cannot start with -
+setup_makes_the_first_repository_the_default_namespace:
+  after: setup_writes_the_config_file_and_installs_everything
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/team/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: linux
+      spec:
+        refs: []
+  run:
+    - setup
+    - --namespace=team
+    - --repository=git@github.com:team/setup.git
+    - --profile=linux
+    - --force
+  expect:
+    stdout: |
+      change {homeDir}/.config/vib/config.yaml
+        + defaultNamespace: private
+        +   - namespace: team
+        +     address: git@github.com:team/setup.git
+        +     profile: linux
+      Done
+    files:
+      homeDir/.config/vib/config.yaml: |
+        defaultNamespace: private
+        repositories:
+          - namespace: private
+            address: git@github.com:you/your-setup.git
+            profile: laptop
+          - namespace: team
+            address: git@github.com:team/setup.git
+            profile: linux
+lint_finds_a_token_in_the_config_file_and_never_prints_it:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: team
+          address: ssh://git@github.com/team/setup.git
+          profile: linux
+        - namespace: private
+          address: https://invented-token@github.com/you/your-setup.git
+          profile: laptop
+  run:
+    - lint
+    - "{homeDir}/.config/vib"
+  expect:
+    exit: 1
+    stdout: |
+      {homeDir}/.config/vib/config.yaml:7:14: cannot use an address with a user name or a password, use an SSH address or the credential helper of git
 setup_refuses_an_unknown_profile:
   after: setup_writes_the_config_file_and_installs_everything
   run:

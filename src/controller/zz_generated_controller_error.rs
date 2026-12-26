@@ -72,6 +72,16 @@ impl ControllerError {
         })
     }
 
+    pub fn invalid_address(address: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: format!(
+                "invalid address \"{}\", an address cannot start with -",
+                escaped(&address)
+            ),
+        })
+    }
+
     pub fn invalid_file(mistake: impl std::fmt::Display) -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
@@ -177,13 +187,6 @@ impl ControllerError {
         })
     }
 
-    pub fn password_in_address() -> Self {
-        Self(Reason::Refused {
-            kind: ErrorKind::Invalid,
-            message: "cannot use an address with a password, use an SSH address or a credential helper of git".to_string(),
-        })
-    }
-
     pub fn resource_not_found(
         kind: impl std::fmt::Display,
         name: impl std::fmt::Display,
@@ -239,6 +242,13 @@ impl ControllerError {
                 escaped(&directory),
                 escaped(&reason)
             ),
+        })
+    }
+
+    pub fn user_in_address() -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: "cannot use an address with a user name or a password, use an SSH address or the credential helper of git".to_string(),
         })
     }
 }

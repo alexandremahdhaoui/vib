@@ -169,6 +169,10 @@ controllers:
         input: Document
         answer:
           list: Finding
+      lintConfig:
+        input: Document
+        answer:
+          list: Finding
 errors:
   brokenShell:
     kind: invalid
@@ -182,6 +186,9 @@ errors:
   fileOfAnotherKind:
     kind: invalid
     message: cannot use a file name with the {kind} "{name}", only a file set or a script set contains files
+  invalidAddress:
+    kind: invalid
+    message: invalid address "{address}", an address cannot start with -
   invalidFile:
     kind: invalid
     message: invalid file {mistake}
@@ -218,9 +225,6 @@ errors:
   noShellCode:
     kind: invalid
     message: cannot render a {kind}, only a profile or an expression set
-  passwordInAddress:
-    kind: invalid
-    message: cannot use an address with a password, use an SSH address or a credential helper of git
   resourceNotFound:
     kind: notFound
     message: cannot find {kind} "{name}" in namespace "{namespace}"
@@ -236,3 +240,6 @@ errors:
   unknownNamespace:
     kind: invalid
     message: unknown namespace "{namespace}", expected {known}
+  userInAddress:
+    kind: invalid
+    message: cannot use an address with a user name or a password, use an SSH address or the credential helper of git

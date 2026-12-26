@@ -466,7 +466,7 @@ fn is_variable_name(name: &str) -> bool {
     name.chars().all(is_letter) && name.starts_with(|first: char| !first.is_ascii_digit())
 }
 
-fn mistake_at(name: &Spanned<String>, rule: &'static str, message: String) -> Mistake {
+pub(super) fn mistake_at(name: &Spanned<String>, rule: &'static str, message: String) -> Mistake {
     mistake(name.referenced, name.value.chars().count(), rule, message)
 }
 

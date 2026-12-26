@@ -24,6 +24,7 @@ use crate::types::repository::Repository;
 use crate::types::resource::Resource;
 use crate::types::run::{ReadProgramOutput, ReadTypedDocuments, TypedDocument};
 use crate::types::severity::Severity;
+use crate::util::config_text::mistakes_in_config;
 use crate::util::resource_mistakes::{
     defined_names_in, mistakes_in, sets_with_files_in, DefinedName, Mistake,
 };
@@ -90,18 +91,30 @@ impl ValidationMethods for ValidationControllerImpl {
         mistakes.extend(mistakes_in_files(ports, &input)?);
         mistakes.sort_by_key(|mistake| (mistake.line, mistake.column));
 
-        let findings = mistakes.into_iter().map(|mistake| Finding {
-            path: input.path.clone(),
-            line: mistake.line,
-            column: mistake.column,
-            end_column: mistake.end_column,
-            rule: mistake.rule.to_string(),
-            message: mistake.message,
-            severity: Severity::Error,
-        });
-
-        Ok(findings.collect())
+        Ok(errors_in(&input.path, mistakes))
     }
+
+    fn lint_config(
+        &self,
+        _: &ValidationPorts,
+        input: Document,
+    ) -> Result<Vec<Finding>, ControllerError> {
+        Ok(errors_in(&input.path, mistakes_in_config(&input.text)))
+    }
+}
+
+fn errors_in(path: &str, mistakes: Vec<Mistake>) -> Vec<Finding> {
+    let findings = mistakes.into_iter().map(|mistake| Finding {
+        path: path.to_string(),
+        line: mistake.line,
+        column: mistake.column,
+        end_column: mistake.end_column,
+        rule: mistake.rule.to_string(),
+        message: mistake.message,
+        severity: Severity::Error,
+    });
+
+    findings.collect()
 }
 
 impl UsedName<'_> {
