@@ -48,6 +48,16 @@ repositories:
 same alias, the shell uses the last one. In this example, your own aliases override the
 aliases of your team.
 
+`vib lint` and your editor show an info for each alias, function and variable that the
+profile of a later repository defines again. The info does not change the exit code:
+
+```text
+/home/ada/.local/share/vib/team-a/resources/git.yaml:12:7: info: alias "k" is not used, because the profile linux of namespace private defines it again in private/resources/kubectl.yaml:9
+```
+
+vib compares only the profiles in your config file. If a repository is missing or
+contains an error, vib leaves it out of the comparison.
+
 ## Namespaces
 
 A namespace is a Git repository in `~/.local/share/vib`. Its YAML files are in the
@@ -95,6 +105,10 @@ command into a function and call the function inside `$( )`.
 
 vib does not check the full syntax of bash. For example, `vib lint` does not find
 a missing `fi` in a function. bash then ignores all lines after that function.
+
+If the directory of a repository in `~/.local/share/vib` is a symbolic link, open its
+files through this directory, because your editor may not show the info about a name
+that is defined again when you open them in the linked directory.
 
 ## Development
 

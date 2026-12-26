@@ -22,6 +22,8 @@ types:
   Document:
     path: string
     text: string
+    repositories:
+      list: Repository
   Finding:
     path: string
     line: integer
@@ -29,6 +31,7 @@ types:
     endColumn: integer
     rule: string
     message: string
+    severity: Severity
   FoundLine:
     path: string
     line: integer
@@ -58,6 +61,10 @@ types:
     namespace: string
     repositories:
       list: Repository
+  Severity:
+    enum:
+      - error
+      - info
   Text:
     text: string
 controllers:
@@ -80,7 +87,16 @@ controllers:
         input: Selection
         answer: Text
   Validation:
+    ports:
+      - kind: readTypedDocuments
+        spec:
+          directory: dataDir
+          schema: Resource
     methods:
+      findOverriddenNames:
+        input: Document
+        answer:
+          list: Finding
       lint:
         input: Document
         answer:
