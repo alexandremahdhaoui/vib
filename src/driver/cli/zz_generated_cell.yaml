@@ -4,6 +4,13 @@ generator: cli-rust-clap (forge-dev-codegen)
 provides:
   tool:
     commands:
+    - description: Show the changes of sync and change nothing
+      name: diff
+      parameters:
+      - defaultNamespace
+      - namespace
+      - repositories
+      preview: sync
     - arguments:
       - kind
       - names

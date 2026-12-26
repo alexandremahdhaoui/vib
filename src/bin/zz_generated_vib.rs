@@ -73,6 +73,17 @@ static PROGRAM: Program = Program {
     ],
     commands: &[
         Command {
+            name: "diff",
+            about: "Show the changes of sync and change nothing",
+            arguments: &[
+            ],
+            flags: &[
+            ],
+            asks: false,
+            formats: &[],
+            format: "",
+        },
+        Command {
             name: "get",
             about: "List resources of one kind",
             arguments: &[
@@ -234,6 +245,7 @@ fn directory(parameter: &str, path: &str) -> anyhow::Result<std::path::PathBuf> 
 
 fn run(command: &str, arguments: &[String], force: bool, format: &str) -> anyhow::Result<i32> {
     match command {
+        "diff" => run_diff(arguments),
         "get" => run_get(arguments, format),
         "grep" => run_grep(arguments),
         "render" => run_render(arguments),
@@ -242,6 +254,53 @@ fn run(command: &str, arguments: &[String], force: bool, format: &str) -> anyhow
         "lint" => run_lint(arguments),
         other => bail!("running {other:?}: vib has no such command"),
     }
+}
+
+fn run_diff(arguments: &[String]) -> anyhow::Result<i32> {
+    let config =
+        vib::config::VibDiffConfig::load(arguments).context("loading the configuration")?;
+
+    let machine_settings = MachineSettings {
+        data_dir: directory("dataDir", &config.data_dir)?,
+        home_dir: directory("homeDir", &config.home_dir)?,
+    };
+    let machine_controller: Arc<dyn MachineController + Send + Sync> =
+        Arc::new(MachineControllerWithPorts::new(MachineControllerPorts {
+            reads: Arc::new(MachineReadsSystem::new(machine_settings.clone())),
+        }));
+
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
+        run.clone(),
+    ));
+
+    let screen = tool::screen::Screen::new(None);
+    let input = vib::types::machine_config::MachineConfig {
+        default_namespace: config.default_namespace.clone(),
+        namespace: config.namespace.clone(),
+        repositories: config
+            .repositories
+            .iter()
+            .map(|entry| vib::types::repository::Repository {
+                address: entry.address.clone(),
+                namespace: entry.namespace.clone(),
+                profile: entry.profile.clone(),
+            })
+            .collect(),
+    };
+
+    let changes = Arc::new(vib::controller::MachineSyncChangesImpl::new(
+        machine_controller,
+        run,
+        machine_settings,
+    ));
+
+    tool::changes::ChangesDriver::new(changes, state, screen).preview(&input)?;
+
+    Ok(0)
 }
 
 fn run_get(arguments: &[String], format: &str) -> anyhow::Result<i32> {

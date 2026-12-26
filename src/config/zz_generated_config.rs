@@ -425,6 +425,165 @@ impl VibFile {
     }
 }
 
+/// Config for the command diff of vib.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VibDiffConfig {
+    /// Directory where the repositories are stored
+    pub data_dir: String,
+    /// Namespace to use if you do not set --namespace
+    pub default_namespace: String,
+    /// Home directory of the user
+    pub home_dir: String,
+    /// Namespace to use
+    pub namespace: String,
+    /// Repositories that vib reads, with the profile to use from each one
+    pub repositories: Vec<RepositoriesEntry>,
+    /// Directory that holds the lock, the log and the list of written files
+    pub state_dir: String,
+}
+
+impl VibDiffConfig {
+    /// Resolve config from flags then env then the config file then defaults.
+    pub fn load(args: &[String]) -> Result<Self, ConfigError> {
+        let mut known: HashMap<&str, bool> = HashMap::new();
+        known.insert("config-file", false);
+        known.insert("data-dir", false);
+        known.insert("default-namespace", false);
+        known.insert("home-dir", false);
+        known.insert("namespace", false);
+        known.insert("state-dir", false);
+
+        let flags = parse_flags(args, &known)?;
+
+        let from_home_dir = Source {
+            key: "homeDir",
+            flag: "home-dir",
+            variable: "HOME",
+            argument: false,
+        };
+        let raw_home_dir: Option<String> = from_home_dir.read_filled(&flags)?;
+        let raw_home_dir = match raw_home_dir {
+            Some(v) => v,
+            None => {
+                return Err(ConfigError::MissingRequired(
+                    "homeDir: set it with --home-dir or HOME".to_string(),
+                ))
+            }
+        };
+        let from_config_file = Source {
+            key: "configFile",
+            flag: "config-file",
+            variable: "VIB_CONFIG_FILE",
+            argument: false,
+        };
+        let raw_config_file: Option<String> = from_config_file.read_filled(&flags)?;
+        let named = raw_config_file.is_some();
+        let raw_config_file = raw_config_file.unwrap_or_else(|| {
+            if raw_home_dir.is_empty() {
+                String::new()
+            } else {
+                [raw_home_dir.as_str(), "/.config/vib/config.yaml"].concat()
+            }
+        });
+        let file = VibFile::read(&raw_config_file, named)?;
+        let from_data_dir = Source {
+            key: "dataDir",
+            flag: "data-dir",
+            variable: "VIB_DATA_DIR",
+            argument: false,
+        };
+        let raw_data_dir: Option<String> = from_data_dir
+            .read_filled(&flags)?
+            .or_else(|| file.data_dir.clone());
+        let raw_data_dir = match raw_data_dir {
+            Some(v) => v,
+            None => [raw_home_dir.as_str(), "/.local/share/vib"].concat(),
+        };
+        let from_default_namespace = Source {
+            key: "defaultNamespace",
+            flag: "default-namespace",
+            variable: "VIB_DEFAULT_NAMESPACE",
+            argument: false,
+        };
+        let raw_default_namespace: Option<String> = from_default_namespace
+            .read(&flags)?
+            .or_else(|| file.default_namespace.clone());
+        let raw_default_namespace = match raw_default_namespace {
+            Some(v) => v,
+            None => "".to_string(),
+        };
+        let from_namespace = Source {
+            key: "namespace",
+            flag: "namespace",
+            variable: "VIB_NAMESPACE",
+            argument: false,
+        };
+        let raw_namespace: Option<String> = from_namespace
+            .read(&flags)?
+            .or_else(|| file.namespace.clone());
+        let raw_namespace = match raw_namespace {
+            Some(v) => v,
+            None => "".to_string(),
+        };
+        let raw_repositories = file.repositories.clone().unwrap_or_default();
+        let from_state_dir = Source {
+            key: "stateDir",
+            flag: "state-dir",
+            variable: "VIB_STATE_DIR",
+            argument: false,
+        };
+        let raw_state_dir: Option<String> = from_state_dir
+            .read_filled(&flags)?
+            .or_else(|| file.state_dir.clone());
+        let raw_state_dir = match raw_state_dir {
+            Some(v) => v,
+            None => [raw_home_dir.as_str(), "/.local/state/vib"].concat(),
+        };
+
+        Ok(Self {
+            data_dir: raw_data_dir,
+            default_namespace: raw_default_namespace,
+            home_dir: raw_home_dir,
+            namespace: raw_namespace,
+            repositories: raw_repositories,
+            state_dir: raw_state_dir,
+        })
+    }
+
+    /// Render the resolved config in the canonical cross language form.
+    pub fn json(&self) -> String {
+        let mut pairs: [String; 6] = [
+            format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
+            format!(
+                "{}:\"{}\"",
+                "\"defaultNamespace\"",
+                json_escape(&self.default_namespace)
+            ),
+            format!("{}:\"{}\"", "\"homeDir\"", json_escape(&self.home_dir)),
+            format!("{}:\"{}\"", "\"namespace\"", json_escape(&self.namespace)),
+            format!(
+                "{}:[{}]",
+                "\"repositories\"",
+                self.repositories
+                    .iter()
+                    .map(RepositoriesEntry::json)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
+            format!("{}:\"{}\"", "\"stateDir\"", json_escape(&self.state_dir)),
+        ];
+        pairs.sort();
+
+        // Built by hand rather than with format! so the generator never has to
+        // escape braces through a Go template.
+        let mut out = String::from("{");
+        out.push_str(&pairs.join(","));
+        out.push('}');
+
+        out
+    }
+}
+
 /// Config for the command get of vib.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VibGetConfig {

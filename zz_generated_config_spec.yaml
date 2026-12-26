@@ -17,6 +17,7 @@ components:
           minLength: 1
           type: string
           x-commands:
+          - diff
           - get
           - grep
           - render
@@ -30,6 +31,7 @@ components:
           description: Namespace to use if you do not set --namespace
           type: string
           x-commands:
+          - diff
           - get
           - grep
           - render
@@ -49,6 +51,7 @@ components:
           minLength: 1
           type: string
           x-commands:
+          - diff
           - sync
           x-env: HOME
           x-general: true
@@ -88,6 +91,7 @@ components:
           description: Namespace to use
           type: string
           x-commands:
+          - diff
           - get
           - grep
           - render
@@ -132,6 +136,7 @@ components:
           x-commands:
           - lsp
           - lint
+          - diff
           - get
           - grep
           - render
@@ -144,6 +149,7 @@ components:
           minLength: 1
           type: string
           x-commands:
+          - diff
           - get
           - grep
           - render
@@ -156,6 +162,7 @@ components:
       - projectDir
       type: object
       x-commands:
+      - diff
       - get
       - grep
       - render

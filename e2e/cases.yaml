@@ -4381,6 +4381,24 @@ sync_installs_the_scripts_and_files_of_the_profile:
     modes:
       homeDir/.local/bin/morning: "555"
       homeDir/.tmux.conf: "444"
+diff_shows_the_changes_of_sync_and_changes_nothing:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    dataDir/private/scripts/common/morning: "#!/bin/sh\necho good morning\n"
+  run:
+    - diff
+  expect:
+    stdout: |
+      change managed {homeDir}/.local/bin/morning
+        - echo hello
+        + echo good morning
+diff_without_a_change:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - diff
+  expect:
+    stdout: |
+      Nothing to do
 sync_changes_nothing_the_second_time:
   after: sync_installs_the_scripts_and_files_of_the_profile
   run:

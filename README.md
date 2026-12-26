@@ -18,9 +18,9 @@ still available as release `v1.0.0`, but it uses a different directory layout.
 | `lint` | available | Check your files for errors |
 | `lsp` | available | Show the same errors in your editor |
 | `sync` | available | Install the scripts and files of your profiles. Commit, pull and push are planned |
+| `diff` | available | Show the changes of `sync` and change nothing |
 | `apply` | planned | Save a resource and install its files |
 | `edit` | planned | Open a resource in your editor and check it afterwards |
-| `diff` | planned | Show what `sync` would change |
 | `setup` | planned | Set up vib on a new machine |
 
 ## Installation
@@ -186,7 +186,7 @@ Done
 ```
 
 `vib sync` shows all changes and asks before it changes anything. `--force` skips
-the question. The comment in each installed file contains the path of its source.
+the question. `vib diff` shows the same changes and never asks. The comment in each installed file contains the path of its source.
 Edit the source and run `vib sync` again.
 
 - The installed files are read-only. Set `writable: true` in a `FileSet` if a

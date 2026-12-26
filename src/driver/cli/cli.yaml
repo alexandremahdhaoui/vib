@@ -56,6 +56,9 @@ parameters:
     default: []
     description: Repositories that vib reads, with the profile to use from each one
 commands:
+  diff:
+    description: Show the changes of sync and change nothing
+    preview: sync
   get:
     description: List resources of one kind
     arguments:
