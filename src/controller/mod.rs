@@ -50,5 +50,5 @@ pub use zz_generated_validation_controller::ValidationController;
 #[cfg(feature = "layer-controller")]
 pub use zz_generated_validation_controller_impl::{
     ValidationControllerImpl, ValidationControllerPorts, ValidationControllerWithPorts,
-    ValidationMethods,
+    ValidationMethods, ValidationPorts,
 };

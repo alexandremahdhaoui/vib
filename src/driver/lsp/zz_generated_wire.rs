@@ -55,7 +55,7 @@ impl TryFrom<crate::types::finding::Finding> for crate::driver::lsp::zz_generate
                 .map_err(|cause| format!("endColumn: {cause}"))?,
             rule: v.rule,
             message: v.message,
-            severity: "error".to_string(),
+            severity: v.severity.as_str().to_string(),
         })
     }
 }

@@ -20,6 +20,8 @@ components:
           - get
           - grep
           - render
+          - lsp
+          - lint
           x-env: VIB_DATA_DIR
           x-general: true
         defaultNamespace:
@@ -123,6 +125,8 @@ components:
             type: object
           type: array
           x-commands:
+          - lsp
+          - lint
           - get
           - grep
           - render

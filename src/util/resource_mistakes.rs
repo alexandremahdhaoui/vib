@@ -55,9 +55,27 @@ pub struct Mistake {
     pub message: String,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct DefinedName {
+    pub set: String,
+    pub kind: &'static str,
+    pub name: String,
+    pub line: i64,
+    pub column: i64,
+    pub end_column: i64,
+}
+
 #[derive(Deserialize)]
 struct Resource {
+    #[serde(default)]
+    metadata: Metadata,
     spec: Spec,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Metadata {
+    name: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -83,17 +101,52 @@ struct Template {
     fmt_arguments: Vec<String>,
 }
 
-pub fn mistakes_in(text: &str) -> Result<Vec<Mistake>, String> {
+fn resources_in(text: &str) -> Result<Vec<Resource>, String> {
     let like_the_typed_reader = serde_saphyr::options! {
         budget: None,
         null_as_string: true,
         with_snippet: false,
     };
-    let resources: Vec<Resource> =
-        serde_saphyr::from_multiple_with_options(text, like_the_typed_reader)
-            .map_err(|error| error.to_string())?;
 
-    let mut found: Vec<Mistake> = resources
+    serde_saphyr::from_multiple_with_options(text, like_the_typed_reader)
+        .map_err(|error| error.to_string())
+}
+
+pub fn defined_names_in(text: &str) -> Result<Vec<DefinedName>, String> {
+    let resources = resources_in(text)?;
+
+    Ok(resources.iter().flat_map(names_of).collect())
+}
+
+fn names_of(resource: &Resource) -> Vec<DefinedName> {
+    let spec = &resource.spec;
+    let resolver = spec.resolver_ref.as_ref();
+    let Some(kind) = resolver.and_then(Reference::kind_of_names) else {
+        return Vec::new();
+    };
+
+    let pairs = spec.key_values.iter().flat_map(|entry| entry.value.keys());
+
+    spec.arbitrary_keys
+        .iter()
+        .chain(pairs)
+        .map(|name| {
+            let place = mistake_at(name, "", String::new());
+
+            DefinedName {
+                set: resource.metadata.name.clone(),
+                kind,
+                name: name.value.clone(),
+                line: place.line,
+                column: place.column,
+                end_column: place.end_column,
+            }
+        })
+        .collect()
+}
+
+pub fn mistakes_in(text: &str) -> Result<Vec<Mistake>, String> {
+    let mut found: Vec<Mistake> = resources_in(text)?
         .iter()
         .flat_map(|resource| mistakes_of(&resource.spec))
         .collect();
@@ -134,6 +187,16 @@ fn mistakes_of(spec: &Spec) -> Vec<Mistake> {
 impl Reference {
     fn is_built_in(&self) -> bool {
         self.written_namespace() == Some(SYSTEM_NAMESPACE)
+    }
+
+    fn kind_of_names(&self) -> Option<&'static str> {
+        match self.name.value.as_str() {
+            _ if !self.is_built_in() => None,
+            "alias" => Some("alias"),
+            "function" => Some("function"),
+            "environment" | "environment-exported" => Some("variable"),
+            _ => None,
+        }
     }
 
     fn written_namespace(&self) -> Option<&str> {
@@ -340,6 +403,42 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    #[test]
+    fn a_defined_name_has_the_kind_of_its_built_in_resolver_and_its_place() {
+        let entries = "  arbitraryKeys:\n    - EMPTY\n  keyValues:\n    - FULL: text\n";
+
+        for (resolver, kind) in [
+            ("alias", "alias"),
+            ("function", "function"),
+            ("environment", "variable"),
+            ("environment-exported", "variable"),
+        ] {
+            let text = format!("metadata:\n  name: shell\n{}", set(resolver, entries));
+            let name = |name: &str, line, end_column| DefinedName {
+                set: "shell".to_string(),
+                kind,
+                name: name.to_string(),
+                line,
+                column: 7,
+                end_column,
+            };
+
+            assert_eq!(
+                defined_names_in(&text),
+                Ok(vec![name("EMPTY", 9, 12), name("FULL", 11, 11)])
+            );
+        }
+    }
+
+    #[test]
+    fn a_plain_text_and_the_names_of_an_own_resolver_have_no_known_kind() {
+        let entries = "  arbitraryKeys:\n    - set -o vi\n";
+        let own = "kind: ExpressionSet\nspec:\n  resolverRef:\n    name: alias\n  keyValues:\n    - k: kubectl\n";
+
+        assert_eq!(defined_names_in(&set("plain", entries)), Ok(Vec::new()));
+        assert_eq!(defined_names_in(own), Ok(Vec::new()));
     }
 
     #[test]

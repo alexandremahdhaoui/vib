@@ -22,3 +22,4 @@ documents:
     schema: Resource
     calls:
       lint: Validation.lint
+      lintOnSave: Validation.findOverriddenNames

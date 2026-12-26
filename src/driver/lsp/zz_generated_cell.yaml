@@ -4,9 +4,12 @@ generator: lsp-rust (forge-dev-codegen)
 provides:
   drivers:
   - calls:
+    - Validation.findOverriddenNames
     - Validation.lint
     command: lsp
     module: driver::lsp
     name: lsp
+    parameters:
+    - repositories
     type: LspDriver
 version: "1"

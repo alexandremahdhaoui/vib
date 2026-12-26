@@ -9,9 +9,12 @@
 pub mod zz_generated_failure;
 pub mod zz_generated_formatter;
 pub mod zz_generated_resource_reads;
+pub mod zz_generated_validation_reads;
 
 pub use zz_generated_failure as failure;
 
 pub use zz_generated_formatter as formatter;
 
 pub use zz_generated_resource_reads as resource_reads;
+
+pub use zz_generated_validation_reads as validation_reads;

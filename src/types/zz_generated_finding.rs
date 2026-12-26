@@ -8,4 +8,5 @@ pub struct Finding {
     pub message: String,
     pub path: String,
     pub rule: String,
+    pub severity: super::severity::Severity,
 }

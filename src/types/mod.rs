@@ -27,8 +27,10 @@ pub mod zz_generated_resource_ports;
 pub mod zz_generated_run;
 pub mod zz_generated_search;
 pub mod zz_generated_selection;
+pub mod zz_generated_severity;
 pub mod zz_generated_template;
 pub mod zz_generated_text;
+pub mod zz_generated_validation_ports;
 
 pub use zz_generated_document as document;
 
@@ -72,6 +74,10 @@ pub use zz_generated_search as search;
 
 pub use zz_generated_selection as selection;
 
+pub use zz_generated_severity as severity;
+
 pub use zz_generated_template as template;
 
 pub use zz_generated_text as text;
+
+pub use zz_generated_validation_ports as validation_ports;

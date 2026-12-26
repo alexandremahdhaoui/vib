@@ -12,13 +12,66 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::controller::{ControllerError, ValidationControllerImpl, ValidationMethods};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use crate::controller::{
+    ControllerError, ValidationControllerImpl, ValidationMethods, ValidationPorts,
+};
 use crate::types::document::Document;
 use crate::types::finding::Finding;
-use crate::util::resource_mistakes::mistakes_in;
+use crate::types::repository::Repository;
+use crate::types::resource::Resource;
+use crate::types::run::{ReadTypedDocuments, TypedDocument};
+use crate::types::severity::Severity;
+use crate::util::resource_mistakes::{defined_names_in, mistakes_in, DefinedName};
+
+#[derive(Clone)]
+struct UsedName<'a> {
+    position: usize,
+    repository: &'a Repository,
+    path: String,
+    text: Arc<str>,
+    defined: DefinedName,
+}
 
 impl ValidationMethods for ValidationControllerImpl {
-    fn lint(&self, input: Document) -> Result<Vec<Finding>, ControllerError> {
+    fn find_overridden_names(
+        &self,
+        ports: &ValidationPorts,
+        input: Document,
+    ) -> Result<Vec<Finding>, ControllerError> {
+        let is_in_a_repository = input
+            .repositories
+            .iter()
+            .any(|entry| input.path.contains(&format!("/{}/", entry.namespace)));
+
+        if !is_in_a_repository {
+            return Ok(Vec::new());
+        }
+
+        let used: Vec<UsedName> = input
+            .repositories
+            .iter()
+            .enumerate()
+            .flat_map(|(position, repository)| names_of_profile(ports, position, repository))
+            .collect();
+
+        let findings: BTreeMap<(i64, i64), Finding> = used
+            .iter()
+            .filter(|name| name.is_in(&input))
+            .filter_map(|name| Some((name, name.winner_in_another_repository(&used)?)))
+            .map(|(name, winner)| {
+                let place = (name.defined.line, name.defined.column);
+
+                (place, name.finding(&input.path, winner))
+            })
+            .collect();
+
+        Ok(findings.into_values().collect())
+    }
+
+    fn lint(&self, _: &ValidationPorts, input: Document) -> Result<Vec<Finding>, ControllerError> {
         let already_refused_by_the_schema = Vec::new();
         let mistakes = mistakes_in(&input.text).unwrap_or(already_refused_by_the_schema);
 
@@ -29,27 +82,364 @@ impl ValidationMethods for ValidationControllerImpl {
             end_column: mistake.end_column,
             rule: mistake.rule.to_string(),
             message: mistake.message,
+            severity: Severity::Error,
         });
 
         Ok(findings.collect())
     }
 }
 
+impl UsedName<'_> {
+    fn is_in(&self, document: &Document) -> bool {
+        document.path.ends_with(&format!("/{}", self.path)) && document.text == *self.text
+    }
+
+    fn is_the_entry_of(&self, other: &UsedName) -> bool {
+        self.path == other.path && self.defined == other.defined
+    }
+
+    fn winner_in_another_repository<'a>(&self, used: &'a [UsedName]) -> Option<&'a UsedName<'a>> {
+        let winner = used.iter().rev().find(|other| {
+            other.defined.kind == self.defined.kind && other.defined.name == self.defined.name
+        })?;
+        let is_used_by_the_winner = used
+            .iter()
+            .any(|other| other.position == winner.position && other.is_the_entry_of(self));
+
+        (!is_used_by_the_winner).then_some(winner)
+    }
+
+    fn finding(&self, path: &str, winner: &UsedName) -> Finding {
+        Finding {
+            path: path.to_string(),
+            line: self.defined.line,
+            column: self.defined.column,
+            end_column: self.defined.end_column,
+            rule: "overridden-name".to_string(),
+            message: format!(
+                "{} \"{}\" is not used, because the profile {} of namespace {} defines it again in {}:{}",
+                self.defined.kind,
+                self.defined.name,
+                winner.repository.profile,
+                winner.repository.namespace,
+                winner.path,
+                winner.defined.line
+            ),
+            severity: Severity::Info,
+        }
+    }
+}
+
+fn names_of_profile<'a>(
+    ports: &ValidationPorts,
+    position: usize,
+    repository: &'a Repository,
+) -> Vec<UsedName<'a>> {
+    let reported_in_the_file_with_the_mistake = Vec::new();
+    let documents = ports
+        .reads
+        .read_typed_documents_in_data_dir(ReadTypedDocuments {
+            path: format!("{}/resources", repository.namespace),
+        })
+        .unwrap_or(reported_in_the_file_with_the_mistake);
+
+    let texts: BTreeMap<&str, &Arc<str>> = documents
+        .iter()
+        .map(|document| (document.path.as_str(), &document.text))
+        .collect();
+    let names: Vec<UsedName> = texts
+        .into_iter()
+        .flat_map(|(path, text)| {
+            let defined = defined_names_in(text).unwrap_or_default();
+
+            defined.into_iter().map(move |defined| UsedName {
+                position,
+                repository,
+                path: path.to_string(),
+                text: Arc::clone(text),
+                defined,
+            })
+        })
+        .collect();
+
+    sets_of_profile(&documents, &repository.profile)
+        .into_iter()
+        .flat_map(|set| names.iter().filter(move |name| name.defined.set == set))
+        .cloned()
+        .collect()
+}
+
+fn sets_of_profile<'a>(documents: &'a [TypedDocument<Resource>], name: &str) -> Vec<&'a str> {
+    documents
+        .iter()
+        .filter_map(|document| match &document.document {
+            Resource::Profile(profile) if profile.metadata.name == name => Some(&profile.spec.refs),
+            _ => None,
+        })
+        .flatten()
+        .map(|reference| reference.name.as_str())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::controller::{
+        ValidationController, ValidationControllerPorts, ValidationControllerWithPorts,
+    };
+    use crate::port::failure::Cause;
+    use crate::port::validation_reads::MockValidationReads;
+    use crate::types::metadata::Metadata;
+    use crate::types::profile::Profile;
+    use crate::types::profile_spec::ProfileSpec;
+    use crate::types::reference::Reference;
+
+    fn controller(reads: MockValidationReads) -> ValidationControllerWithPorts {
+        ValidationControllerWithPorts::new(ValidationControllerPorts {
+            reads: Arc::new(reads),
+        })
+    }
+
+    fn repository(namespace: &str, profile: &str) -> Repository {
+        Repository {
+            address: String::new(),
+            namespace: namespace.to_string(),
+            profile: profile.to_string(),
+        }
+    }
+
+    fn set(name: &str, resolver: &str, entry: &str) -> String {
+        format!("metadata:\n  name: {name}\nspec:\n  resolverRef:\n    name: {resolver}\n    namespace: vib-system\n  keyValues:\n    - {entry}\n")
+    }
+
+    fn profile(name: &str, sets: &[&str]) -> Resource {
+        let reference = |name: &&str| Reference {
+            name: name.to_string(),
+            namespace: None,
+        };
+
+        Resource::Profile(Profile {
+            api_version: String::new(),
+            kind: String::new(),
+            metadata: Metadata {
+                annotations: None,
+                labels: None,
+                name: name.to_string(),
+            },
+            spec: ProfileSpec {
+                refs: sets.iter().map(reference).collect(),
+            },
+        })
+    }
+
+    fn file(path: &str, text: &str, document: Resource) -> TypedDocument<Resource> {
+        TypedDocument {
+            path: path.to_string(),
+            text: text.into(),
+            document,
+        }
+    }
+
+    fn messages(
+        files: Vec<(&'static str, Vec<TypedDocument<Resource>>)>,
+        repositories: Vec<Repository>,
+        path: &str,
+        text: &str,
+    ) -> Result<Vec<String>, String> {
+        let mut reads = MockValidationReads::new();
+
+        reads
+            .expect_read_typed_documents_in_data_dir()
+            .returning(move |request| {
+                files
+                    .iter()
+                    .find(|(namespace, _)| request.path == format!("{namespace}/resources"))
+                    .map(|(_, documents)| documents.clone())
+                    .ok_or_else(|| Cause::new("the directory does not exist".to_string()))
+            });
+
+        controller(reads)
+            .find_overridden_names(Document {
+                path: path.to_string(),
+                text: text.to_string(),
+                repositories,
+            })
+            .map(|findings| {
+                findings
+                    .iter()
+                    .map(|found| format!("{}:{}: {}", found.line, found.column, found.message))
+                    .collect()
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    const TEAM: &str = "/home/ada/.local/share/vib/team-a/resources/git.yaml";
+    const PRIVATE: &str = "/home/ada/.local/share/vib/private/resources/kubectl.yaml";
+
+    fn team_before_private() -> Vec<Repository> {
+        vec![
+            repository("team-a", "linux"),
+            repository("private", "laptop"),
+        ]
+    }
+
+    fn two_files(team: &str, private: &str) -> Vec<(&'static str, Vec<TypedDocument<Resource>>)> {
+        vec![
+            (
+                "team-a",
+                vec![file(
+                    "team-a/resources/git.yaml",
+                    team,
+                    profile("linux", &["tools"]),
+                )],
+            ),
+            (
+                "private",
+                vec![file(
+                    "private/resources/kubectl.yaml",
+                    private,
+                    profile("laptop", &["tools"]),
+                )],
+            ),
+        ]
+    }
+
+    #[test]
+    fn a_name_that_a_later_repository_defines_again_gets_an_info_with_the_place_of_the_winner() {
+        let team = set("tools", "alias", "k: kubectl");
+        let private = format!("---\n{}", set("tools", "alias", "k: kubecolor"));
+        let want = "8:7: alias \"k\" is not used, because the profile laptop of namespace private defines it again in private/resources/kubectl.yaml:9";
+
+        assert_eq!(
+            messages(
+                two_files(&team, &private),
+                team_before_private(),
+                TEAM,
+                &team
+            ),
+            Ok(vec![want.to_string()])
+        );
+        assert_eq!(
+            messages(
+                two_files(&team, &private),
+                team_before_private(),
+                PRIVATE,
+                &private
+            ),
+            Ok(Vec::new())
+        );
+    }
+
+    #[test]
+    fn an_alias_and_a_variable_with_one_name_are_both_used() {
+        let team = set("tools", "alias", "k: kubectl");
+        let private = set("tools", "environment", "k: kubectl");
+
+        assert_eq!(
+            messages(
+                two_files(&team, &private),
+                team_before_private(),
+                TEAM,
+                &team
+            ),
+            Ok(Vec::new())
+        );
+    }
+
+    #[test]
+    fn a_name_outside_of_the_profiles_in_the_config_gets_no_message() {
+        let team = set("tools", "alias", "k: kubectl");
+        let private = set("other", "alias", "k: kubecolor");
+
+        assert_eq!(
+            messages(
+                two_files(&team, &private),
+                team_before_private(),
+                TEAM,
+                &team
+            ),
+            Ok(Vec::new())
+        );
+        assert_eq!(
+            messages(
+                two_files(&team, &private),
+                team_before_private(),
+                "/home/ada/notes/git.yaml",
+                &team
+            ),
+            Ok(Vec::new())
+        );
+    }
+
+    #[test]
+    fn another_text_below_the_same_directory_name_gets_no_message() {
+        let team = set("tools", "alias", "k: kubectl");
+
+        assert_eq!(
+            messages(
+                two_files(&team, &team),
+                team_before_private(),
+                "/home/ada/old/team-a/resources/git.yaml",
+                &set("tools", "alias", "k: other")
+            ),
+            Ok(Vec::new())
+        );
+    }
+
+    #[test]
+    fn a_name_that_two_profiles_of_one_repository_use_is_not_overridden() {
+        let team = set("tools", "alias", "k: kubectl");
+        let documents = vec![
+            file(
+                "team-a/resources/git.yaml",
+                &team,
+                profile("linux", &["tools"]),
+            ),
+            file(
+                "team-a/resources/git.yaml",
+                &team,
+                profile("mac", &["tools"]),
+            ),
+        ];
+
+        assert_eq!(
+            messages(
+                vec![("team-a", documents)],
+                vec![repository("team-a", "linux"), repository("team-a", "mac")],
+                TEAM,
+                &team
+            ),
+            Ok(Vec::new())
+        );
+    }
+
+    #[test]
+    fn a_repository_that_vib_cannot_read_does_not_stop_the_lint_of_the_others() {
+        let team = set("tools", "alias", "k: kubectl");
+        let private = set("tools", "alias", "k: kubecolor");
+        let mut repositories = team_before_private();
+        repositories.push(repository("missing", "linux"));
+
+        let found = messages(two_files(&team, &private), repositories, TEAM, &team);
+
+        assert!(
+            found.as_ref().is_ok_and(|messages| messages.len() == 1),
+            "{found:?}"
+        );
+    }
+
+    fn lint(path: &str, text: &str) -> Result<Vec<Finding>, String> {
+        controller(MockValidationReads::new())
+            .lint(Document {
+                path: path.to_string(),
+                text: text.to_string(),
+                repositories: Vec::new(),
+            })
+            .map_err(|error| error.to_string())
+    }
 
     #[test]
     fn a_mistake_becomes_a_finding_of_the_file_that_the_editor_shows() {
-        let document = Document {
-            path: "/home/ada/resources/laptop.yaml".to_string(),
-            text: "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: git\n".to_string(),
-        };
-
-        let findings = ValidationControllerImpl
-            .lint(document)
-            .map_err(|error| error.to_string());
-
         let finding = Finding {
             path: "/home/ada/resources/laptop.yaml".to_string(),
             line: 5,
@@ -57,9 +447,16 @@ mod tests {
             end_column: 16,
             rule: "repeated-set".to_string(),
             message: "expression set \"git\" is listed twice".to_string(),
+            severity: Severity::Error,
         };
 
-        assert_eq!(findings, Ok(vec![finding]));
+        assert_eq!(
+            lint(
+                "/home/ada/resources/laptop.yaml",
+                "kind: Profile\nspec:\n  refs:\n    - name: git\n    - name: git\n"
+            ),
+            Ok(vec![finding])
+        );
     }
 
     #[test]
@@ -69,16 +466,7 @@ mod tests {
             "kind: Profile\n",
             "kind: Profile\nspec:\n  refs: git\n",
         ] {
-            let document = Document {
-                path: "laptop.yaml".to_string(),
-                text: text.to_string(),
-            };
-
-            let findings = ValidationControllerImpl
-                .lint(document)
-                .map_err(|error| error.to_string());
-
-            assert_eq!(findings, Ok(Vec::new()), "{text}");
+            assert_eq!(lint("laptop.yaml", text), Ok(Vec::new()), "{text}");
         }
     }
 }

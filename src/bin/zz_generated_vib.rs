@@ -10,6 +10,7 @@ use std::sync::Arc;
 use anyhow::{bail, Context};
 
 use vib::adapter::resource_reads_system::ResourceReadsSystem;
+use vib::adapter::validation_reads_system::ValidationReadsSystem;
 use vib::controller::{ResourceController, ResourceControllerPorts, ResourceControllerWithPorts};
 use vib::controller::{
     ValidationController, ValidationControllerPorts, ValidationControllerWithPorts,
@@ -17,6 +18,7 @@ use vib::controller::{
 use vib::driver::cli as tool;
 use vib::driver::cli::program::{Argument, Command, Flag, Program};
 use vib::types::resource_ports::ResourceSettings;
+use vib::types::validation_ports::ValidationSettings;
 
 static PROGRAM: Program = Program {
     name: "vib",
@@ -336,8 +338,13 @@ fn run_render(arguments: &[String]) -> anyhow::Result<i32> {
 fn run_lsp(arguments: &[String]) -> anyhow::Result<i32> {
     let config = vib::config::VibLspConfig::load(arguments).context("loading the configuration")?;
 
+    let validation_settings = ValidationSettings {
+        data_dir: directory("dataDir", &config.data_dir)?,
+    };
     let validation_controller: Arc<dyn ValidationController + Send + Sync> = Arc::new(
-        ValidationControllerWithPorts::new(ValidationControllerPorts {}),
+        ValidationControllerWithPorts::new(ValidationControllerPorts {
+            reads: Arc::new(ValidationReadsSystem::new(validation_settings)),
+        }),
     );
 
     let language_controller = Arc::new(rust_lsp_common::controller::LanguageControllerImpl::new(
@@ -348,7 +355,21 @@ fn run_lsp(arguments: &[String]) -> anyhow::Result<i32> {
         )),
     ));
 
-    let driver = vib::driver::lsp::LspDriver::new(language_controller, validation_controller);
+    let driver = vib::driver::lsp::LspDriver::new(
+        language_controller,
+        validation_controller,
+        vib::driver::lsp::Parameters {
+            repositories: config
+                .repositories
+                .iter()
+                .map(|entry| vib::types::repository::Repository {
+                    address: entry.address.clone(),
+                    namespace: entry.namespace.clone(),
+                    profile: entry.profile.clone(),
+                })
+                .collect(),
+        },
+    );
 
     if !config.handles.is_empty() {
         let kind = driver
@@ -369,8 +390,13 @@ fn run_lint(arguments: &[String]) -> anyhow::Result<i32> {
     let config =
         vib::config::VibLintConfig::load(arguments).context("loading the configuration")?;
 
+    let validation_settings = ValidationSettings {
+        data_dir: directory("dataDir", &config.data_dir)?,
+    };
     let validation_controller: Arc<dyn ValidationController + Send + Sync> = Arc::new(
-        ValidationControllerWithPorts::new(ValidationControllerPorts {}),
+        ValidationControllerWithPorts::new(ValidationControllerPorts {
+            reads: Arc::new(ValidationReadsSystem::new(validation_settings)),
+        }),
     );
 
     let language_controller = Arc::new(rust_lsp_common::controller::LanguageControllerImpl::new(
@@ -381,7 +407,21 @@ fn run_lint(arguments: &[String]) -> anyhow::Result<i32> {
         )),
     ));
 
-    let driver = vib::driver::lsp::LspDriver::new(language_controller, validation_controller);
+    let driver = vib::driver::lsp::LspDriver::new(
+        language_controller,
+        validation_controller,
+        vib::driver::lsp::Parameters {
+            repositories: config
+                .repositories
+                .iter()
+                .map(|entry| vib::types::repository::Repository {
+                    address: entry.address.clone(),
+                    namespace: entry.namespace.clone(),
+                    profile: entry.profile.clone(),
+                })
+                .collect(),
+        },
+    );
 
     let project =
         std::path::absolute(&config.project_dir).context("reading the parameter projectDir")?;

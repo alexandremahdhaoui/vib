@@ -496,6 +496,153 @@ an_editor_marks_a_wrong_variable_name_while_the_user_types:
           keyValues:
             - MY_MODE: debug
       findings: []
+lint_names_the_winner_of_an_alias_that_two_profiles_define:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: team-a
+          address: git@github.com:team/setup.git
+          profile: linux
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/team-a/resources/git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: linux
+      spec:
+        refs:
+          - name: tools
+          - name: shell
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: tools
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - gs: git status
+          - k: kubectl
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: shell
+      spec:
+        resolverRef:
+          name: environment
+          namespace: vib-system
+        keyValues:
+          - gs: status
+    dataDir/private/resources/kubectl.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: kubectl
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - k: kubecolor
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: unused
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - gs: git status --short
+    dataDir/private/resources/laptop.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: kubectl
+  run:
+    - lint
+    - "{dataDir}"
+  expect:
+    stdout: |
+      {dataDir}/team-a/resources/git.yaml:20:7: info: alias "k" is not used, because the profile laptop of namespace private defines it again in private/resources/kubectl.yaml:10
+an_editor_shows_the_winner_of_an_alias_and_forgets_the_message_after_the_repair:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: team-a
+          address: git@github.com:team/setup.git
+          profile: linux
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+    dataDir/team-a/resources/git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - gs: git status
+    dataDir/team-a/resources/linux.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: linux
+      spec:
+        refs:
+          - name: git
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs:
+          - name: git
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - gs: git status --short
+  run:
+    - lsp
+  editor:
+    - open: dataDir/team-a/resources/git.yaml
+      findings:
+        - '10:7-9 overridden-name: alias "gs" is not used, because the profile laptop of namespace private defines it again in private/resources/all.yaml:18'
+    - change: |
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: ExpressionSet
+        metadata:
+          name: git
+        spec:
+          resolverRef:
+            name: alias
+            namespace: vib-system
+          keyValues:
+            - gst: git status
+      findings: []
+    - save: true
+      findings: []
 render_refuses_two_resources_with_one_name:
   files:
     homeDir/.config/vib/config.yaml: |

@@ -225,6 +225,10 @@ pub fn file_kinds() -> Vec<FileKind> {
     }]
 }
 
+pub struct Parameters {
+    pub repositories: Vec<crate::types::repository::Repository>,
+}
+
 pub struct LspDriver {
     language_controller: Arc<dyn LanguageController>,
     calls: Arc<Calls>,
@@ -234,11 +238,13 @@ impl LspDriver {
     pub fn new(
         language_controller: Arc<dyn LanguageController>,
         validation_controller: Arc<dyn ValidationController>,
+        parameters: Parameters,
     ) -> Self {
         Self {
             language_controller,
             calls: Arc::new(Calls {
                 validation_controller,
+                parameters,
             }),
         }
     }
@@ -268,6 +274,7 @@ impl LspDriver {
 
 struct Calls {
     validation_controller: Arc<dyn ValidationController>,
+    parameters: Parameters,
 }
 
 impl ControllerCalls for Calls {
@@ -279,6 +286,7 @@ impl ControllerCalls for Calls {
                     .lint(crate::types::document::Document {
                         path: document.path.clone(),
                         text: document.text.clone(),
+                        repositories: self.parameters.repositories.clone(),
                     })?;
 
                 crate::driver::lsp::zz_generated_wire::Findings {
@@ -288,6 +296,33 @@ impl ControllerCalls for Calls {
                         .collect::<Result<_, String>>()
                         .map_err(|cause| {
                             format!("reading the answer of Validation.lint: {cause}")
+                        })?,
+                }
+            }
+            _ => return Ok(Vec::new()),
+        };
+
+        Ok(answer.entries.into_iter().map(Finding::from).collect())
+    }
+
+    fn check_on_save(&self, kind: &str, document: &Document) -> Result<Vec<Finding>, CallError> {
+        let answer = match kind {
+            "resource" => {
+                let answer = self.validation_controller.find_overridden_names(
+                    crate::types::document::Document {
+                        path: document.path.clone(),
+                        text: document.text.clone(),
+                        repositories: self.parameters.repositories.clone(),
+                    },
+                )?;
+
+                crate::driver::lsp::zz_generated_wire::Findings {
+                    entries: answer
+                        .into_iter()
+                        .map(crate::driver::lsp::zz_generated_wire::Finding::try_from)
+                        .collect::<Result<_, String>>()
+                        .map_err(|cause| {
+                            format!("reading the answer of Validation.findOverriddenNames: {cause}")
                         })?,
                 }
             }
