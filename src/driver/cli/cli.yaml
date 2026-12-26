@@ -24,11 +24,11 @@ parameters:
   kind:
     type: string
     default: ""
-    description: Kind of the resource, for example expressionset or profile
+    description: Kind of the resource, for example expressionset or profile. vib get also accepts all
   name:
     type: string
     default: ""
-    description: Name of the resource
+    description: Name of the resource. vib describe also accepts the name or path of an installed file
   names:
     type: array
     items:
@@ -68,6 +68,12 @@ parameters:
     default: []
     description: Repositories that vib reads, with the profile to use from each one
 commands:
+  describe:
+    description: Show the source, the profile and the state of an installed file, or the source of a resource
+    arguments:
+      - name
+    calls: Machine.describe
+    print: "{text}"
   diff:
     description: Show the changes of sync and change nothing
     preview: sync
@@ -79,7 +85,7 @@ commands:
     calls: Resource.edit
     print: "{text}"
   get:
-    description: List resources of one kind
+    description: List resources of one kind or of all kinds
     arguments:
       - kind
       - names

@@ -31,6 +31,12 @@ types:
     repositories:
       list: Repository
     repository: string
+  DescribedName:
+    defaultNamespace: string
+    name: string
+    namespace: string
+    repositories:
+      list: Repository
   Document:
     defaultNamespace: string
     path: string
@@ -119,6 +125,9 @@ controllers:
         spec:
           directory: homeDir
     methods:
+      describe:
+        input: DescribedName
+        answer: Text
       setup:
         input: Choices
         changes: true
@@ -212,16 +221,22 @@ errors:
     message: missing {flags}, use vib setup --namespace=NAMESPACE --repository=ADDRESS --profile=PROFILE
   missingKind:
     kind: invalid
-    message: missing kind, expected docset, expressionset, fileset, profile, resolver or scriptset
+    message: missing kind, expected all, docset, expressionset, fileset, profile, resolver or scriptset
   missingName:
     kind: invalid
     message: missing name of the {kind}, use vib render {kind} NAME
   missingRepository:
     kind: invalid
     message: the repository "{namespace}" does not exist. Clone it with git clone {address} ~/.local/share/vib/{namespace}, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/{namespace}
+  missingNameToDescribe:
+    kind: invalid
+    message: missing name or path, use vib describe NAME or vib describe PATH
   missingResourceName:
     kind: invalid
     message: missing name of the resource, use vib edit NAME
+  nameOfEveryKind:
+    kind: invalid
+    message: cannot use a name with all, use vib get KIND NAME
   namespaceOfSync:
     kind: invalid
     message: cannot use --namespace or VIB_NAMESPACE here, sync always installs the files of all repositories
@@ -234,6 +249,9 @@ errors:
   noShellCode:
     kind: invalid
     message: cannot render a {kind}, only a profile or an expression set
+  nothingToDescribe:
+    kind: notFound
+    message: no profile installs "{name}", and no resource has this name
   resourceNotFound:
     kind: notFound
     message: cannot find {kind} "{name}" in namespace "{namespace}"{suggestion}
@@ -242,7 +260,7 @@ errors:
     message: cannot add the repository to ~/.config/vib/config.yaml, write each repository as a list entry with namespace, address and profile on separate lines
   unknownKind:
     kind: invalid
-    message: unknown kind "{kind}", expected docset, expressionset, fileset, profile, resolver or scriptset
+    message: unknown kind "{kind}", expected {expected}
   unreadableDirectory:
     kind: invalid
     message: cannot list the files of {directory}, {reason}

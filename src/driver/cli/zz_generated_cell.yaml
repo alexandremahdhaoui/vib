@@ -4,6 +4,22 @@ generator: cli-rust-clap (forge-dev-codegen)
 provides:
   tool:
     commands:
+    - arguments:
+      - name
+      calls: Machine.describe
+      description: Show the source, the profile and the state of an installed file,
+        or the source of a resource
+      input:
+      - name
+      - defaultNamespace
+      - namespace
+      - repositories
+      name: describe
+      parameters:
+      - defaultNamespace
+      - name
+      - namespace
+      - repositories
     - description: Show the changes of sync and change nothing
       name: diff
       parameters:
@@ -34,7 +50,7 @@ provides:
       - kind
       - names
       calls: Resource.get
-      description: List resources of one kind
+      description: List resources of one kind or of all kinds
       formatting:
         columns:
         - name: NAME
@@ -143,11 +159,13 @@ provides:
         type: string
       kind:
         default: ""
-        description: Kind of the resource, for example expressionset or profile
+        description: Kind of the resource, for example expressionset or profile. vib
+          get also accepts all
         type: string
       name:
         default: ""
-        description: Name of the resource
+        description: Name of the resource. vib describe also accepts the name or path
+          of an installed file
         type: string
       names:
         default: []

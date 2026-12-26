@@ -11,6 +11,9 @@ you set neither.
 | `vib render` | Print the shell code of all profiles in your config file |
 | `vib render KIND NAME` | Print the shell code of one profile or expression set |
 | `vib get KIND [NAME]...` | List resources of one kind, sorted by name |
+| `vib get all` | List the resources of every kind in one namespace |
+| `vib describe NAME` | Show the source and the profiles of a resource, or the source and the state of an installed file |
+| `vib describe PATH` | Show the source and the state of an installed file, for example `vib describe ~/.local/bin/morning` |
 | `vib grep PATTERN` | Search your resource files, scripts and notes with a regular expression |
 | `vib lint DIRECTORY` | Check the files of one repository, or of all repositories in a directory |
 | `vib lsp` | Start the language server. Your editor runs this command |
@@ -143,6 +146,9 @@ metadata:
 vib stores a list of its installed files in `~/.local/state/vib`. It never overwrites
 or deletes any other file.
 
+If you open an installed file with this comment, your editor shows a warning with the
+command that opens the source, for example `vib edit common morning`.
+
 If you edited an installed file, `vib sync` stops. Copy your edit to the source, delete
 the installed file and run `vib sync` again.
 
@@ -196,7 +202,7 @@ Most files in `src` are generated. These are the files that you edit:
 | `controllers.yaml` | Settings, types, controllers and error messages |
 | `src/controller/resource_controller.rs` | `render`, `get`, `grep` and `edit` |
 | `src/controller/validation_controller.rs` | `lint` and the errors in the editor |
-| `src/controller/machine_controller.rs` | `setup`, `sync` and `diff` |
+| `src/controller/machine_controller.rs` | `setup`, `sync`, `diff` and `describe` |
 | `src/util/config_text.rs` | Changes of the config file that keep all comments |
 | `src/util/installed_file.rs` | Path, mode and comment of an installed file |
 | `src/util/shell_block.rs` | The vib block in the shell file |

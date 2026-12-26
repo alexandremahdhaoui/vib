@@ -2,11 +2,14 @@
 
 use crate::controller::ControllerError;
 use crate::types::choices::Choices;
+use crate::types::described_name::DescribedName;
 use crate::types::machine_config::MachineConfig;
 use crate::types::machine_ports::MachineChanges;
+use crate::types::text::Text;
 
 #[cfg_attr(test, mockall::automock)]
 pub trait MachineController: Send + Sync {
+    fn describe(&self, input: DescribedName) -> Result<Text, ControllerError>;
     fn setup(&self, input: Choices, changes: &mut MachineChanges) -> Result<(), ControllerError>;
     fn sync(
         &self,

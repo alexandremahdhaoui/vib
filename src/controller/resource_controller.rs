@@ -41,6 +41,14 @@ use crate::util::written_resource::{
     KINDS,
 };
 
+const BINARY_MATCH: &str = "binary file matches";
+
+const EVERY_KIND: &str = "all";
+
+const KINDS_OF_GET: &str = "all, docset, expressionset, fileset, profile, resolver or scriptset";
+
+const KINDS_OF_RENDER: &str = "expressionset or profile";
+
 const DIRECTORIES_WITH_TEXT: [&str; 2] = ["docs", "scripts"];
 
 pub(super) struct Store {
@@ -107,17 +115,28 @@ impl ResourceMethods for ResourceControllerImpl {
             return Err(ControllerError::missing_kind());
         }
 
-        if !KINDS.contains(&kind.as_str()) {
-            return Err(ControllerError::unknown_kind(input.kind));
-        }
+        let kinds: &[&str] = match KINDS.iter().position(|known| *known == kind) {
+            Some(position) => &KINDS[position..=position],
+            None if kind == EVERY_KIND && input.names.is_empty() => &KINDS,
+            None if kind == EVERY_KIND => return Err(ControllerError::name_of_every_kind()),
+            None => {
+                return Err(ControllerError::unknown_kind(input.kind, KINDS_OF_GET));
+            }
+        };
 
         let namespace = chosen(
             &input.namespace,
             &input.default_namespace,
             &input.repositories,
         )?;
+        let store = self.store(ports, namespace)?;
+        let mut found = Vec::new();
 
-        self.store(ports, namespace)?.selected(&kind, &input.names)
+        for kind in kinds {
+            found.extend(store.selected(kind, &input.names)?);
+        }
+
+        Ok(found)
     }
 
     fn grep(
@@ -144,14 +163,20 @@ impl ResourceMethods for ResourceControllerImpl {
         }
 
         let lines = texts.iter().flat_map(|(path, text)| {
-            (1..).zip(text.lines()).map(|(line, text)| FoundLine {
+            let is_binary = text.contains('\0');
+            let shown = if is_binary { 1 } else { usize::MAX };
+            let found = (1..)
+                .zip(text.lines())
+                .filter(|(_, text)| pattern.is_match(text));
+
+            found.take(shown).map(move |(line, text)| FoundLine {
                 path: path.clone(),
                 line,
-                text: text.to_string(),
+                text: if is_binary { BINARY_MATCH } else { text }.to_string(),
             })
         });
 
-        Ok(lines.filter(|line| pattern.is_match(&line.text)).collect())
+        Ok(lines.collect())
     }
 
     fn render(&self, ports: &ResourcePorts, input: Selection) -> Result<Text, ControllerError> {
@@ -159,7 +184,6 @@ impl ResourceMethods for ResourceControllerImpl {
 
         match kind.as_str() {
             "" if input.name.is_empty() => return self.text_of_the_config(ports, &input),
-            "" => return Err(ControllerError::missing_kind()),
             "expressionset" | "profile" if input.name.is_empty() => {
                 return Err(ControllerError::missing_name(kind));
             }
@@ -167,7 +191,9 @@ impl ResourceMethods for ResourceControllerImpl {
             "docset" | "fileset" | "resolver" | "scriptset" => {
                 return Err(ControllerError::no_shell_code(readable(&kind)));
             }
-            _ => return Err(ControllerError::unknown_kind(input.kind)),
+            _ => {
+                return Err(ControllerError::unknown_kind(input.kind, KINDS_OF_RENDER));
+            }
         }
 
         let namespace = chosen(
@@ -332,6 +358,62 @@ impl Store {
             .ok_or_else(|| self.not_found("profile", name, None))
     }
 
+    pub(super) fn resources_called(&self, name: &str) -> Vec<Vec<(&'static str, String)>> {
+        let documents = self.documents.iter();
+
+        documents
+            .filter(|document| identity(&document.document).1 == name)
+            .map(|document| {
+                let (kind, _) = identity(&document.document);
+                let mut lines = vec![("Source", document.path.clone())];
+                lines.push(("Kind", readable(kind).to_string()));
+
+                if group_of(kind) == "set" {
+                    lines.push(("Profile", self.profiles_with(name)));
+                }
+
+                lines
+            })
+            .collect()
+    }
+
+    fn profiles_with(&self, set: &str) -> String {
+        let profiles = self
+            .documents
+            .iter()
+            .filter_map(|document| match &document.document {
+                Resource::Profile(profile) => Some(profile),
+                _ => None,
+            });
+        let names: Vec<&str> = profiles
+            .filter(|profile| profile.spec.refs.iter().any(|used| used.name == set))
+            .map(|profile| profile.metadata.name.as_str())
+            .collect();
+
+        if names.is_empty() {
+            "none".to_string()
+        } else {
+            names.join(", ")
+        }
+    }
+
+    pub(super) fn description_of(&self, set: &str, script: &str) -> Option<&str> {
+        let scripts = self
+            .documents
+            .iter()
+            .find_map(|document| match &document.document {
+                Resource::ScriptSet(found) if found.metadata.name == set => {
+                    Some(&found.spec.scripts)
+                }
+                _ => None,
+            })?;
+
+        scripts
+            .iter()
+            .find(|found| found.name == script)
+            .map(|found| found.description.as_str())
+    }
+
     pub(super) fn sets_of_profile(
         &self,
         name: &str,
@@ -465,10 +547,10 @@ fn texts_below(
     let files = ports.reads.read_files_in_data_dir(ReadFiles {
         path: directory.to_string(),
     })?;
-    let texts = files.unwrap_or_default().into_iter().filter_map(|file| {
-        let text = String::from_utf8(file.content).ok()?;
+    let texts = files.unwrap_or_default().into_iter().map(|file| {
+        let text = String::from_utf8_lossy(&file.content);
 
-        Some((format!("{directory}/{}", file.path), Arc::from(text)))
+        (format!("{directory}/{}", file.path), Arc::from(text))
     });
 
     Ok(texts.collect())
@@ -800,7 +882,7 @@ mod tests {
     fn a_name_with_an_empty_kind_is_refused() {
         assert_eq!(
             rendered(Vec::new(), "", "laptop"),
-            Err(ControllerError::missing_kind().to_string())
+            Err(ControllerError::unknown_kind("", KINDS_OF_RENDER).to_string())
         );
     }
 
@@ -950,7 +1032,7 @@ mod tests {
             (
                 vec![],
                 "Aliases",
-                "unknown kind \"Aliases\", expected docset, expressionset, fileset, profile, resolver or scriptset",
+                "unknown kind \"Aliases\", expected expressionset or profile",
             ),
             (
                 vec![],
@@ -1037,7 +1119,7 @@ mod tests {
     fn get_refuses_an_unknown_kind_and_each_missing_name_also_beside_a_known_name() {
         assert_eq!(
             names_from_get("aliases", &[]),
-            Err(ControllerError::unknown_kind("aliases").to_string())
+            Err(ControllerError::unknown_kind("aliases", KINDS_OF_GET).to_string())
         );
         assert_eq!(
             names_from_get("expressionset", &["git", "kubernetes"]),

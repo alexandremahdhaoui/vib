@@ -120,7 +120,7 @@ impl ControllerError {
     pub fn missing_kind() -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
-            message: "missing kind, expected docset, expressionset, fileset, profile, resolver or scriptset".to_string(),
+            message: "missing kind, expected all, docset, expressionset, fileset, profile, resolver or scriptset".to_string(),
         })
     }
 
@@ -132,6 +132,13 @@ impl ControllerError {
                 escaped(&kind),
                 escaped(&kind)
             ),
+        })
+    }
+
+    pub fn missing_name_to_describe() -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: "missing name or path, use vib describe NAME or vib describe PATH".to_string(),
         })
     }
 
@@ -149,6 +156,13 @@ impl ControllerError {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
             message: "missing name of the resource, use vib edit NAME".to_string(),
+        })
+    }
+
+    pub fn name_of_every_kind() -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: "cannot use a name with all, use vib get KIND NAME".to_string(),
         })
     }
 
@@ -185,6 +199,16 @@ impl ControllerError {
         })
     }
 
+    pub fn nothing_to_describe(name: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::NotFound,
+            message: format!(
+                "no profile installs \"{}\", and no resource has this name",
+                escaped(&name)
+            ),
+        })
+    }
+
     pub fn resource_not_found(
         kind: impl std::fmt::Display,
         name: impl std::fmt::Display,
@@ -210,10 +234,14 @@ impl ControllerError {
         })
     }
 
-    pub fn unknown_kind(kind: impl std::fmt::Display) -> Self {
+    pub fn unknown_kind(kind: impl std::fmt::Display, expected: impl std::fmt::Display) -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
-            message: format!("unknown kind \"{}\", expected docset, expressionset, fileset, profile, resolver or scriptset", escaped(&kind)),
+            message: format!(
+                "unknown kind \"{}\", expected {}",
+                escaped(&kind),
+                escaped(&expected)
+            ),
         })
     }
 

@@ -9,15 +9,19 @@ use crate::controller::MachineController;
 use crate::port::machine_reads::MachineReads;
 use crate::port::run::Run;
 use crate::types::choices::Choices;
+use crate::types::described_name::DescribedName;
 use crate::types::machine_config::MachineConfig;
 use crate::types::machine_ports::MachineChanges;
 use crate::types::machine_ports::MachineSettings;
+use crate::types::text::Text;
 
 pub struct MachinePorts<'a> {
     pub reads: &'a dyn MachineReads,
 }
 
 pub trait MachineMethods {
+    fn describe(&self, ports: &MachinePorts, input: DescribedName)
+        -> Result<Text, ControllerError>;
     fn setup(
         &self,
         ports: &MachinePorts,
@@ -58,6 +62,10 @@ impl MachineControllerWithPorts {
 }
 
 impl MachineController for MachineControllerWithPorts {
+    fn describe(&self, input: DescribedName) -> Result<Text, ControllerError> {
+        self.call(|ports| MachineMethods::describe(&MachineControllerImpl, ports, input))
+    }
+
     fn setup(&self, input: Choices, changes: &mut MachineChanges) -> Result<(), ControllerError> {
         self.call(|ports| MachineMethods::setup(&MachineControllerImpl, ports, input, changes))
     }

@@ -497,6 +497,40 @@ grep_searches_resources_scripts_and_notes:
       private/docs/notes/todo.md:2:Buy milk
       private/resources/sets.yaml:15:    - buy: echo milk
       private/scripts/common/morning:2:echo "Drink milk"
+grep_also_searches_a_note_in_latin_1_and_reports_a_binary_file_once:
+  after: grep_searches_resources_scripts_and_notes
+  files:
+    dataDir/private/docs/notes/old.txt: !!binary "Y2Fm6SBhbmQgc3VnYXIK"
+    dataDir/private/docs/notes/photo: "a\0\nsugar\nsugar\n"
+  run:
+    - grep
+    - sugar
+  expect:
+    stdout: |
+      private/docs/notes/old.txt:1:caf� and sugar
+      private/docs/notes/photo:2:binary file matches
+get_all_lists_the_resources_of_each_kind:
+  after: grep_searches_resources_scripts_and_notes
+  run:
+    - get
+    - all
+  expect:
+    stdout: |
+      NAME       KIND
+      notes      DocSet
+      shopping   ExpressionSet
+      laptop     Profile
+      common     ScriptSet
+get_refuses_a_name_with_all:
+  after: grep_searches_resources_scripts_and_notes
+  run:
+    - get
+    - all
+    - notes
+  expect:
+    exit: 1
+    stderr: |
+      vib: cannot use a name with all, use vib get KIND NAME
 edit_opens_a_note_of_a_doc_set:
   after: grep_searches_resources_scripts_and_notes
   run:
@@ -1577,7 +1611,7 @@ render_refuses_an_unknown_kind:
   expect:
     exit: 1
     stderr: |
-      vib: unknown kind "aliases", expected docset, expressionset, fileset, profile, resolver or scriptset
+      vib: unknown kind "aliases", expected expressionset or profile
 render_without_a_name_prints_the_profile_of_each_repository_in_the_order_of_the_config:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -1722,7 +1756,7 @@ get_refuses_a_missing_kind:
   expect:
     exit: 1
     stderr: |
-      vib: missing kind, expected docset, expressionset, fileset, profile, resolver or scriptset
+      vib: missing kind, expected all, docset, expressionset, fileset, profile, resolver or scriptset
 render_refuses_a_config_without_repositories:
   run:
     - render
@@ -5060,6 +5094,98 @@ diff_shows_the_changes_of_sync_and_changes_nothing:
       change managed {homeDir}/.local/bin/morning
         - echo hello
         + echo good morning
+describe_shows_the_source_and_the_state_of_an_installed_file:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - describe
+    - "{homeDir}/.local/bin/morning"
+  expect:
+    stdout: |
+      Source       private/scripts/common/morning
+      Installed    ~/.local/bin/morning
+      Set          common
+      Description  Print the tasks of the day
+      Profile      laptop
+      State        up to date
+describe_finds_a_file_whose_source_changed_by_its_name:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    dataDir/private/files/tools/.tmux.conf: "set -g mouse off\n"
+  run:
+    - describe
+    - .tmux.conf
+  expect:
+    stdout: |
+      Source       private/files/tools/.tmux.conf
+      Installed    ~/.tmux.conf
+      Set          tools
+      Profile      laptop
+      State        different from its source, run vib diff
+describe_accepts_that_a_program_changed_a_writable_file:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    homeDir/.claude/settings.json: "{\"theme\": \"dark\"}\n"
+  run:
+    - describe
+    - .claude/settings.json
+  expect:
+    stdout: |
+      Source       private/files/claude/.claude/settings.json
+      Installed    ~/.claude/settings.json
+      Set          claude
+      Profile      laptop
+      State        different from its source
+describe_shows_a_file_that_is_not_installed:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    dataDir/private/files/tools/.config/tool/config: "a\n"
+  run:
+    - describe
+    - private/files/tools/.config/tool/config
+  expect:
+    stdout: |
+      Source       private/files/tools/.config/tool/config
+      Installed    ~/.config/tool/config
+      Set          tools
+      Profile      laptop
+      State        not installed, run vib sync
+describe_shows_the_source_and_the_profiles_of_a_set:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - describe
+    - common
+  expect:
+    stdout: |
+      Source       private/resources/sets.yaml
+      Kind         script set
+      Profile      laptop
+describe_shows_a_set_without_a_profile:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - describe
+    - server
+  expect:
+    stdout: |
+      Source       private/resources/sets.yaml
+      Kind         file set
+      Profile      none
+describe_refuses_a_file_that_no_profile_installs:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - describe
+    - /etc/motd
+  expect:
+    exit: 1
+    stderr: |
+      vib: no profile installs "/etc/motd", and no resource has this name
+describe_needs_a_name:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - describe
+  expect:
+    exit: 1
+    stderr: |
+      vib: missing name or path, use vib describe NAME or vib describe PATH
 diff_without_a_change:
   after: sync_installs_the_scripts_and_files_of_the_profile
   run:

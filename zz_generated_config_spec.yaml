@@ -17,6 +17,7 @@ components:
           minLength: 1
           type: string
           x-commands:
+          - describe
           - diff
           - edit
           - get
@@ -35,6 +36,7 @@ components:
           x-commands:
           - lsp
           - lint
+          - describe
           - diff
           - edit
           - get
@@ -67,6 +69,7 @@ components:
           minLength: 1
           type: string
           x-commands:
+          - describe
           - diff
           - setup
           - sync
@@ -74,7 +77,8 @@ components:
           x-general: true
         kind:
           default: ""
-          description: Kind of the resource, for example expressionset or profile
+          description: Kind of the resource, for example expressionset or profile.
+            vib get also accepts all
           type: string
           x-argument-of:
           - get
@@ -85,12 +89,15 @@ components:
           x-env: VIB_KIND
         name:
           default: ""
-          description: Name of the resource
+          description: Name of the resource. vib describe also accepts the name or
+            path of an installed file
           type: string
           x-argument-of:
+          - describe
           - edit
           - render
           x-commands:
+          - describe
           - edit
           - render
           x-env: VIB_NAME
@@ -110,6 +117,7 @@ components:
           description: Namespace to use
           type: string
           x-commands:
+          - describe
           - diff
           - edit
           - get
@@ -164,6 +172,7 @@ components:
           x-commands:
           - lsp
           - lint
+          - describe
           - diff
           - edit
           - get
@@ -186,6 +195,7 @@ components:
           minLength: 1
           type: string
           x-commands:
+          - describe
           - diff
           - edit
           - get
@@ -204,6 +214,7 @@ components:
           minLength: 1
           type: string
           x-commands:
+          - describe
           - diff
           - edit
           - get
@@ -219,6 +230,7 @@ components:
       - projectDir
       type: object
       x-commands:
+      - describe
       - diff
       - edit
       - get

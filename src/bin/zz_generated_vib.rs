@@ -80,6 +80,25 @@ static PROGRAM: Program = Program {
     ],
     commands: &[
         Command {
+            name: "describe",
+            about: "Show the source, the profile and the state of an installed file, or the source of a resource",
+            arguments: &[
+                Argument {
+                    name: "name",
+                    value: "NAME",
+                    required: false,
+                    repeats: false,
+                    secret: false,
+                    help: "Name of the resource. vib describe also accepts the name or path of an installed file [env: VIB_NAME]",
+                },
+            ],
+            flags: &[
+            ],
+            asks: false,
+            formats: &[],
+            format: "",
+        },
+        Command {
             name: "diff",
             about: "Show the changes of sync and change nothing",
             arguments: &[
@@ -100,7 +119,7 @@ static PROGRAM: Program = Program {
                     required: false,
                     repeats: false,
                     secret: false,
-                    help: "Name of the resource [env: VIB_NAME]",
+                    help: "Name of the resource. vib describe also accepts the name or path of an installed file [env: VIB_NAME]",
                 },
                 Argument {
                     name: "file",
@@ -119,7 +138,7 @@ static PROGRAM: Program = Program {
         },
         Command {
             name: "get",
-            about: "List resources of one kind",
+            about: "List resources of one kind or of all kinds",
             arguments: &[
                 Argument {
                     name: "kind",
@@ -127,7 +146,7 @@ static PROGRAM: Program = Program {
                     required: false,
                     repeats: false,
                     secret: false,
-                    help: "Kind of the resource, for example expressionset or profile [env: VIB_KIND]",
+                    help: "Kind of the resource, for example expressionset or profile. vib get also accepts all [env: VIB_KIND]",
                 },
                 Argument {
                     name: "names",
@@ -173,7 +192,7 @@ static PROGRAM: Program = Program {
                     required: false,
                     repeats: false,
                     secret: false,
-                    help: "Kind of the resource, for example expressionset or profile [env: VIB_KIND]",
+                    help: "Kind of the resource, for example expressionset or profile. vib get also accepts all [env: VIB_KIND]",
                 },
                 Argument {
                     name: "name",
@@ -181,7 +200,7 @@ static PROGRAM: Program = Program {
                     required: false,
                     repeats: false,
                     secret: false,
-                    help: "Name of the resource [env: VIB_NAME]",
+                    help: "Name of the resource. vib describe also accepts the name or path of an installed file [env: VIB_NAME]",
                 },
             ],
             flags: &[
@@ -304,6 +323,7 @@ fn directory(parameter: &str, path: &str) -> anyhow::Result<std::path::PathBuf> 
 
 fn run(command: &str, arguments: &[String], force: bool, format: &str) -> anyhow::Result<i32> {
     match command {
+        "describe" => run_describe(arguments),
         "diff" => run_diff(arguments),
         "edit" => run_edit(arguments),
         "get" => run_get(arguments, format),
@@ -315,6 +335,45 @@ fn run(command: &str, arguments: &[String], force: bool, format: &str) -> anyhow
         "lint" => run_lint(arguments),
         other => bail!("running {other:?}: vib has no such command"),
     }
+}
+
+fn run_describe(arguments: &[String]) -> anyhow::Result<i32> {
+    let config =
+        vib::config::VibDescribeConfig::load(arguments).context("loading the configuration")?;
+
+    let machine_settings = MachineSettings {
+        data_dir: directory("dataDir", &config.data_dir)?,
+        home_dir: directory("homeDir", &config.home_dir)?,
+        shell_program: config.shell_program.clone().into(),
+    };
+    let machine_controller: Arc<dyn MachineController + Send + Sync> =
+        Arc::new(MachineControllerWithPorts::new(MachineControllerPorts {
+            reads: Arc::new(MachineReadsSystem::new(machine_settings)),
+        }));
+
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(run));
+
+    let screen = tool::screen::Screen::new(None);
+    let input = vib::types::described_name::DescribedName {
+        default_namespace: config.default_namespace.clone(),
+        name: config.name.clone(),
+        namespace: config.namespace.clone(),
+        repositories: config
+            .repositories
+            .iter()
+            .map(|entry| vib::types::repository::Repository {
+                address: entry.address.clone(),
+                namespace: entry.namespace.clone(),
+                profile: entry.profile.clone(),
+            })
+            .collect(),
+    };
+
+    Ok(tool::DescribeDriver::new(machine_controller, state, screen).run(input)?)
 }
 
 fn run_diff(arguments: &[String]) -> anyhow::Result<i32> {

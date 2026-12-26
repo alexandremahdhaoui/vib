@@ -18,6 +18,7 @@ use super::resource_controller::{chosen, Store};
 use crate::controller::{ControllerError, MachineControllerImpl, MachineMethods, MachinePorts};
 use crate::port::failure::Cause;
 use crate::types::choices::Choices;
+use crate::types::described_name::DescribedName;
 use crate::types::file_set::FileSet;
 use crate::types::machine_config::MachineConfig;
 use crate::types::machine_ports::MachineChanges;
@@ -28,6 +29,7 @@ use crate::types::run::{
     RemoveOtherManagedFiles, Variable, WriteFile, WriteManagedFile,
 };
 use crate::types::script_set::ScriptSet;
+use crate::types::text::Text;
 use crate::util::config_text::{
     entries_in, has_a_user_or_a_password, mistakes_in_config, with_entry, Entry,
 };
@@ -57,6 +59,47 @@ const MODE_OF_NEW_FILES: u32 = 0o644;
 const OWNER_MAY_WRITE: u32 = 0o200;
 
 impl MachineMethods for MachineControllerImpl {
+    fn describe(
+        &self,
+        ports: &MachinePorts,
+        input: DescribedName,
+    ) -> Result<Text, ControllerError> {
+        if input.name.is_empty() {
+            return Err(ControllerError::missing_name_to_describe());
+        }
+
+        if !input.namespace.is_empty() || input.repositories.is_empty() {
+            chosen(&input.namespace, "", &input.repositories)?;
+        }
+
+        let is_asked = |repository: &&Repository| {
+            input.namespace.is_empty() || input.namespace == repository.namespace
+        };
+        let mut found = Vec::new();
+
+        for repository in input.repositories.iter().filter(is_asked) {
+            let store = store_of(ports, repository)?;
+
+            for (_, file) in files_of(ports, repository, &store)? {
+                if file.is_called(&input.name) {
+                    found.push(lines_of_file(ports, repository, &store, file)?);
+                }
+            }
+
+            found.extend(store.resources_called(&input.name));
+        }
+
+        if found.is_empty() {
+            return Err(ControllerError::nothing_to_describe(input.name));
+        }
+
+        let texts: Vec<String> = found.iter().map(|lines| aligned(lines)).collect();
+
+        Ok(Text {
+            text: texts.join("\n\n"),
+        })
+    }
+
     fn setup(
         &self,
         ports: &MachinePorts,
@@ -162,6 +205,46 @@ impl MachineMethods for MachineControllerImpl {
 
         Ok(())
     }
+}
+
+fn lines_of_file(
+    ports: &MachinePorts,
+    repository: &Repository,
+    store: &Store,
+    file: InstalledFile,
+) -> Result<Vec<(&'static str, String)>, ControllerError> {
+    let parts: Vec<&str> = file.source.splitn(4, '/').collect();
+    let (set, name) = (parts[2], parts[3]);
+    let present = read_home_file(ports, &file.path)?;
+    let state = match present {
+        None => "not installed, run vib sync",
+        Some(present) if present.content == file.content && present.mode == file.mode => {
+            "up to date"
+        }
+        Some(_) if file.mode & OWNER_MAY_WRITE != 0 => "different from its source",
+        Some(_) => "different from its source, run vib diff",
+    };
+    let description = store.description_of(set, name);
+
+    let mut lines = vec![
+        ("Source", file.source.clone()),
+        ("Installed", format!("~/{}", file.path)),
+        ("Set", set.to_string()),
+    ];
+    lines.extend(description.map(|text| ("Description", text.to_string())));
+    lines.push(("Profile", repository.profile.clone()));
+    lines.push(("State", state.to_string()));
+
+    Ok(lines)
+}
+
+fn aligned(lines: &[(&str, String)]) -> String {
+    let lines: Vec<String> = lines
+        .iter()
+        .map(|(label, value)| format!("{label:<13}{value}"))
+        .collect();
+
+    lines.join("\n")
 }
 
 fn first_text(one: &str, other: &str) -> String {

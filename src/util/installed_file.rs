@@ -25,6 +25,7 @@ pub struct SourceFile<'a> {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct InstalledFile {
+    pub source: String,
     pub path: String,
     pub mode: u32,
     pub content: Vec<u8>,
@@ -37,6 +38,7 @@ pub struct Origin<'a> {
 
 pub fn installed_script(file: SourceFile, origin: &Origin) -> Result<InstalledFile, String> {
     Ok(InstalledFile {
+        source: format!("{}/{}", origin.directory, file.path),
         path: format!(".local/bin/{}", file.path),
         mode: 0o555,
         content: with_origin(file, origin)?,
@@ -57,6 +59,7 @@ pub fn installed_file(
     };
 
     Ok(InstalledFile {
+        source: format!("{}/{}", origin.directory, file.path),
         path: file.path.to_string(),
         mode,
         content: with_origin(file, origin)?,
@@ -94,6 +97,15 @@ impl Source<'_> {
             [namespace, _, set, file] => format!("vib edit {set} {file} --namespace={namespace}"),
             _ => "vib edit".to_string(),
         }
+    }
+}
+
+impl InstalledFile {
+    pub fn is_called(&self, name: &str) -> bool {
+        let file = self.source.splitn(4, '/').last().unwrap_or_default();
+        let is_path_of = |path: &str| name.ends_with(&format!("/{path}"));
+
+        name == file || name == self.source || is_path_of(&self.path) || is_path_of(&self.source)
     }
 }
 
@@ -189,6 +201,28 @@ mod tests {
             "\n# Managed by vib. Source: a\n",
         ] {
             assert_eq!(source_in(no_copy), None, "{no_copy}");
+        }
+    }
+
+    #[test]
+    fn an_installed_file_has_a_name_and_two_paths() {
+        let installed = installed_script(file(0o644, "echo hi"), &ORIGIN).unwrap();
+
+        for (name, expected) in [
+            ("morning", true),
+            ("/home/ada/.local/bin/morning", true),
+            ("~/.local/bin/morning", true),
+            ("private/scripts/common/morning", true),
+            (
+                "/home/ada/.local/share/vib/private/scripts/common/morning",
+                true,
+            ),
+            ("evening", false),
+            ("common", false),
+            ("/tmp/morning", false),
+            ("bin/morning", false),
+        ] {
+            assert_eq!(installed.is_called(name), expected, "{name}");
         }
     }
 
