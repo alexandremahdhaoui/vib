@@ -92,7 +92,7 @@ static PROGRAM: Program = Program {
         },
         Command {
             name: "edit",
-            about: "Open a resource or one of its files in your editor and lint your repository afterwards",
+            about: "Open a resource or one of its files in your editor and report invalid resources afterwards",
             arguments: &[
                 Argument {
                     name: "name",
@@ -191,6 +191,31 @@ static PROGRAM: Program = Program {
             format: "",
         },
         Command {
+            name: "setup",
+            about: "Choose the repository and the profile of this machine and install everything",
+            arguments: &[
+            ],
+            flags: &[
+        Flag {
+            name: "profile",
+            value: "TEXT",
+            switch: false,
+            secret: false,
+            help: "Name of the profile to use on this machine [env: VIB_PROFILE]",
+        },
+        Flag {
+            name: "repository",
+            value: "TEXT",
+            switch: false,
+            secret: false,
+            help: "Address of the Git repository, for example git@github.com:you/your-setup.git [env: VIB_REPOSITORY]",
+        },
+            ],
+            asks: true,
+            formats: &[],
+            format: "",
+        },
+        Command {
             name: "sync",
             about: "Install the scripts and files of your profiles and load them in your shell",
             arguments: &[
@@ -284,6 +309,7 @@ fn run(command: &str, arguments: &[String], force: bool, format: &str) -> anyhow
         "get" => run_get(arguments, format),
         "grep" => run_grep(arguments),
         "render" => run_render(arguments),
+        "setup" => run_setup(arguments, force),
         "sync" => run_sync(arguments, force),
         "lsp" => run_lsp(arguments),
         "lint" => run_lint(arguments),
@@ -515,6 +541,56 @@ fn run_render(arguments: &[String]) -> anyhow::Result<i32> {
     };
 
     Ok(tool::RenderDriver::new(resource_controller, state, screen).run(input)?)
+}
+
+fn run_setup(arguments: &[String], force: bool) -> anyhow::Result<i32> {
+    let config =
+        vib::config::VibSetupConfig::load(arguments).context("loading the configuration")?;
+
+    let machine_settings = MachineSettings {
+        data_dir: directory("dataDir", &config.data_dir)?,
+        home_dir: directory("homeDir", &config.home_dir)?,
+        shell_program: config.shell_program.clone().into(),
+    };
+    let machine_controller: Arc<dyn MachineController + Send + Sync> =
+        Arc::new(MachineControllerWithPorts::new(MachineControllerPorts {
+            reads: Arc::new(MachineReadsSystem::new(machine_settings.clone())),
+        }));
+
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
+        run.clone(),
+    ));
+
+    let screen = tool::screen::Screen::new(None);
+    let input = vib::types::choices::Choices {
+        default_namespace: config.default_namespace.clone(),
+        namespace: config.namespace.clone(),
+        profile: config.profile.clone(),
+        repositories: config
+            .repositories
+            .iter()
+            .map(|entry| vib::types::repository::Repository {
+                address: entry.address.clone(),
+                namespace: entry.namespace.clone(),
+                profile: entry.profile.clone(),
+            })
+            .collect(),
+        repository: config.repository.clone(),
+    };
+
+    let changes = Arc::new(vib::controller::MachineSetupChangesImpl::new(
+        machine_controller,
+        run,
+        machine_settings,
+    ));
+
+    tool::changes::ChangesDriver::new(changes, state, screen).perform(&input, force)?;
+
+    Ok(0)
 }
 
 fn run_sync(arguments: &[String], force: bool) -> anyhow::Result<i32> {

@@ -2,8 +2,8 @@
 
 ## Commands
 
-Only `vib sync` and `vib edit` change files. `vib sync` shows all changes and asks
-first. `vib edit` starts the editor from the variable `VISUAL` or `EDITOR`, or `vi` if
+Only `vib setup`, `vib sync` and `vib edit` change files. `vib setup` and `vib sync` show
+all changes and ask first. `vib edit` starts the editor from the variable `VISUAL` or `EDITOR`, or `vi` if
 you set neither.
 
 | Command | Description |
@@ -14,9 +14,10 @@ you set neither.
 | `vib grep PATTERN` | Search resource files with a regular expression |
 | `vib lint DIRECTORY` | Check the files of one repository, or of all repositories in a directory |
 | `vib lsp` | Start the language server. Your editor runs this command |
+| `vib setup` | Write the config file and do everything that `vib sync` does |
 | `vib sync` | Install the scripts and files of all profiles in your config file, and remove the ones that no profile uses anymore |
 | `vib diff` | Show the changes of `vib sync` and change nothing |
-| `vib edit NAME` | Open the YAML file of a resource in your editor and lint your repository afterwards |
+| `vib edit NAME` | Open the YAML file of a resource in your editor and report invalid resources afterwards |
 | `vib edit NAME FILE` | Open one file of a script set or file set, for example `vib edit common morning` |
 
 `KIND` is `expressionset`, `profile` or `resolver`. You can write it in upper or
@@ -49,6 +50,18 @@ repositories:
 | `namespace` | Name of the directory in `~/.local/share/vib` that contains the repository |
 | `address` | Address of the Git repository. No command uses it yet |
 | `profile` | Name of the profile to use from this repository |
+
+`vib setup` changes this file for you:
+
+| Goal | Command |
+|---|---|
+| Add a repository | `vib setup --namespace=team-a --repository=git@github.com:team/setup.git --profile=linux` |
+| Use another profile | `vib setup --profile=wsl` |
+| Use another profile of another repository | `vib setup --namespace=team-a --profile=wsl` |
+
+`vib setup` does not clone a repository yet. Clone it into `~/.local/share/vib`, or create
+a symbolic link there. The first repository becomes the `defaultNamespace`. The command
+changes only single values or adds lines at the end of the list, so your comments stay.
 
 `vib render` prints the profiles in the order of the list. If two profiles define the
 same alias, the shell uses the last one. In this example, your own aliases override the
@@ -151,11 +164,13 @@ Most files in `src` are generated. These are the files that you edit:
 |---|---|
 | `api/resource.v1alpha1.yaml` | Schema of the resource files |
 | `controllers.yaml` | Settings, types, controllers and error messages |
-| `src/controller/resource_controller.rs` | `render`, `get` and `grep` |
+| `src/controller/resource_controller.rs` | `render`, `get`, `grep` and `edit` |
 | `src/controller/validation_controller.rs` | `lint` and the errors in the editor |
-| `src/controller/machine_controller.rs` | `sync` and `diff` |
+| `src/controller/machine_controller.rs` | `setup`, `sync` and `diff` |
+| `src/util/config_text.rs` | Changes of the config file that keep all comments |
 | `src/util/installed_file.rs` | Path, mode and comment of an installed file |
 | `src/util/shell_block.rs` | The vib block in the shell file |
+| `src/util/written_resource.rs` | Kind and name of each resource in a file, also if the file is invalid |
 | `src/util/resource_mistakes.rs` | Checks that a schema cannot express |
 | `src/util/shell_text.rs` | Shell quoting and resolver templates |
 | `src/driver/cli/cli.yaml` | Commands |

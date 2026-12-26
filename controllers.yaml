@@ -24,6 +24,13 @@ settings:
     default: sh
     description: Shell that starts your editor, lists the files of a set and finds system commands
 types:
+  Choices:
+    defaultNamespace: string
+    namespace: string
+    profile: string
+    repositories:
+      list: Repository
+    repository: string
   Document:
     path: string
     text: string
@@ -110,6 +117,9 @@ controllers:
         spec:
           directory: homeDir
     methods:
+      setup:
+        input: Choices
+        changes: true
       sync:
         input: MachineConfig
         changes: true
@@ -166,6 +176,9 @@ errors:
   ambiguousName:
     kind: invalid
     message: cannot choose a file, "{name}" is defined in {paths}. Open one of these files in your editor
+  anotherConfigFile:
+    kind: invalid
+    message: vib setup changes only ~/.config/vib/config.yaml, but your config comes from another file. Start the command without --config-file and VIB_CONFIG_FILE
   fileOfAnotherKind:
     kind: invalid
     message: cannot use a file name with the {kind} "{name}", only a file set or a script set contains files
@@ -178,12 +191,18 @@ errors:
   missingDefaultNamespace:
     kind: invalid
     message: missing defaultNamespace in the config file, vib uses the shellFile of the profile in this namespace
+  missingFlags:
+    kind: invalid
+    message: missing {flags}, use vib setup --namespace=NAMESPACE --repository=ADDRESS --profile=PROFILE
   missingKind:
     kind: invalid
     message: missing kind, expected expressionset, fileset, profile, resolver or scriptset
   missingName:
     kind: invalid
     message: missing name of the {kind}, use vib render {kind} NAME
+  missingRepository:
+    kind: invalid
+    message: the repository "{namespace}" does not exist. Clone it with git clone {address} ~/.local/share/vib/{namespace}, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/{namespace}
   missingResourceName:
     kind: invalid
     message: missing name of the resource, use vib edit NAME
@@ -199,9 +218,15 @@ errors:
   noShellCode:
     kind: invalid
     message: cannot render a {kind}, only a profile or an expression set
+  passwordInAddress:
+    kind: invalid
+    message: cannot use an address with a password, use an SSH address or a credential helper of git
   resourceNotFound:
     kind: notFound
     message: cannot find {kind} "{name}" in namespace "{namespace}"
+  unknownConfigForm:
+    kind: invalid
+    message: cannot add the repository to ~/.config/vib/config.yaml, write each repository as a list entry with namespace, address and profile on separate lines
   unknownKind:
     kind: invalid
     message: unknown kind "{kind}", expected expressionset, fileset, profile, resolver or scriptset

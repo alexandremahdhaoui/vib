@@ -6,6 +6,7 @@
     clippy::disallowed_macros
 )]
 
+pub mod config_text;
 pub mod installed_file;
 pub mod resource_mistakes;
 pub mod shell_block;

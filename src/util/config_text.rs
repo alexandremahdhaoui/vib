@@ -1,0 +1,250 @@
+// Copyright 2026 Alexandre Mahdhaoui
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+use serde::Deserialize;
+use serde_saphyr::{Location, Spanned};
+
+const WORDS_WITH_ANOTHER_TYPE: [&str; 8] = ["false", "n", "no", "null", "off", "on", "true", "y"];
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Entry {
+    pub namespace: String,
+    pub address: String,
+    pub profile: String,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+struct Config {
+    default_namespace: Option<Spanned<String>>,
+    repositories: Vec<WrittenEntry>,
+}
+
+#[derive(Deserialize)]
+struct WrittenEntry {
+    namespace: Spanned<String>,
+    address: Spanned<String>,
+    profile: Spanned<String>,
+}
+
+pub fn entries_in(text: &str) -> Option<Vec<Entry>> {
+    config_in(text).as_ref().map(entries_of)
+}
+
+pub fn with_entry(text: &str, entry: &Entry) -> Option<String> {
+    let config = config_in(text)?;
+    let mut wanted = entries_of(&config);
+    let present = wanted
+        .iter()
+        .position(|present| present.namespace == entry.namespace);
+
+    let new = match present {
+        Some(position) => {
+            wanted[position] = entry.clone();
+            with_changed_entry(text, &config.repositories[position], entry)
+        }
+        None => {
+            wanted.push(entry.clone());
+            with_added_entry(text, &config, entry)
+        }
+    };
+    let written = config_in(&new)?;
+    let default = written.default_namespace.as_ref()?;
+    let expected_default = config
+        .default_namespace
+        .map_or(entry.namespace.clone(), |default| default.value);
+
+    (entries_of(&written) == wanted && default.value == expected_default).then_some(new)
+}
+
+fn config_in(text: &str) -> Option<Config> {
+    if text.lines().all(is_blank) {
+        return Some(Config::default());
+    }
+
+    serde_saphyr::from_str(text).ok()
+}
+
+fn is_blank(line: &str) -> bool {
+    let line = line.trim();
+
+    line.is_empty() || line.starts_with('#') || line == "---"
+}
+
+fn entries_of(config: &Config) -> Vec<Entry> {
+    config
+        .repositories
+        .iter()
+        .map(|entry| Entry {
+            namespace: entry.namespace.value.clone(),
+            address: entry.address.value.clone(),
+            profile: entry.profile.value.clone(),
+        })
+        .collect()
+}
+
+fn with_changed_entry(text: &str, present: &WrittenEntry, entry: &Entry) -> String {
+    let mut changes = [
+        (&present.address, &entry.address),
+        (&present.profile, &entry.profile),
+    ];
+    changes.sort_by_key(|(present, _)| std::cmp::Reverse(offset(present.referenced)));
+
+    changes
+        .into_iter()
+        .filter(|(present, wanted)| present.value != **wanted)
+        .fold(text.to_string(), |text, (present, wanted)| {
+            let start = offset(present.referenced);
+            let end = start + length(present.referenced);
+            let before: String = text.chars().take(start).collect();
+            let after: String = text.chars().skip(end).collect();
+
+            format!("{before}{}{after}", scalar(wanted))
+        })
+}
+
+fn with_added_entry(text: &str, config: &Config, entry: &Entry) -> String {
+    let last = config.repositories.last().and_then(|last| {
+        let places = [&last.namespace, &last.address, &last.profile];
+
+        places
+            .into_iter()
+            .map(|value| usize::try_from(value.referenced.line()).unwrap_or(usize::MAX))
+            .max()
+    });
+    let indentation = config
+        .repositories
+        .last()
+        .and_then(|last| indentation_of_the_list(text, last))
+        .unwrap_or("  ");
+    let added = format!(
+        "{indentation}- namespace: {}\n{indentation}  address: {}\n{indentation}  profile: {}\n",
+        scalar(&entry.namespace),
+        scalar(&entry.address),
+        scalar(&entry.profile)
+    );
+    let lines = last.unwrap_or(usize::MAX);
+    let mut before: String = text.split_inclusive('\n').take(lines).collect();
+    let after: String = text.split_inclusive('\n').skip(lines).collect();
+
+    if !before.is_empty() && !before.ends_with('\n') {
+        before.push('\n');
+    }
+
+    if last.is_none() {
+        before.push_str("repositories:\n");
+    }
+
+    if config.default_namespace.is_none() {
+        let default = format!("defaultNamespace: {}\n", scalar(&entry.namespace));
+
+        return format!("{default}{before}{added}{after}");
+    }
+
+    format!("{before}{added}{after}")
+}
+
+fn indentation_of_the_list<'a>(text: &'a str, entry: &WrittenEntry) -> Option<&'a str> {
+    let places = [&entry.namespace, &entry.address, &entry.profile];
+    let first = places
+        .into_iter()
+        .filter_map(|value| usize::try_from(value.referenced.line()).ok())
+        .min()?;
+    let line = text.lines().nth(first.checked_sub(1)?)?;
+    let (indentation, _) = line.split_once('-')?;
+
+    indentation.trim().is_empty().then_some(indentation)
+}
+
+fn offset(place: Location) -> usize {
+    usize::try_from(place.span().offset()).unwrap_or(usize::MAX)
+}
+
+fn length(place: Location) -> usize {
+    usize::try_from(place.span().len()).unwrap_or(0)
+}
+
+fn scalar(value: &str) -> String {
+    let is_plain = value.starts_with(|first: char| first.is_ascii_alphabetic() || first == '/')
+        && value
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || "@:/._+-~".contains(letter))
+        && !value.ends_with(':')
+        && !WORDS_WITH_ANOTHER_TYPE.contains(&value.to_lowercase().as_str());
+
+    if is_plain {
+        return value.to_string();
+    }
+
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TWO: &str = "# mine\ndataDir: /data # stays\ndefaultNamespace: team\nrepositories:\n    # the team\n    - namespace: team\n      address: \"git@a:é/b.git\" # é\n      profile: 'wsl' # laptop\n    - profile: mac\n      namespace: other\n      address: b\n# end\n";
+
+    fn entry(namespace: &str, address: &str, profile: &str) -> Entry {
+        Entry {
+            namespace: namespace.to_string(),
+            address: address.to_string(),
+            profile: profile.to_string(),
+        }
+    }
+
+    #[test]
+    fn a_new_file_gets_the_default_namespace_and_the_repository() {
+        for text in ["", "# mine\n"] {
+            let expected = format!("defaultNamespace: private\n{text}repositories:\n  - namespace: private\n    address: git@github.com:you/setup.git\n    profile: wsl\n");
+            let entry = entry("private", "git@github.com:you/setup.git", "wsl");
+
+            assert_eq!(with_entry(text, &entry), Some(expected.clone()));
+            assert_eq!(with_entry(&expected, &entry), Some(expected));
+        }
+    }
+
+    #[test]
+    fn a_changed_value_keeps_every_other_character() {
+        let changed = with_entry(TWO, &entry("team", "git@c:d.git", "linux"));
+        let expected = TWO
+            .replace("\"git@a:é/b.git\"", "git@c:d.git")
+            .replace("'wsl'", "linux");
+
+        assert_eq!(changed, Some(expected));
+    }
+
+    #[test]
+    fn a_new_repository_stands_behind_the_last_one_with_the_same_indentation() {
+        let added = "    - namespace: 'no'\n      address: '1'\n      profile: 'it''s'\n";
+        let expected = TWO.replace("# end\n", &format!("{added}# end\n"));
+
+        assert_eq!(with_entry(TWO, &entry("no", "1", "it's")), Some(expected));
+    }
+
+    #[test]
+    fn a_file_in_another_form_is_never_changed() {
+        for text in [
+            "defaultNamespace: a\nrepositories: []\n",
+            "defaultNamespace: a\nrepositories:\n",
+            "repositories: a\n",
+        ] {
+            assert_eq!(
+                with_entry(text, &entry("private", "a", "b")),
+                None,
+                "{text}"
+            );
+        }
+    }
+}

@@ -15,8 +15,8 @@ provides:
       - name
       - file
       calls: Resource.edit
-      description: Open a resource or one of its files in your editor and lint your
-        repository afterwards
+      description: Open a resource or one of its files in your editor and report invalid
+        resources afterwards
       input:
       - name
       - file
@@ -95,6 +95,23 @@ provides:
       - name
       - namespace
       - repositories
+    - calls: Machine.setup
+      changes: true
+      description: Choose the repository and the profile of this machine and install
+        everything
+      input:
+      - profile
+      - repository
+      - defaultNamespace
+      - namespace
+      - repositories
+      name: setup
+      parameters:
+      - defaultNamespace
+      - namespace
+      - profile
+      - repositories
+      - repository
     - calls: Machine.sync
       changes: true
       description: Install the scripts and files of your profiles and load them in
@@ -145,6 +162,10 @@ provides:
       pattern:
         description: Regular expression to search for
         type: string
+      profile:
+        default: ""
+        description: Name of the profile to use on this machine
+        type: string
       repositories:
         default: []
         description: Repositories that vib reads, with the profile to use from each
@@ -163,4 +184,8 @@ provides:
           - profile
           type: object
         type: array
+      repository:
+        default: ""
+        description: Address of the Git repository, for example git@github.com:you/your-setup.git
+        type: string
 version: "1"

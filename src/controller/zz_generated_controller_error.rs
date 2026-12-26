@@ -48,6 +48,13 @@ impl ControllerError {
         })
     }
 
+    pub fn another_config_file() -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: "vib setup changes only ~/.config/vib/config.yaml, but your config comes from another file. Start the command without --config-file and VIB_CONFIG_FILE".to_string(),
+        })
+    }
+
     pub fn broken_shell() -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
@@ -93,6 +100,13 @@ impl ControllerError {
         })
     }
 
+    pub fn missing_flags(flags: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: format!("missing {}, use vib setup --namespace=NAMESPACE --repository=ADDRESS --profile=PROFILE", escaped(&flags)),
+        })
+    }
+
     pub fn missing_kind() -> Self {
         Self(Reason::Refused {
             kind: ErrorKind::Invalid,
@@ -110,6 +124,16 @@ impl ControllerError {
                 escaped(&kind),
                 escaped(&kind)
             ),
+        })
+    }
+
+    pub fn missing_repository(
+        namespace: impl std::fmt::Display,
+        address: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: format!("the repository \"{}\" does not exist. Clone it with git clone {} ~/.local/share/vib/{}, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/{}", escaped(&namespace), escaped(&address), escaped(&namespace), escaped(&namespace)),
         })
     }
 
@@ -153,6 +177,13 @@ impl ControllerError {
         })
     }
 
+    pub fn password_in_address() -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: "cannot use an address with a password, use an SSH address or a credential helper of git".to_string(),
+        })
+    }
+
     pub fn resource_not_found(
         kind: impl std::fmt::Display,
         name: impl std::fmt::Display,
@@ -166,6 +197,13 @@ impl ControllerError {
                 escaped(&name),
                 escaped(&namespace)
             ),
+        })
+    }
+
+    pub fn unknown_config_form() -> Self {
+        Self(Reason::Refused {
+            kind: ErrorKind::Invalid,
+            message: "cannot add the repository to ~/.config/vib/config.yaml, write each repository as a list entry with namespace, address and profile on separate lines".to_string(),
         })
     }
 

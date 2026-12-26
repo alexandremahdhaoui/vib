@@ -8,6 +8,7 @@ use crate::controller::ControllerError;
 use crate::controller::MachineController;
 use crate::port::machine_reads::MachineReads;
 use crate::port::run::Run;
+use crate::types::choices::Choices;
 use crate::types::machine_config::MachineConfig;
 use crate::types::machine_ports::MachineChanges;
 use crate::types::machine_ports::MachineSettings;
@@ -17,6 +18,12 @@ pub struct MachinePorts<'a> {
 }
 
 pub trait MachineMethods {
+    fn setup(
+        &self,
+        ports: &MachinePorts,
+        input: Choices,
+        changes: &mut MachineChanges,
+    ) -> Result<(), ControllerError>;
     fn sync(
         &self,
         ports: &MachinePorts,
@@ -51,12 +58,48 @@ impl MachineControllerWithPorts {
 }
 
 impl MachineController for MachineControllerWithPorts {
+    fn setup(&self, input: Choices, changes: &mut MachineChanges) -> Result<(), ControllerError> {
+        self.call(|ports| MachineMethods::setup(&MachineControllerImpl, ports, input, changes))
+    }
+
     fn sync(
         &self,
         input: MachineConfig,
         changes: &mut MachineChanges,
     ) -> Result<(), ControllerError> {
         self.call(|ports| MachineMethods::sync(&MachineControllerImpl, ports, input, changes))
+    }
+}
+
+pub struct MachineSetupChangesImpl {
+    controller: Arc<dyn MachineController>,
+    run: Arc<dyn Run>,
+    settings: MachineSettings,
+}
+
+impl MachineSetupChangesImpl {
+    pub fn new(
+        controller: Arc<dyn MachineController>,
+        run: Arc<dyn Run>,
+        settings: MachineSettings,
+    ) -> Self {
+        Self {
+            controller,
+            run,
+            settings,
+        }
+    }
+}
+
+impl ChangesController<Choices> for MachineSetupChangesImpl {
+    fn check(&self, input: &Choices) -> Result<Box<dyn CheckedChanges>, ChangesError> {
+        let mut list = MachineChanges::new(&self.settings);
+
+        self.controller
+            .setup(input.clone(), &mut list)
+            .map_err(ChangesError::refused)?;
+
+        changes_run::check(&*self.run, list.into_list())
     }
 }
 

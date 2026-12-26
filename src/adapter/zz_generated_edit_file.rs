@@ -10,7 +10,7 @@ use crate::adapter::run_programs::{refuse_a_missing_program, Programs};
 use crate::port::failure::Cause;
 use crate::types::run::EditFile;
 
-const START_THE_EDITOR: &str = r#"exec ${VISUAL:-${EDITOR:-vi}} "$1""#;
+const START_THE_EDITOR: &str = r#"eval "${VISUAL:-${EDITOR:-vi}} \"\$1\"""#;
 
 pub fn read(directory: &Path, shell: &Path, request: &EditFile) -> Result<Vec<u8>, Cause> {
     let path = Place::new(directory, &request.path)?.path();

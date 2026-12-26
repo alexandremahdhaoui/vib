@@ -42,6 +42,14 @@ parameters:
   pattern:
     type: string
     description: Regular expression to search for
+  profile:
+    type: string
+    default: ""
+    description: Name of the profile to use on this machine
+  repository:
+    type: string
+    default: ""
+    description: Address of the Git repository, for example git@github.com:you/your-setup.git
   repositories:
     type: array
     items:
@@ -64,7 +72,7 @@ commands:
     description: Show the changes of sync and change nothing
     preview: sync
   edit:
-    description: Open a resource or one of its files in your editor and lint your repository afterwards
+    description: Open a resource or one of its files in your editor and report invalid resources afterwards
     arguments:
       - name
       - file
@@ -102,6 +110,12 @@ commands:
       - name
     calls: Resource.render
     print: "{text}"
+  setup:
+    description: Choose the repository and the profile of this machine and install everything
+    parameters:
+      - profile
+      - repository
+    calls: Machine.setup
   sync:
     description: Install the scripts and files of your profiles and load them in your shell
     calls: Machine.sync

@@ -6,6 +6,7 @@
     clippy::disallowed_macros
 )]
 
+pub mod zz_generated_choices;
 pub mod zz_generated_document;
 pub mod zz_generated_edited_resource;
 pub mod zz_generated_expression_set;
@@ -39,6 +40,8 @@ pub mod zz_generated_severity;
 pub mod zz_generated_template;
 pub mod zz_generated_text;
 pub mod zz_generated_validation_ports;
+
+pub use zz_generated_choices as choices;
 
 pub use zz_generated_document as document;
 

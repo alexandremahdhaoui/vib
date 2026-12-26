@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::resource_controller::{chosen, Store};
 use crate::controller::{ControllerError, MachineControllerImpl, MachineMethods, MachinePorts};
 use crate::port::failure::Cause;
+use crate::types::choices::Choices;
 use crate::types::file_set::FileSet;
 use crate::types::machine_config::MachineConfig;
 use crate::types::machine_ports::MachineChanges;
@@ -27,8 +28,11 @@ use crate::types::run::{
     RemoveOtherManagedFiles, Variable, WriteFile, WriteManagedFile,
 };
 use crate::types::script_set::ScriptSet;
+use crate::util::config_text::{entries_in, with_entry, Entry};
 use crate::util::installed_file::{installed_file, installed_script, InstalledFile, Origin};
 use crate::util::shell_block::{with_block, without_block, Edit, MissingMark};
+
+const CONFIG_FILE: &str = ".config/vib/config.yaml";
 
 const COMMON_SHELL_FILES: [&str; 3] = [".bash_profile", ".bashrc", ".zshrc"];
 
@@ -49,6 +53,37 @@ const MODE_OF_NEW_FILES: u32 = 0o644;
 const OWNER_MAY_WRITE: u32 = 0o200;
 
 impl MachineMethods for MachineControllerImpl {
+    fn setup(
+        &self,
+        ports: &MachinePorts,
+        input: Choices,
+        changes: &mut MachineChanges,
+    ) -> Result<(), ControllerError> {
+        let entry = chosen_entry(&input)?;
+
+        refuse_a_password(&entry.address)?;
+        refuse_a_missing_repository(ports, &entry)?;
+        change_config(ports, &input, &entry, changes)?;
+
+        let mut repositories = input.repositories;
+        let present = repositories
+            .iter()
+            .position(|repository| repository.namespace == entry.namespace);
+
+        match present {
+            Some(position) => repositories[position] = entry,
+            None => repositories.push(entry),
+        }
+
+        let config = MachineConfig {
+            namespace: String::new(),
+            default_namespace: first_text(&input.default_namespace, &repositories[0].namespace),
+            repositories,
+        };
+
+        self.sync(ports, config, changes)
+    }
+
     fn sync(
         &self,
         ports: &MachinePorts,
@@ -125,6 +160,100 @@ impl MachineMethods for MachineControllerImpl {
     }
 }
 
+fn first_text(one: &str, other: &str) -> String {
+    if one.is_empty() { other } else { one }.to_string()
+}
+
+fn chosen_entry(input: &Choices) -> Result<Repository, ControllerError> {
+    let namespace = first_text(&input.namespace, &input.default_namespace);
+    let present = input
+        .repositories
+        .iter()
+        .find(|repository| repository.namespace == namespace);
+    let (address, profile) = present.map_or(("", ""), |present| {
+        (present.address.as_str(), present.profile.as_str())
+    });
+    let entry = Repository {
+        address: first_text(&input.repository, address),
+        profile: first_text(&input.profile, profile),
+        namespace,
+    };
+    let missing: Vec<&str> = [
+        ("--namespace", &entry.namespace),
+        ("--repository", &entry.address),
+        ("--profile", &entry.profile),
+    ]
+    .into_iter()
+    .filter(|(_, value)| value.is_empty())
+    .map(|(flag, _)| flag)
+    .collect();
+
+    match missing.as_slice() {
+        [] => Ok(entry),
+        [flag] => Err(ControllerError::missing_flags(flag)),
+        [before @ .., last] => Err(ControllerError::missing_flags(format!(
+            "{} and {last}",
+            before.join(", ")
+        ))),
+    }
+}
+
+fn refuse_a_password(address: &str) -> Result<(), ControllerError> {
+    let user = address
+        .split_once("://")
+        .and_then(|(_, rest)| rest.split('/').next()?.rsplit_once('@'));
+
+    match user {
+        Some((user, _)) if user.contains(':') => Err(ControllerError::password_in_address()),
+        _ => Ok(()),
+    }
+}
+
+fn refuse_a_missing_repository(
+    ports: &MachinePorts,
+    entry: &Repository,
+) -> Result<(), ControllerError> {
+    let resources = ports.reads.read_files_in_data_dir(ReadFiles {
+        path: format!("{}/resources", entry.namespace),
+    });
+
+    match resources.map_err(during(entry))? {
+        Some(_) => Ok(()),
+        None => Err(ControllerError::missing_repository(
+            &entry.namespace,
+            &entry.address,
+        )),
+    }
+}
+
+fn change_config(
+    ports: &MachinePorts,
+    input: &Choices,
+    entry: &Repository,
+    changes: &mut MachineChanges,
+) -> Result<(), ControllerError> {
+    let known = read_home_file(ports, CONFIG_FILE)?;
+    let text = known.as_ref().and_then(text_of).unwrap_or_default();
+    let present: Vec<Entry> = input.repositories.iter().map(entry_of).collect();
+
+    if entries_in(text) != Some(present) {
+        return Err(ControllerError::another_config_file());
+    }
+
+    let new =
+        with_entry(text, &entry_of(entry)).ok_or_else(ControllerError::unknown_config_form)?;
+
+    change_home_file(CONFIG_FILE, new, known, changes)
+}
+
+fn entry_of(repository: &Repository) -> Entry {
+    Entry {
+        namespace: repository.namespace.clone(),
+        address: repository.address.clone(),
+        profile: repository.profile.clone(),
+    }
+}
+
 fn refuse_a_file_below_a_file(
     set_of_path: &BTreeMap<String, String>,
 ) -> Result<(), ControllerError> {
@@ -161,7 +290,7 @@ fn change_shell_files(
             let new = without_block(text).map_err(|missing| missing_mark(path, &missing))?;
 
             announce_edits("remove", path, &new.edits, changes);
-            change_shell_file(path, new.text, known, changes)?;
+            change_home_file(path, new.text, known, changes)?;
         }
     }
 
@@ -176,7 +305,7 @@ fn change_shell_files(
         let new = with_block(text).map_err(|missing| missing_mark(path, &missing))?;
 
         announce_edits("overwrite", path, &new.edits, changes);
-        change_shell_file(path, new.text, known, changes)?;
+        change_home_file(path, new.text, known, changes)?;
     }
 
     Ok(())
@@ -195,7 +324,7 @@ fn text_of(file: &FileContent) -> Option<&str> {
     std::str::from_utf8(&file.content).ok()
 }
 
-fn change_shell_file(
+fn change_home_file(
     path: &str,
     new: String,
     known: Option<FileContent>,

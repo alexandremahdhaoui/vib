@@ -22,6 +22,7 @@ components:
           - get
           - grep
           - render
+          - setup
           - sync
           - lsp
           - lint
@@ -37,6 +38,7 @@ components:
           - get
           - grep
           - render
+          - setup
           - sync
           x-env: VIB_DEFAULT_NAMESPACE
           x-general: true
@@ -64,6 +66,7 @@ components:
           type: string
           x-commands:
           - diff
+          - setup
           - sync
           x-env: HOME
           x-general: true
@@ -110,6 +113,7 @@ components:
           - get
           - grep
           - render
+          - setup
           - sync
           x-env: VIB_NAMESPACE
           x-general: true
@@ -121,6 +125,13 @@ components:
           x-commands:
           - grep
           x-env: VIB_PATTERN
+        profile:
+          default: ""
+          description: Name of the profile to use on this machine
+          type: string
+          x-commands:
+          - setup
+          x-env: VIB_PROFILE
         projectDir:
           description: Directory to check
           minLength: 1
@@ -156,8 +167,16 @@ components:
           - get
           - grep
           - render
+          - setup
           - sync
           x-general: true
+        repository:
+          default: ""
+          description: Address of the Git repository, for example git@github.com:you/your-setup.git
+          type: string
+          x-commands:
+          - setup
+          x-env: VIB_REPOSITORY
         shellProgram:
           default: sh
           description: Shell that starts your editor, lists the files of a set and
@@ -170,6 +189,7 @@ components:
           - get
           - grep
           - render
+          - setup
           - sync
           - lsp
           - lint
@@ -187,6 +207,7 @@ components:
           - get
           - grep
           - render
+          - setup
           - sync
           x-env: VIB_STATE_DIR
           x-general: true
@@ -201,6 +222,7 @@ components:
       - get
       - grep
       - render
+      - setup
       - sync
       - lsp
       - lint

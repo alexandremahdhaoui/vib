@@ -19,9 +19,9 @@ still available as release `v1.0.0`, but it uses a different directory layout.
 | `lsp` | available | Show the same errors in your editor |
 | `sync` | available | Install the scripts and files of your profiles and load them in your shell. Commit, pull and push are planned |
 | `diff` | available | Show the changes of `sync` and change nothing |
-| `edit` | available | Open a resource or one of its files in your editor and lint your repository afterwards |
+| `edit` | available | Open a resource or one of its files in your editor and report invalid resources afterwards |
+| `setup` | available | Choose the repository and the profile of this machine and install everything. A terminal screen is planned |
 | `apply` | planned | Save a resource and install its files |
-| `setup` | planned | Set up vib on a new machine |
 
 ## Installation
 
@@ -109,21 +109,22 @@ EOF
 ```
 
 The config file lists your repositories and the profile to use from each one. vib
-ignores a repository that is not in this list.
+ignores a repository that is not in this list. `vib setup` writes this file. Without
+`--force` the command asks before it changes anything.
 
 ```sh
-mkdir -p ~/.config/vib
-cat > ~/.config/vib/config.yaml <<'EOF'
-defaultNamespace: private
-repositories:
-  - namespace: private
-    address: git@github.com:you/your-setup.git
-    profile: laptop
-EOF
+vib setup --namespace=private --repository=git@github.com:you/your-setup.git --profile=laptop --force
 vib render
 ```
 
 ```text
+create /home/you/.config/vib/config.yaml
+  + defaultNamespace: private
+  + repositories:
+  +   - namespace: private
+  +     address: git@github.com:you/your-setup.git
+  +     profile: laptop
+Done
 alias gs='git status'
 alias gd='git diff'
 ```

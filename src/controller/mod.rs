@@ -53,7 +53,7 @@ pub use zz_generated_machine_controller::MachineController;
 #[cfg(feature = "layer-controller")]
 pub use zz_generated_machine_controller_impl::{
     MachineControllerImpl, MachineControllerPorts, MachineControllerWithPorts, MachineMethods,
-    MachinePorts, MachineSyncChangesImpl,
+    MachinePorts, MachineSetupChangesImpl, MachineSyncChangesImpl,
 };
 
 #[cfg(feature = "layer-controller")]
