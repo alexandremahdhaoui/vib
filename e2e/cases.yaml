@@ -857,6 +857,9 @@ an_editor_shows_the_winner_of_an_alias_and_forgets_the_message_after_the_repair:
     - open: dataDir/team-a/resources/git.yaml
       findings:
         - '10:7-9 overridden-name: alias "gs" is defined again in private/resources/all.yaml:18 by the profile laptop of namespace private, the last definition wins'
+    - save: true
+      findings:
+        - '10:7-9 overridden-name: alias "gs" is defined again in private/resources/all.yaml:18 by the profile laptop of namespace private, the last definition wins'
     - change: |
         apiVersion: vib.amahdha.com/v1alpha1
         kind: ExpressionSet

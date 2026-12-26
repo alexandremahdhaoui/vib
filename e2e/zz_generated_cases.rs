@@ -446,6 +446,14 @@ const CASES: &[Case] = &[
                 answer: &[],
             },
             Step {
+                title: "save",
+                file: "dataDir/team-a/resources/git.yaml",
+                action: Action::Save,
+                findings: Some(&["10:7-9 overridden-name: alias \"gs\" is defined again in private/resources/all.yaml:18 by the profile laptop of namespace private, the last definition wins"]),
+                other_findings: &[],
+                answer: &[],
+            },
+            Step {
                 title: "change",
                 file: "dataDir/team-a/resources/git.yaml",
                 action: Action::Change("apiVersion: vib.amahdha.com/v1alpha1\nkind: ExpressionSet\nmetadata:\n  name: git\nspec:\n  resolverRef:\n    name: alias\n    namespace: vib-system\n  keyValues:\n    - gst: git status\n"),
