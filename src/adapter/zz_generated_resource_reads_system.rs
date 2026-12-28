@@ -14,20 +14,53 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use std::sync::{Mutex, PoisonError};
+
 use crate::adapter::read_typed_documents;
 use crate::port::failure::Cause;
 use crate::port::resource_reads::ResourceReads;
 use crate::types::resource_ports::ResourceSettings;
 use crate::types::run::{ReadTypedDocuments, TypedDocument};
 
+type Kept<Request, Answer> = Mutex<Vec<(Request, Result<Answer, Cause>)>>;
+
 pub struct ResourceReadsSystem {
     settings: ResourceSettings,
+    read_typed_documents_in_data_dir:
+        Option<Kept<ReadTypedDocuments, Vec<TypedDocument<crate::types::resource::Resource>>>>,
 }
 
 impl ResourceReadsSystem {
     pub fn new(settings: ResourceSettings) -> Self {
-        Self { settings }
+        Self {
+            settings,
+            read_typed_documents_in_data_dir: None,
+        }
     }
+
+    pub fn that_answers_each_request_once(self) -> Self {
+        Self {
+            read_typed_documents_in_data_dir: Some(Kept::default()),
+            ..self
+        }
+    }
+}
+
+fn read_or_reuse<Request: PartialEq, Answer: Clone>(
+    kept: Option<&Kept<Request, Answer>>,
+    request: Request,
+    read: impl FnOnce(&Request) -> Result<Answer, Cause>,
+) -> Result<Answer, Cause> {
+    let Some(kept) = kept else {
+        return read(&request);
+    };
+    let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((_, answer)) = kept.iter().find(|(earlier, _)| *earlier == request) {
+        return answer.clone();
+    }
+    let answer = read(&request);
+    kept.push((request, answer.clone()));
+    answer
 }
 
 impl ResourceReads for ResourceReadsSystem {
@@ -35,6 +68,10 @@ impl ResourceReads for ResourceReadsSystem {
         &self,
         request: ReadTypedDocuments,
     ) -> Result<Vec<TypedDocument<crate::types::resource::Resource>>, Cause> {
-        read_typed_documents::read(&self.settings.data_dir, "Resource", &request)
+        read_or_reuse(
+            self.read_typed_documents_in_data_dir.as_ref(),
+            request,
+            |request| read_typed_documents::read(&self.settings.data_dir, "Resource", request),
+        )
     }
 }
