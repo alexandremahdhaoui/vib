@@ -29,6 +29,12 @@ pub fn read(program: &'static Program, words: Vec<OsString>) -> Result<Invocatio
         .into_iter()
         .filter_map(|word| word.into_string().ok())
         .collect();
+
+    if has_dashes_in_front_of_the_command(program, &arguments) {
+        eprintln!("{}: unknown argument \"--\", see --help", program.name);
+        return Err(2);
+    }
+
     let parse = |usage| {
         let line = std::iter::once(program.name).chain(arguments.iter().map(String::as_str));
 
@@ -100,6 +106,30 @@ fn chosen_format(command: &Command, words: &clap::ArgMatches) -> String {
     }
 
     words.get_one::<String>(OUTPUT).cloned().unwrap_or_default()
+}
+
+fn has_dashes_in_front_of_the_command(program: &'static Program, words: &[String]) -> bool {
+    let mut words = words.iter();
+
+    while let Some(name) = words.next().and_then(|word| word.strip_prefix("--")) {
+        if name.is_empty() {
+            return true;
+        }
+
+        let Some(flag) = program
+            .flags
+            .iter()
+            .find(|flag| name.split('=').next() == Some(flag.name))
+        else {
+            return false;
+        };
+
+        if !flag.switch && !name.contains('=') {
+            words.next();
+        }
+    }
+
+    false
 }
 
 fn called(program: &'static Program, words: &[&str]) -> Option<(usize, &'static Command)> {

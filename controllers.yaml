@@ -193,80 +193,54 @@ controllers:
           list: Finding
 errors:
   brokenShell:
-    kind: invalid
     message: cannot find out which system commands exist, set shellProgram to a shell such as sh
   ambiguousName:
-    kind: invalid
     message: cannot choose a file, "{name}" is defined in {paths}. Open one of these files in your editor
   anotherConfigFile:
-    kind: invalid
     message: vib setup changes only ~/.config/vib/config.yaml, but your config comes from another file. Start the command without --config-file and VIB_CONFIG_FILE
   fileOfAnotherKind:
-    kind: invalid
     message: cannot use a file name with the {kind} "{name}", only a doc set, a file set or a script set contains files
   invalidAddress:
-    kind: invalid
     message: invalid address "{address}", an address cannot start with -
   invalidFile:
-    kind: invalid
     message: invalid file {mistake}
   invalidPattern:
-    kind: invalid
     message: invalid regular expression "{pattern}", {reason}
   missingDefaultNamespace:
-    kind: invalid
     message: missing defaultNamespace in the config file, vib uses the shellFile of the profile in this namespace
   missingFlags:
-    kind: invalid
     message: missing {flags}, use vib setup --namespace=NAMESPACE --repository=ADDRESS --profile=PROFILE
   missingKind:
-    kind: invalid
     message: missing kind, expected all, docset, expressionset, fileset, profile, resolver or scriptset
   missingName:
-    kind: invalid
     message: missing name of the {kind}, use vib render {kind} NAME
   missingRepository:
-    kind: invalid
     message: the repository "{namespace}" does not exist. Clone it with git clone {address} ~/.local/share/vib/{namespace}, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/{namespace}
   missingNameToDescribe:
-    kind: invalid
     message: missing name or path, use vib describe NAME or vib describe PATH
   missingResourceName:
-    kind: invalid
     message: missing name of the resource, use vib edit NAME
   nameOfEveryKind:
-    kind: invalid
     message: cannot use a name with all, use vib get KIND NAME
   namespaceOfSync:
-    kind: invalid
     message: cannot use --namespace or VIB_NAMESPACE here, sync always installs the files of all repositories
   noNamespace:
-    kind: invalid
     message: no namespace selected, use --namespace or set defaultNamespace in the config file
   noRepositories:
-    kind: invalid
     message: no repositories configured, add repositories to the config file
   noShellCode:
-    kind: invalid
     message: cannot render a {kind}, only a profile or an expression set
   nothingToDescribe:
-    kind: notFound
     message: no profile installs "{name}", and no resource has this name
   resourceNotFound:
-    kind: notFound
     message: cannot find {kind} "{name}" in namespace "{namespace}"{suggestion}
   unknownConfigForm:
-    kind: invalid
     message: cannot add the repository to ~/.config/vib/config.yaml, write each repository as a list entry with namespace, address and profile on separate lines
   unknownKind:
-    kind: invalid
     message: unknown kind "{kind}", expected {expected}
   unreadableDirectory:
-    kind: invalid
     message: cannot list the files of {directory}, {reason}
   unknownNamespace:
-    kind: invalid
     message: unknown namespace "{namespace}", expected {known}
   userInAddress:
-    kind: invalid
     message: cannot use an address with a user name or a password, use an SSH address or the credential helper of git

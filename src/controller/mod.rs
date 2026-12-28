@@ -39,7 +39,7 @@ pub use zz_generated_changes as changes;
 #[cfg(feature = "layer-controller")]
 pub use zz_generated_changes_run as changes_run;
 
-pub use zz_generated_controller_error::{ControllerError, ErrorKind, PortError};
+pub use zz_generated_controller_error::{ControllerError, PortError};
 
 pub use zz_generated_formatting_controller::FormattingController;
 
