@@ -967,7 +967,7 @@ const CASES: &[Case] = &[
     Case {
         name: "render_never_starts_the_shell_program",
         after: Some("render_with_a_namespace_prints_only_the_profile_of_this_repository"),
-        files: &[("shellProgram", b"#!/bin/sh\nexit 1\n")],
+        files: &[("shellProgram", b"#!/bin/sh\necho started > \"$0.started\"\n")],
         run: &["render", "--namespace=team-a"],
         stdin: "",
         stdout: "alias k='kubectl'\n",

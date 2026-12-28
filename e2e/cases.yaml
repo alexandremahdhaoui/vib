@@ -1755,7 +1755,7 @@ render_with_a_namespace_prints_only_the_profile_of_this_repository:
 render_never_starts_the_shell_program:
   after: render_with_a_namespace_prints_only_the_profile_of_this_repository
   files:
-    shellProgram: "#!/bin/sh\nexit 1\n"
+    shellProgram: "#!/bin/sh\necho started > \"$0.started\"\n"
   run:
     - render
     - --namespace=team-a
