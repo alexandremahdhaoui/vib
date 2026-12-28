@@ -1325,6 +1325,48 @@ edit_opens_one_file_of_a_set:
       Edited private/scripts/common/morning, run vib sync to install your changes
     files:
       dataDir/private/scripts/common/morning: "echo alias\n"
+edit_opens_the_resource_of_the_given_namespace:
+  after: edit_opens_the_file_of_a_resource_also_when_the_file_is_invalid
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+        - namespace: team
+          address: git@github.com:team/setup.git
+          profile: linux
+    dataDir/team/resources/git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        resolverRef:
+          name: aliass
+          namespace: vib-system
+        keyValues:
+          - gd: git diff
+  run:
+    - edit
+    - git
+    - --namespace=team
+  expect:
+    stdout: |
+      Edited team/resources/git.yaml, open a new shell to use your changes
+    files:
+      dataDir/team/resources/git.yaml: |
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: ExpressionSet
+        metadata:
+          name: git
+        spec:
+          resolverRef:
+            name: alias
+            namespace: vib-system
+          keyValues:
+            - gd: git diff
 edit_reports_a_mistake_after_the_editor_closes:
   after: edit_opens_the_file_of_a_resource_also_when_the_file_is_invalid
   files:
@@ -1704,6 +1746,16 @@ render_with_a_namespace_prints_only_the_profile_of_this_repository:
           namespace: vib-system
         keyValues:
           - k: kubectl
+  run:
+    - render
+    - --namespace=team-a
+  expect:
+    stdout: |
+      alias k='kubectl'
+render_never_starts_the_shell_program:
+  after: render_with_a_namespace_prints_only_the_profile_of_this_repository
+  files:
+    shellProgram: "#!/bin/sh\nexit 1\n"
   run:
     - render
     - --namespace=team-a
@@ -5162,6 +5214,61 @@ describe_shows_the_source_and_the_profiles_of_a_set:
       Source       private/resources/sets.yaml
       Kind         script set
       Profile      laptop
+describe_shows_the_set_of_the_given_namespace:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          address: git@github.com:you/your-setup.git
+          profile: laptop
+        - namespace: team
+          address: git@github.com:team/setup.git
+          profile: linux
+    dataDir/team/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: linux
+      spec:
+        refs:
+          - name: common
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: common
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - k: kubectl
+  run:
+    - describe
+    - common
+    - --namespace=team
+  expect:
+    stdout: |
+      Source       team/resources/all.yaml
+      Kind         expression set
+      Profile      linux
+describe_shows_the_sets_of_every_repository_also_with_a_default_namespace:
+  after: describe_shows_the_set_of_the_given_namespace
+  run:
+    - describe
+    - common
+    - --default-namespace=team
+  expect:
+    stdout: |
+      Source       private/resources/sets.yaml
+      Kind         script set
+      Profile      laptop
+
+      Source       team/resources/all.yaml
+      Kind         expression set
+      Profile      linux
 describe_shows_a_set_without_a_profile:
   after: sync_installs_the_scripts_and_files_of_the_profile
   run:
@@ -5849,6 +5956,68 @@ lint_finds_a_token_in_the_config_file_and_never_prints_it:
     exit: 1
     stdout: |
       {homeDir}/.config/vib/config.yaml:7:14: cannot use an address with a user name or a password, use an SSH address or the credential helper of git
+an_editor_marks_a_token_in_the_config_file:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          address: https://invented-token@github.com/you/your-setup.git
+          profile: laptop
+  run:
+    - lsp
+  editor:
+    - open: homeDir/.config/vib/config.yaml
+      findings:
+        - '4:14-66 user-in-address: cannot use an address with a user name or a password, use an SSH address or the credential helper of git'
+setup_refuses_a_config_file_with_an_empty_list_of_repositories:
+  after: setup_writes_the_config_file_and_installs_everything
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories: []
+  run:
+    - setup
+    - --namespace=private
+    - --repository=git@github.com:you/your-setup.git
+    - --profile=laptop
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: cannot add the repository to ~/.config/vib/config.yaml, write each repository as a list entry with namespace, address and profile on separate lines
+setup_finds_system_commands_with_the_shell_program:
+  after: sync_refuses_a_script_that_hides_a_system_command
+  files:
+    shellProgram: "#!/bin/sh\nexit 3\n"
+  run:
+    - setup
+    - --namespace=private
+    - --profile=laptop
+    - --force
+  expect:
+    stdout: |
+      change {homeDir}/.config/vib/config.yaml
+        + defaultNamespace: private
+      create managed {homeDir}/.local/bin/ls
+        + # Managed by vib. Source: private/scripts/common/ls
+        + echo hello
+      create managed {homeDir}/.local/bin/morning
+        + # Managed by vib. Source: private/scripts/common/morning
+        + echo hello
+      Done
+    files:
+      homeDir/.config/vib/config.yaml: |
+        defaultNamespace: private
+        repositories:
+          - namespace: private
+            address: git@github.com:you/your-setup.git
+            profile: laptop
+      homeDir/.local/bin/ls: "# Managed by vib. Source: private/scripts/common/ls\necho hello\n"
+      homeDir/.local/bin/morning: "# Managed by vib. Source: private/scripts/common/morning\necho hello\n"
+    modes:
+      homeDir/.local/bin/ls: "555"
+      homeDir/.local/bin/morning: "555"
 setup_refuses_an_unknown_profile:
   after: setup_writes_the_config_file_and_installs_everything
   run:
