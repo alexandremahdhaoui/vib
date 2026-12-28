@@ -94,6 +94,7 @@ test:
       layout: rust
       cratesOfEveryLayer:
         - regex
+        - rust-lsp-common
         - serde-saphyr
 
   - name: layers
