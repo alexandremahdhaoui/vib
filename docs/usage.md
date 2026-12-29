@@ -55,7 +55,7 @@ repositories:
 | `defaultNamespace` | Namespace to use if you do not set `--namespace` |
 | `repositories` | The repositories that vib reads. vib ignores all other directories |
 | `namespace` | Name of the directory in `~/.local/share/vib` that contains the repository |
-| `address` | Address of the Git repository. No command uses it yet |
+| `address` | Address of the Git repository. Leave the key out for a repository that exists only on this machine. No command uses it yet |
 | `profile` | Name of the profile to use from this repository |
 
 `vib setup` changes this file for you:
@@ -65,6 +65,7 @@ repositories:
 | Add a repository | `vib setup --namespace=team-a --repository=git@github.com:team/setup.git --profile=linux` |
 | Use another profile | `vib setup --profile=wsl` |
 | Use another profile of another repository | `vib setup --namespace=team-a --profile=wsl` |
+| Change the address, or add one to a repository without an address | `vib setup --repository=git@github.com:you/your-setup.git` |
 
 `vib setup` does not clone a repository yet. Clone it into `~/.local/share/vib`, or create
 a symbolic link there. The first repository becomes the `defaultNamespace`. The command

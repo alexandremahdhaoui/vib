@@ -26,7 +26,7 @@ const WORDS_WITH_ANOTHER_TYPE: [&str; 8] = ["false", "n", "no", "null", "off", "
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
     pub namespace: String,
-    pub address: String,
+    pub address: Option<String>,
     pub profile: String,
 }
 
@@ -40,8 +40,21 @@ struct Config {
 #[derive(Deserialize)]
 struct WrittenEntry {
     namespace: Spanned<String>,
-    address: Spanned<String>,
+    address: Option<Spanned<String>>,
     profile: Spanned<String>,
+}
+
+impl WrittenEntry {
+    fn lines(&self) -> impl Iterator<Item = usize> + '_ {
+        [
+            Some(&self.namespace),
+            self.address.as_ref(),
+            Some(&self.profile),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|value| usize::try_from(value.referenced.line()).unwrap_or(usize::MAX))
+    }
 }
 
 pub fn entries_in(text: &str) -> Option<Vec<Entry>> {
@@ -87,11 +100,12 @@ pub fn mistakes_in_config(text: &str) -> Vec<Mistake> {
 
     repositories
         .iter()
-        .filter(|entry| has_a_user_or_a_password(&entry.address.value))
-        .map(|entry| {
+        .filter_map(|entry| entry.address.as_ref())
+        .filter(|address| has_a_user_or_a_password(&address.value))
+        .map(|address| {
             let message = USER_IN_ADDRESS.to_string();
 
-            mistake_at(&word(&entry.address), "user-in-address", message)
+            mistake_at(&word(address), "user-in-address", message)
         })
         .collect()
 }
@@ -150,20 +164,21 @@ fn entries_of(config: &Config) -> Vec<Entry> {
         .iter()
         .map(|entry| Entry {
             namespace: entry.namespace.value.clone(),
-            address: entry.address.value.clone(),
+            address: entry.address.as_ref().map(|address| address.value.clone()),
             profile: entry.profile.value.clone(),
         })
         .collect()
 }
 
 fn with_changed_entry(text: &str, present: &WrittenEntry, entry: &Entry) -> String {
-    let mut changes = [
-        (&present.address, &entry.address),
-        (&present.profile, &entry.profile),
-    ];
+    let address = present.address.as_ref().zip(entry.address.as_ref());
+    let mut changes: Vec<_> = address
+        .into_iter()
+        .chain([(&present.profile, &entry.profile)])
+        .collect();
     changes.sort_by_key(|(present, _)| std::cmp::Reverse(offset(present.referenced)));
 
-    changes
+    let changed = changes
         .into_iter()
         .filter(|(present, wanted)| present.value != **wanted)
         .fold(text.to_string(), |text, (present, wanted)| {
@@ -173,50 +188,64 @@ fn with_changed_entry(text: &str, present: &WrittenEntry, entry: &Entry) -> Stri
             let after: String = text.chars().skip(end).collect();
 
             format!("{before}{}{after}", scalar(wanted))
-        })
+        });
+
+    match (&present.address, &entry.address) {
+        (None, Some(address)) => with_added_address(&changed, &present.namespace, address),
+        _ => changed,
+    }
 }
 
-fn with_added_entry(text: &str, config: &Config, entry: &Entry) -> String {
-    let last = config.repositories.last().and_then(|last| {
-        let places = [&last.namespace, &last.address, &last.profile];
+fn with_added_address(text: &str, namespace: &Spanned<String>, address: &str) -> String {
+    let line = usize::try_from(namespace.referenced.line()).unwrap_or(usize::MAX);
+    let column = text
+        .lines()
+        .nth(line.saturating_sub(1))
+        .and_then(|line| line.find("namespace"))
+        .unwrap_or_default();
+    let added = format!("{}address: {}\n", " ".repeat(column), scalar(address));
 
-        places
-            .into_iter()
-            .map(|value| usize::try_from(value.referenced.line()).unwrap_or(usize::MAX))
-            .max()
-    });
-    let indentation = config
-        .repositories
-        .last()
-        .and_then(|last| indentation_of_the_list(text, last))
-        .unwrap_or("  ");
-    let added = format!(
-        "{indentation}- namespace: {}\n{indentation}  address: {}\n{indentation}  profile: {}\n",
-        scalar(&entry.namespace),
-        scalar(&entry.address),
-        scalar(&entry.profile)
-    );
-    let lines = last.unwrap_or(usize::MAX);
-    let mut before: String = text.split_inclusive('\n').take(lines).collect();
-    let after: String = text.split_inclusive('\n').skip(lines).collect();
+    with_added_lines(text, line, &added)
+}
+
+fn with_added_lines(text: &str, line: usize, added: &str) -> String {
+    let mut before: String = text.split_inclusive('\n').take(line).collect();
+    let after: String = text.split_inclusive('\n').skip(line).collect();
 
     if !before.is_empty() && !before.ends_with('\n') {
         before.push('\n');
     }
 
-    if last.is_none() {
-        before.push_str("repositories:\n");
-    }
-
     format!("{before}{added}{after}")
 }
 
+fn with_added_entry(text: &str, config: &Config, entry: &Entry) -> String {
+    let last = config
+        .repositories
+        .last()
+        .and_then(|last| last.lines().max());
+    let indentation = config
+        .repositories
+        .last()
+        .and_then(|last| indentation_of_the_list(text, last))
+        .unwrap_or("  ");
+    let address = entry.address.as_ref().map_or_else(String::new, |address| {
+        format!("{indentation}  address: {}\n", scalar(address))
+    });
+    let added = format!(
+        "{indentation}- namespace: {}\n{address}{indentation}  profile: {}\n",
+        scalar(&entry.namespace),
+        scalar(&entry.profile)
+    );
+
+    match last {
+        Some(line) => with_added_lines(text, line, &added),
+        None => with_added_lines(text, usize::MAX, &format!("repositories:\n{added}")),
+    }
+}
+
 fn indentation_of_the_list<'a>(text: &'a str, entry: &WrittenEntry) -> Option<&'a str> {
-    let places = [&entry.namespace, &entry.address, &entry.profile];
-    let first = places
-        .into_iter()
-        .filter_map(|value| usize::try_from(value.referenced.line()).ok())
-        .min()?;
+    let first = entry.lines().min()?;
     let line = text.lines().nth(first.checked_sub(1)?)?;
     let (indentation, _) = line.split_once('-')?;
 
@@ -255,9 +284,45 @@ mod tests {
     fn entry(namespace: &str, address: &str, profile: &str) -> Entry {
         Entry {
             namespace: namespace.to_string(),
-            address: address.to_string(),
+            address: Some(address.to_string()),
             profile: profile.to_string(),
         }
+    }
+
+    #[test]
+    fn a_repository_without_an_address_changes_its_profile_and_gets_an_address() {
+        let text = "defaultNamespace: a\nrepositories:\n  - profile: one # mine\n    namespace: a # local\n  - namespace: b\n    profile: one\n";
+        let local = Entry {
+            namespace: "a".to_string(),
+            address: None,
+            profile: "two".to_string(),
+        };
+
+        assert_eq!(
+            with_entry(text, &local),
+            Some(text.replace("one # mine", "two # mine"))
+        );
+        assert_eq!(
+            with_entry(text, &entry("a", "/b", "two")),
+            Some(
+                text.replace("one # mine", "two # mine")
+                    .replace("# local\n", "# local\n    address: /b\n")
+            )
+        );
+        assert_eq!(
+            with_entry(text, &entry("c", "/c", "one")),
+            Some(format!(
+                "{text}  - namespace: c\n    address: /c\n    profile: one\n"
+            ))
+        );
+        assert_eq!(mistakes_in_config(text), vec![]);
+    }
+
+    #[test]
+    fn an_address_never_goes_into_a_repository_on_one_line() {
+        let text = "defaultNamespace: a\nrepositories:\n  - {namespace: a, profile: b}\n";
+
+        assert_eq!(with_entry(text, &entry("a", "/b", "b")), None);
     }
 
     #[test]
