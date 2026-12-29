@@ -83,10 +83,9 @@ pub fn with_entry(text: &str, entry: &Entry) -> Option<String> {
         None => {
             let first = wanted.first()?.namespace.clone();
 
-            (
-                format!("defaultNamespace: {}\n{new}", scalar(&first)),
-                first,
-            )
+            let added = format!("defaultNamespace: {}\n", scalar(&first));
+
+            (with_added_lines(&new, 0, &added), first)
         }
     };
     let written = config_in(&new)?;
@@ -209,14 +208,20 @@ fn with_added_address(text: &str, namespace: &Spanned<String>, address: &str) ->
 }
 
 fn with_added_lines(text: &str, line: usize, added: &str) -> String {
+    let first = text.split_inclusive('\n').next().unwrap_or_default();
+    let line_end = if first.ends_with("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
     let mut before: String = text.split_inclusive('\n').take(line).collect();
     let after: String = text.split_inclusive('\n').skip(line).collect();
 
     if !before.is_empty() && !before.ends_with('\n') {
-        before.push('\n');
+        before.push_str(line_end);
     }
 
-    format!("{before}{added}{after}")
+    format!("{before}{}{after}", added.replace('\n', line_end))
 }
 
 fn with_added_entry(text: &str, config: &Config, entry: &Entry) -> String {
@@ -316,6 +321,25 @@ mod tests {
             ))
         );
         assert_eq!(mistakes_in_config(text), vec![]);
+    }
+
+    #[test]
+    fn an_added_line_ends_like_the_first_line_of_the_file() {
+        let windows = |text: &str| text.replace('\n', "\r\n");
+        let text = "repositories:\n  - namespace: a\n    profile: one\n";
+        let address = text.replace("a\n", "a\n    address: /b\n");
+        let repository = "  - namespace: c\n    address: /c\n    profile: one\n";
+
+        assert_eq!(
+            with_entry(&windows(text), &entry("a", "/b", "one")),
+            Some(windows(&format!("defaultNamespace: a\n{address}")))
+        );
+        assert_eq!(
+            with_entry(windows(text).trim_end(), &entry("c", "/c", "one")),
+            Some(windows(&format!(
+                "defaultNamespace: a\n{text}{repository}"
+            )))
+        );
     }
 
     #[test]
