@@ -38,7 +38,7 @@ use crate::util::config_text::{
 use crate::util::installed_file::{
     installed_file, installed_script, without_dots, InstalledFile, Origin, SourceFile,
 };
-use crate::util::shell_block::{with_block, without_block, Edit, MissingMark};
+use crate::util::shell_block::{has_no_block, with_block, without_block, Edit, MissingMark};
 
 const CONFIG_FILE: &str = ".config/vib/config.yaml";
 
@@ -163,10 +163,6 @@ impl MachineMethods for MachineControllerImpl {
         input: MachineConfig,
         changes: &mut MachineChanges,
     ) -> Result<(), ControllerError> {
-        if !input.namespace.is_empty() {
-            return Err(ControllerError::namespace_of_sync());
-        }
-
         if input.repositories.is_empty() {
             return Err(ControllerError::no_repositories());
         }
@@ -174,6 +170,14 @@ impl MachineMethods for MachineControllerImpl {
         if !input.default_namespace.is_empty() {
             chosen("", &input.default_namespace, &input.repositories)?;
         }
+
+        if !input.namespace.is_empty() {
+            chosen(&input.namespace, "", &input.repositories)?;
+            changes.announce(format!("sync only {}", input.namespace));
+        }
+
+        let is_synced =
+            |namespace: &str| input.namespace.is_empty() || input.namespace == namespace;
 
         let mut set_of_path: BTreeMap<String, String> = BTreeMap::new();
         let mut used_shell_file = None;
@@ -200,12 +204,14 @@ impl MachineMethods for MachineControllerImpl {
                     )));
                 }
 
-                changes.write_managed_file_in_home_dir(WriteManagedFile {
-                    path: file.path,
-                    mode: file.mode,
-                    content: file.content,
-                    owner: owner_of_files(repository),
-                });
+                if is_synced(&repository.namespace) {
+                    changes.write_managed_file_in_home_dir(WriteManagedFile {
+                        path: file.path,
+                        mode: file.mode,
+                        content: file.content,
+                        owner: owner_of_files(repository),
+                    });
+                }
             }
         }
 
@@ -219,14 +225,25 @@ impl MachineMethods for MachineControllerImpl {
             )));
         }
 
-        let others = COMMON_SHELL_FILES
-            .into_iter()
-            .filter(|path| Some(*path) != shell_file && !set_of_path.contains_key(*path));
+        if is_synced(&input.default_namespace) {
+            let others = COMMON_SHELL_FILES
+                .into_iter()
+                .filter(|path| Some(*path) != shell_file && !set_of_path.contains_key(*path));
 
-        change_shell_files(ports, shell_file, others, changes)?;
+            change_shell_files(ports, shell_file, others, changes)?;
+        } else if let Some(path) = shell_file {
+            announce_a_missing_block(ports, path, changes);
+        }
+
+        let (synced, unchanged): (Vec<&Repository>, Vec<&Repository>) = input
+            .repositories
+            .iter()
+            .partition(|repository| is_synced(&repository.namespace));
+
         changes.remove_other_managed_files_in_home_dir(RemoveOtherManagedFiles {
             keep: set_of_path.into_keys().collect(),
-            owners: input.repositories.iter().map(owner_of_files).collect(),
+            owners: synced.into_iter().map(owner_of_files).collect(),
+            unchanged_owners: unchanged.into_iter().map(owner_of_files).collect(),
         });
 
         Ok(())
@@ -470,6 +487,20 @@ fn change_shell_files(
     }
 
     Ok(())
+}
+
+fn announce_a_missing_block(ports: &MachinePorts, path: &str, changes: &mut MachineChanges) {
+    let is_missing = match read_home_file(ports, path) {
+        Ok(Some(file)) => text_of(&file).is_some_and(has_no_block),
+        Ok(None) => true,
+        Err(_) => false,
+    };
+
+    if is_missing {
+        changes.announce(format!(
+            "info: new shells load these files only after a complete vib sync, which adds the vib block to ~/{path}"
+        ));
+    }
 }
 
 fn read_home_file(

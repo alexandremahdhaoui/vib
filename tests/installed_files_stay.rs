@@ -103,10 +103,15 @@ impl Home {
     }
 
     fn sync(&self) -> (Option<i32>, String) {
+        self.vib(&["sync", "--force"], "")
+    }
+
+    fn vib(&self, arguments: &[&str], namespace: &str) -> (Option<i32>, String) {
         let output = Command::new(env!("CARGO_BIN_EXE_vib"))
-            .args(["sync", "--force"])
+            .args(arguments)
             .env_clear()
             .env("HOME", &self.0)
+            .env("VIB_NAMESPACE", namespace)
             .output()
             .expect("vib starts");
         let printed = [output.stdout, output.stderr].concat();
@@ -199,6 +204,55 @@ fn sync_stops_and_every_installed_file_stays_when_the_repository_is_not_complete
         assert!(printed.contains(reason), "{name}: {printed}");
         assert_eq!(home.bash(SHOW_INSTALLED), INSTALLED, "{name}");
     }
+}
+
+#[test]
+fn sync_and_diff_change_only_the_repository_of_the_variable_vib_namespace() {
+    const TEAM: &str = r#"
+mkdir -p .local/share/vib/team-a/resources .local/share/vib/team-a/files/editor
+cat >> .config/vib/config.yaml <<'EOF'
+  - namespace: team-a
+    address: git@github.com:team/setup.git
+    profile: linux
+EOF
+cat > .local/share/vib/team-a/resources/all.yaml <<'EOF'
+apiVersion: vib.amahdha.com/v1alpha1
+kind: Profile
+metadata:
+  name: linux
+spec:
+  refs:
+    - name: editor
+---
+apiVersion: vib.amahdha.com/v1alpha1
+kind: FileSet
+metadata:
+  name: editor
+spec:
+  comment: none
+EOF
+echo 'set number' > .local/share/vib/team-a/files/editor/.vimrc
+echo 'echo changed' > code/setup/scripts/common/morning
+rm code/setup/files/tools/.config/conf
+echo 'new' > code/setup/files/tools/new
+"#;
+    let home = Home::with_installed_files("variable VIB_NAMESPACE");
+    home.bash(TEAM);
+    let created = "sync only team-a\ncreate managed ~/.vimrc\n  + set number\n";
+
+    let shown = home.vib(&["diff"], "team-a");
+    assert_eq!(shown, (Some(0), created.to_string()));
+
+    let done = home.vib(&["sync", "--force"], "team-a");
+    assert_eq!(done, (Some(0), format!("{created}Done\n")));
+    assert_eq!(home.bash("cat .vimrc"), "set number\n");
+    assert_eq!(home.bash(SHOW_INSTALLED), INSTALLED);
+
+    let by_the_flag = home.vib(&["diff", "--namespace=private"], "team-a").1;
+    assert!(
+        by_the_flag.starts_with("sync only private\n") && !by_the_flag.contains(".vimrc"),
+        "{by_the_flag}"
+    );
 }
 
 #[test]

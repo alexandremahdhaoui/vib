@@ -112,9 +112,18 @@ one namespace, which is the first of these values that you set:
 
 `vib render --namespace=team-a` prints only the profile of this repository.
 
-`vib sync` and `vib diff` always work on all repositories in your config file. They stop
-if you set `--namespace` or `VIB_NAMESPACE`. If your shell exports the variable, run
-`env -u VIB_NAMESPACE vib sync`.
+`vib sync` and `vib diff` work on all repositories in your config file.
+`vib sync --namespace=team-a` installs and removes only the files of `team-a`, and prints
+`sync only team-a` first. `VIB_NAMESPACE` does the same. `defaultNamespace` never limits a
+sync. `env -u VIB_NAMESPACE vib sync` ignores the variable.
+
+A sync of one repository follows these rules:
+
+- vib still reads all repositories, so an error in another repository stops the sync.
+- vib changes your shell file only if you sync the repository of `defaultNamespace`.
+- vib stops if a file of `team-a` would overwrite a file that another repository installed.
+  This happens after you move a file from one repository to another. Run `vib sync`
+  without a namespace to move the installed file.
 
 A repository can only use its own resources and the built-in resolvers. If a
 profile refers to an expression set from another namespace, `vib lint` reports an

@@ -222,8 +222,6 @@ errors:
     message: missing name of the resource, use vib edit NAME
   nameOfEveryKind:
     message: cannot use a name with all, use vib get KIND NAME
-  namespaceOfSync:
-    message: cannot use --namespace or VIB_NAMESPACE here, sync always installs the files of all repositories
   noNamespace:
     message: no namespace selected, use --namespace or set defaultNamespace in the config file
   noRepositories:

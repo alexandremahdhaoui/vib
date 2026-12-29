@@ -67,6 +67,10 @@ pub fn without_block(text: &str) -> Result<NewText, MissingMark> {
     Ok(rewritten(text, blocks_in(text)?, false))
 }
 
+pub fn has_no_block(text: &str) -> bool {
+    blocks_in(text).is_ok_and(|blocks| blocks.is_empty())
+}
+
 fn rewritten(text: &str, blocks: Vec<Block>, keeps_the_first: bool) -> NewText {
     let mut new = String::new();
 
@@ -232,5 +236,11 @@ mod tests {
         ] {
             assert_eq!(with_block(text), Err(MissingMark { line, mark }));
         }
+    }
+
+    #[test]
+    fn only_a_text_without_any_mark_has_no_block() {
+        assert!(has_no_block("") && has_no_block("a\nb"));
+        assert!(!has_no_block(BLOCK) && !has_no_block("a\n# >>> vib >>> x\n"));
     }
 }
