@@ -170,13 +170,6 @@ impl ControllerError {
         })
     }
 
-    pub fn namespace_of_sync() -> Self {
-        Self(Reason::Refused {
-            error_type: "namespaceOfSync",
-            message: "cannot use --namespace or VIB_NAMESPACE here, sync always installs the files of all repositories".to_string(),
-        })
-    }
-
     pub fn no_namespace() -> Self {
         Self(Reason::Refused {
             error_type: "noNamespace",

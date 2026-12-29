@@ -100,6 +100,7 @@ pub struct Plan {
     written: BTreeMap<Place, Recorded>,
     recorded: BTreeMap<Place, Recorded>,
     record: Option<FileVersion>,
+    unchanged_owners: BTreeSet<String>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -122,6 +123,7 @@ impl Plan {
             written: recorded.clone(),
             recorded,
             record,
+            unchanged_owners: BTreeSet::new(),
         })
     }
 
@@ -196,6 +198,23 @@ impl Plan {
         Ok(())
     }
 
+    pub fn leave_unchanged(&mut self, owners: &[String]) {
+        self.unchanged_owners.extend(owners.iter().cloned());
+    }
+
+    fn refuse_a_change_of_an_unchanged_owner(&self) -> Result<(), Cause> {
+        let changed: BTreeSet<PathBuf> = self.places().map(Place::path).collect();
+        for (place, Recorded { owner, .. }) in &self.recorded {
+            let is_changed = changed.contains(&place.path()) || !self.written.contains_key(place);
+            if is_changed && self.unchanged_owners.contains(owner) {
+                return Err(Cause::new(format!(
+                    "cannot change {place}, because it belongs to {owner}. Start the command again and include {owner}"
+                )));
+            }
+        }
+        Ok(())
+    }
+
     pub fn remove_other_managed(
         &mut self,
         directory: &Path,
@@ -205,7 +224,10 @@ impl Plan {
         let mut removed = Vec::new();
         let mut files_without_owner: BTreeMap<&String, Vec<&Place>> = BTreeMap::new();
         for (place, Recorded { owner, .. }) in &self.recorded {
-            if place.root() != directory || kept.contains(place) {
+            if place.root() != directory
+                || kept.contains(place)
+                || self.unchanged_owners.contains(owner)
+            {
                 continue;
             }
             if owners.contains(owner) || !run_files::exists(place)? {
@@ -279,6 +301,7 @@ impl Plan {
     }
 
     pub fn finish(mut self) -> Result<Self, Cause> {
+        self.refuse_a_change_of_an_unchanged_owner()?;
         self.places()
             .try_for_each(refuse_a_name_without_room_for_its_hidden_copy)?;
         self.show_missing_directories()?;

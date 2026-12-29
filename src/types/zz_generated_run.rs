@@ -85,6 +85,7 @@ pub struct ReadTypedDocuments {
 pub struct RemoveOtherManagedFiles {
     pub keep: Vec<String>,
     pub owners: Vec<String>,
+    pub unchanged_owners: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
