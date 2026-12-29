@@ -819,7 +819,7 @@ mod tests {
 
     fn repository(namespace: &str, profile: &str) -> Repository {
         Repository {
-            address: String::new(),
+            address: None,
             namespace: namespace.to_string(),
             profile: profile.to_string(),
         }

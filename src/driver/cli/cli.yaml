@@ -55,7 +55,6 @@ parameters:
     items:
       type: object
       required:
-        - address
         - namespace
         - profile
       properties:

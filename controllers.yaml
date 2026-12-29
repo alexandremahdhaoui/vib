@@ -76,7 +76,8 @@ types:
     repositories:
       list: Repository
   Repository:
-    address: string
+    address:
+      optional: string
     namespace: string
     profile: string
   Search:

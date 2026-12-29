@@ -331,25 +331,30 @@ fn chosen_entry(input: &Choices) -> Result<Repository, ControllerError> {
         .iter()
         .find(|repository| repository.namespace == namespace);
     let (address, profile) = present.map_or(("", ""), |present| {
-        (present.address.as_str(), present.profile.as_str())
+        (
+            present.address.as_deref().unwrap_or_default(),
+            present.profile.as_str(),
+        )
     });
-    let entry = Repository {
-        address: first_text(&input.repository, address),
-        profile: first_text(&input.profile, profile),
-        namespace,
-    };
+    let is_local = present.is_some_and(|present| present.address.is_none());
+    let address = first_text(&input.repository, address);
+    let profile = first_text(&input.profile, profile);
     let missing: Vec<&str> = [
-        ("--namespace", &entry.namespace),
-        ("--repository", &entry.address),
-        ("--profile", &entry.profile),
+        ("--namespace", namespace.is_empty()),
+        ("--repository", address.is_empty() && !is_local),
+        ("--profile", profile.is_empty()),
     ]
     .into_iter()
-    .filter(|(_, value)| value.is_empty())
+    .filter(|(_, is_missing)| *is_missing)
     .map(|(flag, _)| flag)
     .collect();
 
     match missing.as_slice() {
-        [] => Ok(entry),
+        [] => Ok(Repository {
+            address: (!address.is_empty()).then_some(address),
+            namespace,
+            profile,
+        }),
         [flag] => Err(ControllerError::missing_flags(flag)),
         [before @ .., last] => Err(ControllerError::missing_flags(format!(
             "{} and {last}",
@@ -392,7 +397,7 @@ fn refuse_a_missing_repository(
         Some(_) => Ok(()),
         None => Err(ControllerError::missing_repository(
             &entry.namespace,
-            &entry.address,
+            entry.address.as_deref().unwrap_or("ADDRESS"),
         )),
     }
 }

@@ -5813,6 +5813,103 @@ setup_changes_only_the_profile_and_removes_the_files_of_the_old_one:
             profile: minimal # until spring
       homeDir/.bashrc: ""
       homeDir/.tmux.conf: null
+setup_changes_the_profile_of_a_repository_without_an_address:
+  after: setup_writes_the_config_file_and_installs_everything
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          profile: laptop
+  run:
+    - setup
+    - --profile=minimal
+    - --force
+  expect:
+    stdout: |
+      change {homeDir}/.config/vib/config.yaml
+        -     profile: laptop
+        +     profile: minimal
+      change {homeDir}/.bashrc
+        - # >>> vib >>> managed by vib, run "vib setup" to change this block
+        - if [ -x "$HOME/.local/bin/vib" ]; then
+        -   eval "$("$HOME/.local/bin/vib" render)"
+        - fi
+        - # <<< vib <<<
+      remove unused {homeDir}/.tmux.conf
+        - # Managed by vib. Source: private/files/tools/.tmux.conf
+        - set -g mouse on
+      1 file will be removed
+      Done
+    files:
+      homeDir/.config/vib/config.yaml: |
+        defaultNamespace: private
+        repositories:
+          - namespace: private
+            profile: minimal
+      homeDir/.bashrc: ""
+      homeDir/.tmux.conf: null
+setup_adds_an_address_to_a_repository_without_one:
+  after: setup_writes_the_config_file_and_installs_everything
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private # only here
+          profile: laptop
+  run:
+    - setup
+    - --repository=git@github.com:you/your-setup.git
+    - --force
+  expect:
+    stdout: |
+      change {homeDir}/.config/vib/config.yaml
+        +     address: git@github.com:you/your-setup.git
+      Done
+    files:
+      homeDir/.config/vib/config.yaml: |
+        defaultNamespace: private
+        repositories:
+          - namespace: private # only here
+            address: git@github.com:you/your-setup.git
+            profile: laptop
+setup_explains_how_to_get_a_missing_repository_without_an_address:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          profile: laptop
+  run:
+    - setup
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: the repository "private" does not exist. Clone it with git clone ADDRESS ~/.local/share/vib/private, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/private
+sync_installs_the_files_of_a_repository_without_an_address:
+  after: setup_writes_the_config_file_and_installs_everything
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          profile: laptop
+    dataDir/private/files/tools/.tmux.conf: "set -g mouse off\n"
+  run:
+    - sync
+    - --force
+  expect:
+    stdout: |
+      change managed {homeDir}/.tmux.conf
+        - set -g mouse on
+        + set -g mouse off
+      Done
+    files:
+      homeDir/.tmux.conf: |
+        # Managed by vib. Source: private/files/tools/.tmux.conf
+        set -g mouse off
+    modes:
+      homeDir/.tmux.conf: "444"
 setup_adds_another_repository_at_the_end_of_the_list:
   after: setup_writes_the_config_file_and_installs_everything
   files:
