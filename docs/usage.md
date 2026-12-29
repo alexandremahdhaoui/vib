@@ -120,10 +120,12 @@ sync. `env -u VIB_NAMESPACE vib sync` ignores the variable.
 A sync of one repository follows these rules:
 
 - vib still reads all repositories, so an error in another repository stops the sync.
+- vib stops if you removed a repository from the config file while its files are still
+  installed.
 - vib changes your shell file only if you sync the repository of `defaultNamespace`.
 - vib stops if a file of `team-a` would overwrite a file that another repository installed.
-  This happens after you move a file from one repository to another. Run `vib sync`
-  without a namespace to move the installed file.
+  The usual reason is a file that you moved from one repository to another. Run
+  `vib sync` without a namespace to move the installed file.
 
 A repository can only use its own resources and the built-in resolvers. If a
 profile refers to an expression set from another namespace, `vib lint` reports an
