@@ -6248,9 +6248,9 @@ sync_installs_only_the_files_of_the_given_namespace:
         + set number
       Done
     files:
-      homeDir/.bashrc: "PS1='$ '\n"
-      homeDir/.tool.json: null
       homeDir/.vimrc: "set number\n"
+    modes:
+      homeDir/.vimrc: "444"
 sync_of_the_default_namespace_changes_the_shell_file:
   after: sync_installs_only_the_files_of_the_given_namespace
   files:
@@ -6272,7 +6272,16 @@ sync_of_the_default_namespace_changes_the_shell_file:
         + # <<< vib <<<
       Done
     files:
-      homeDir/.vimrc: "set number\n"
+      homeDir/.bashrc: |
+        PS1='$ '
+        # >>> vib >>> managed by vib, run "vib setup" to change this block
+        if [ -x "$HOME/.local/bin/vib" ]; then
+          eval "$("$HOME/.local/bin/vib" render)"
+        fi
+        # <<< vib <<<
+      homeDir/.tool.json: "{\"theme\": \"dark\"}\n"
+    modes:
+      homeDir/.tool.json: "444"
 sync_without_a_namespace_installs_everything:
   after: sync_installs_only_the_files_of_the_given_namespace
   run:
@@ -6289,6 +6298,17 @@ sync_without_a_namespace_installs_everything:
         + fi
         + # <<< vib <<<
       Done
+    files:
+      homeDir/.bashrc: |
+        PS1='$ '
+        # >>> vib >>> managed by vib, run "vib setup" to change this block
+        if [ -x "$HOME/.local/bin/vib" ]; then
+          eval "$("$HOME/.local/bin/vib" render)"
+        fi
+        # <<< vib <<<
+      homeDir/.tool.json: "{\"theme\": \"dark\"}\n"
+    modes:
+      homeDir/.tool.json: "444"
 diff_shows_only_the_changes_of_the_given_namespace:
   after: sync_without_a_namespace_installs_everything
   files:
@@ -6347,14 +6367,6 @@ sync_removes_only_the_files_of_the_given_namespace:
       1 file will be removed
       Done
     files:
-      homeDir/.bashrc: |
-        PS1='$ '
-        # >>> vib >>> managed by vib, run "vib setup" to change this block
-        if [ -x "$HOME/.local/bin/vib" ]; then
-          eval "$("$HOME/.local/bin/vib" render)"
-        fi
-        # <<< vib <<<
-      homeDir/.tool.json: "{\"theme\": \"dark\"}\n"
       homeDir/.vimrc: null
 sync_with_a_namespace_refuses_a_file_of_two_repositories:
   after: sync_without_a_namespace_installs_everything
@@ -6406,8 +6418,6 @@ sync_with_a_namespace_refuses_a_file_that_moved_from_another_repository:
     exit: 1
     stderr: |
       vib: Nothing changed: refusing the changes: cannot change {homeDir}/.tool.json, because it belongs to repository "private". Start the command again and include repository "private"
-    files:
-      homeDir/.tool.json: "{\"theme\": \"dark\"}\n"
 sync_without_a_namespace_moves_a_file_to_another_repository:
   after: sync_with_a_namespace_refuses_a_file_that_moved_from_another_repository
   run:
@@ -6419,6 +6429,8 @@ sync_without_a_namespace_moves_a_file_to_another_repository:
         - {"theme": "dark"}
         + {"theme": "light"}
       Done
+    files:
+      homeDir/.tool.json: "{\"theme\": \"light\"}\n"
 sync_with_a_namespace_accepts_an_equal_file_that_moved_from_another_repository:
   after: sync_with_a_namespace_refuses_a_file_that_moved_from_another_repository
   files:
@@ -6431,8 +6443,6 @@ sync_with_a_namespace_accepts_an_equal_file_that_moved_from_another_repository:
     stdout: |
       sync only team-a
       Nothing to do
-    files:
-      homeDir/.tool.json: "{\"theme\": \"dark\"}\n"
 sync_with_a_namespace_keeps_a_file_that_moved_to_another_repository:
   after: sync_without_a_namespace_installs_everything
   files:
@@ -6452,8 +6462,6 @@ sync_with_a_namespace_keeps_a_file_that_moved_to_another_repository:
     stdout: |
       sync only team-a
       Nothing to do
-    files:
-      homeDir/.vimrc: "set number\n"
 sync_refuses_an_unknown_namespace:
   after: sync_without_a_namespace_installs_everything
   run:
