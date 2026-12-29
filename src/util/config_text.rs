@@ -336,9 +336,7 @@ mod tests {
         );
         assert_eq!(
             with_entry(windows(text).trim_end(), &entry("c", "/c", "one")),
-            Some(windows(&format!(
-                "defaultNamespace: a\n{text}{repository}"
-            )))
+            Some(windows(&format!("defaultNamespace: a\n{text}{repository}")))
         );
     }
 
