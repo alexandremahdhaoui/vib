@@ -342,17 +342,19 @@ pub struct LspDriver {
     calls: Arc<Calls>,
 }
 
+pub struct LspDriverParts {
+    pub language_controller: Arc<dyn LanguageController>,
+    pub validation_controller: Arc<dyn ValidationController>,
+    pub parameters: Parameters,
+}
+
 impl LspDriver {
-    pub fn new(
-        language_controller: Arc<dyn LanguageController>,
-        validation_controller: Arc<dyn ValidationController>,
-        parameters: Parameters,
-    ) -> Self {
+    pub fn new(parts: LspDriverParts) -> Self {
         Self {
-            language_controller,
+            language_controller: parts.language_controller,
             calls: Arc::new(Calls {
-                validation_controller,
-                parameters,
+                validation_controller: parts.validation_controller,
+                parameters: parts.parameters,
             }),
         }
     }

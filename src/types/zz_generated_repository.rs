@@ -16,7 +16,7 @@
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Repository {
-    pub address: String,
+    pub address: Option<String>,
     pub namespace: String,
     pub profile: String,
 }

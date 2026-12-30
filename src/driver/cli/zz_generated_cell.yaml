@@ -212,7 +212,6 @@ provides:
             profile:
               type: string
           required:
-          - address
           - namespace
           - profile
           type: object

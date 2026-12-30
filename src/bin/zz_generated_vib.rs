@@ -749,10 +749,10 @@ fn run_lsp(arguments: &[String]) -> anyhow::Result<i32> {
         )),
     ));
 
-    let driver = vib::driver::lsp::LspDriver::new(
+    let driver = vib::driver::lsp::LspDriver::new(vib::driver::lsp::LspDriverParts {
         language_controller,
         validation_controller,
-        vib::driver::lsp::Parameters {
+        parameters: vib::driver::lsp::Parameters {
             default_namespace: config.default_namespace.clone(),
             repositories: config
                 .repositories
@@ -764,7 +764,7 @@ fn run_lsp(arguments: &[String]) -> anyhow::Result<i32> {
                 })
                 .collect(),
         },
-    );
+    });
 
     if !config.handles.is_empty() {
         let path = std::path::absolute(&config.handles).context("reading the parameter handles")?;
@@ -806,10 +806,10 @@ fn run_lint(arguments: &[String]) -> anyhow::Result<i32> {
         )),
     ));
 
-    let driver = vib::driver::lsp::LspDriver::new(
+    let driver = vib::driver::lsp::LspDriver::new(vib::driver::lsp::LspDriverParts {
         language_controller,
         validation_controller,
-        vib::driver::lsp::Parameters {
+        parameters: vib::driver::lsp::Parameters {
             default_namespace: config.default_namespace.clone(),
             repositories: config
                 .repositories
@@ -821,7 +821,7 @@ fn run_lint(arguments: &[String]) -> anyhow::Result<i32> {
                 })
                 .collect(),
         },
-    );
+    });
 
     let project =
         std::path::absolute(&config.project_dir).context("reading the parameter projectDir")?;

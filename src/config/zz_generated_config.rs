@@ -284,8 +284,8 @@ where
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RepositoriesEntry {
-    #[serde(rename = "address")]
-    pub address: String,
+    #[serde(rename = "address", default, deserialize_with = "present")]
+    pub address: Option<String>,
     #[serde(rename = "namespace")]
     pub namespace: String,
     #[serde(rename = "profile")]
@@ -295,12 +295,16 @@ pub struct RepositoriesEntry {
 impl RepositoriesEntry {
     fn json(&self) -> String {
         let pairs = [
-            format!("{}:\"{}\"", "\"address\"", json_escape(&self.address)),
-            format!("{}:\"{}\"", "\"namespace\"", json_escape(&self.namespace)),
-            format!("{}:\"{}\"", "\"profile\"", json_escape(&self.profile)),
+            self.address
+                .as_ref()
+                .map(|text| format!("{}:\"{}\"", "\"address\"", json_escape(text))),
+            Some(&self.namespace)
+                .map(|text| format!("{}:\"{}\"", "\"namespace\"", json_escape(text))),
+            Some(&self.profile).map(|text| format!("{}:\"{}\"", "\"profile\"", json_escape(text))),
         ];
+        let written: Vec<String> = pairs.into_iter().flatten().collect();
 
-        ["{", &pairs.join(","), "}"].concat()
+        ["{", &written.join(","), "}"].concat()
     }
 }
 
