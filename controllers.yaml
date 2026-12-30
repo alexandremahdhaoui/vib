@@ -247,4 +247,4 @@ errors:
   userInAddress:
     message: cannot use an address with a user name or a password, use an SSH address or the credential helper of git
   wordAsAddress:
-    message: invalid address "{address}", use an address such as git@github.com:you/your-setup.git, or --local-only if the repository exists only on this computer
+    message: invalid address, use an address such as git@github.com:you/your-setup.git, or --local-only if the repository exists only on this computer

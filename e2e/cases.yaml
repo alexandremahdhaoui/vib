@@ -6017,7 +6017,7 @@ setup_refuses_a_word_as_an_address:
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: invalid address "none", use an address such as git@github.com:you/your-setup.git, or --local-only if the repository exists only on this computer
+      vib: Nothing changed: invalid address, use an address such as git@github.com:you/your-setup.git, or --local-only if the repository exists only on this computer
 setup_explains_how_to_get_a_missing_repository:
   run:
     - setup

@@ -393,7 +393,7 @@ fn refuse_an_unsafe_address(address: &str) -> Result<(), ControllerError> {
     let is_only_a_word = !address.is_empty() && !address.contains(['/', ':']);
 
     if is_only_a_word {
-        return Err(ControllerError::word_as_address(address));
+        return Err(ControllerError::word_as_address());
     }
 
     Ok(())
