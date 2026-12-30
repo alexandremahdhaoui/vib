@@ -1010,8 +1010,8 @@ lint_finds_shell_code_that_bash_cannot_read:
   expect:
     exit: 1
     stdout: |
-      {dataDir}/private/resources/functions.yaml:14:13: invalid shell code, line 3: syntax error near unexpected token `fi'
-      {dataDir}/private/resources/functions.yaml:18:13: invalid shell code, line 2: warning: here-document at line 1 delimited by end-of-file (wanted `EOF')
+      {dataDir}/private/resources/functions.yaml:14:7: invalid shell code, line 3: syntax error near unexpected token `fi'
+      {dataDir}/private/resources/functions.yaml:18:7: invalid shell code, line 2: warning: here-document at line 1 delimited by end-of-file (wanted `EOF')
       {dataDir}/private/resources/plain.yaml:11:7: invalid shell code, line 1: syntax error near unexpected token `fi'
 an_editor_marks_a_wrong_variable_name_while_the_user_types:
   files:

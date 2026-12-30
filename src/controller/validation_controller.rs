@@ -318,12 +318,15 @@ fn output_of_shell(
     script: &str,
     arguments: &[&str],
 ) -> Result<ProgramOutput, ControllerError> {
-    let arguments = ["-c", script, "sh"].iter().chain(arguments);
+    let program = ["-c", script, "sh"].into_iter();
 
     Ok(ports
         .reads
         .read_output_of_shell_program(ReadProgramOutput {
-            arguments: arguments.map(ToString::to_string).collect(),
+            arguments: program
+                .chain(arguments.iter().copied())
+                .map(String::from)
+                .collect(),
             environment: Vec::new(),
         })?)
 }

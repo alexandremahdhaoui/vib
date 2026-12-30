@@ -577,7 +577,7 @@ const CASES: &[Case] = &[
         files: &[("dataDir/private/resources/functions.yaml", b"apiVersion: vib.amahdha.com/v1alpha1\nkind: ExpressionSet\nmetadata:\n  name: functions\nspec:\n  resolverRef:\n    name: function\n    namespace: vib-system\n  keyValues:\n    - choose: |-\n        case \"$1\" in\n          a) echo !(a) ;;\n        esac # the \"end\"\n    - loop: |-\n        for name in a b; do\n          echo \"$name\"\n        fi\n    - text: |-\n        cat <<EOF\n        a\n"), ("dataDir/private/resources/plain.yaml", b"apiVersion: vib.amahdha.com/v1alpha1\nkind: ExpressionSet\nmetadata:\n  name: plain-code\nspec:\n  resolverRef:\n    name: plain\n    namespace: vib-system\n  arbitraryKeys:\n    - set -o vi\n    - echo a; fi\n"), ("shellProgram", b"#!/bin/sh\nexec /bin/sh \"$@\"\n")],
         run: &["lint", "{dataDir}"],
         stdin: "",
-        stdout: "{dataDir}/private/resources/functions.yaml:14:13: invalid shell code, line 3: syntax error near unexpected token `fi'\n{dataDir}/private/resources/functions.yaml:18:13: invalid shell code, line 2: warning: here-document at line 1 delimited by end-of-file (wanted `EOF')\n{dataDir}/private/resources/plain.yaml:11:7: invalid shell code, line 1: syntax error near unexpected token `fi'\n",
+        stdout: "{dataDir}/private/resources/functions.yaml:14:7: invalid shell code, line 3: syntax error near unexpected token `fi'\n{dataDir}/private/resources/functions.yaml:18:7: invalid shell code, line 2: warning: here-document at line 1 delimited by end-of-file (wanted `EOF')\n{dataDir}/private/resources/plain.yaml:11:7: invalid shell code, line 1: syntax error near unexpected token `fi'\n",
         stderr: "",
         exit: 1,
         changed: &[],
