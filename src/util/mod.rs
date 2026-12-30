@@ -21,7 +21,9 @@
     clippy::disallowed_macros
 )]
 
+pub mod bash_mistakes;
 pub mod config_text;
+pub mod generated_shell_code;
 pub mod installed_file;
 pub mod near_word;
 pub mod resource_mistakes;

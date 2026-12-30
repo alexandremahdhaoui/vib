@@ -57,6 +57,12 @@ pub(super) struct Store {
     documents: Vec<TypedDocument<Resource>>,
 }
 
+pub(super) struct ShellCode {
+    pub(super) entry: String,
+    pub(super) text: String,
+    pub(super) written: String,
+}
+
 struct Form<'a> {
     template: &'a str,
     arguments: Vec<&'a str>,
@@ -99,7 +105,6 @@ impl ResourceMethods for ResourceControllerImpl {
 
         let next = match resource.kind.as_str() {
             "docset" => "",
-            "expressionset" | "resolver" => ", open a new shell to use your changes",
             _ => ", run vib sync to install your changes",
         };
 
@@ -334,16 +339,22 @@ impl Store {
     }
 
     fn text_of_profile(&self, name: &str) -> Result<String, ControllerError> {
-        let texts: Result<Vec<String>, ControllerError> = self
-            .sets_of_profile(name)?
-            .into_iter()
-            .filter_map(|document| match &document.document {
-                Resource::ExpressionSet(set) => Some(self.text_of_set(&document.path, set)),
-                _ => None,
-            })
-            .collect();
+        Ok(text_of(&self.shell_code_of_profile(name)?))
+    }
 
-        Ok(texts?.join("\n"))
+    pub(super) fn shell_code_of_profile(
+        &self,
+        name: &str,
+    ) -> Result<Vec<ShellCode>, ControllerError> {
+        let mut codes = Vec::new();
+
+        for document in self.sets_of_profile(name)? {
+            if let Resource::ExpressionSet(set) = &document.document {
+                codes.extend(self.shell_code_of_set(&document.path, set)?);
+            }
+        }
+
+        Ok(codes)
     }
 
     pub(super) fn profile(&self, name: &str) -> Result<(&str, &Profile), ControllerError> {
@@ -457,21 +468,35 @@ impl Store {
             })
             .ok_or_else(|| self.not_found("expressionset", name, None))?;
 
-        self.text_of_set(path, set)
+        Ok(text_of(&self.shell_code_of_set(path, set)?))
     }
 
-    fn text_of_set(&self, path: &str, set: &ExpressionSet) -> Result<String, ControllerError> {
-        let form = self.form_of(&set.spec.resolver_ref, path)?;
+    fn shell_code_of_set(
+        &self,
+        path: &str,
+        set: &ExpressionSet,
+    ) -> Result<Vec<ShellCode>, ControllerError> {
+        let resolver = &set.spec.resolver_ref;
+        let form = self.form_of(resolver, path)?;
+        let is_function =
+            resolver.name == "function" && resolver.namespace.as_deref() == Some(SYSTEM_NAMESPACE);
 
-        let lines: Result<Vec<String>, ControllerError> = entries_of(set)
+        entries_of(set)
             .map(|(name, value)| {
-                form.text_of(name, value).map_err(|reason| {
-                    ControllerError::invalid_file(format!("{path}: entry \"{name}\": {reason}"))
+                let first_line = name.lines().next().unwrap_or_default();
+                let entry = format!("{path}: entry \"{first_line}\"");
+                let text = form.text_of(name, value).map_err(|reason| {
+                    ControllerError::invalid_file(format!("{entry}: {reason}"))
+                })?;
+                let written = if is_function { value } else { &text }.to_string();
+
+                Ok(ShellCode {
+                    entry,
+                    text,
+                    written,
                 })
             })
-            .collect();
-
-        Ok(lines?.join("\n"))
+            .collect()
     }
 
     fn form_of<'a>(
@@ -649,6 +674,12 @@ fn identity(resource: &Resource) -> (&'static str, &str) {
         Resource::Resolver(resolver) => ("resolver", &resolver.metadata.name),
         Resource::ScriptSet(set) => ("scriptset", &set.metadata.name),
     }
+}
+
+pub(super) fn text_of(codes: &[ShellCode]) -> String {
+    let texts: Vec<&str> = codes.iter().map(|code| code.text.as_str()).collect();
+
+    texts.join("\n")
 }
 
 fn entries_of(set: &ExpressionSet) -> impl Iterator<Item = (&str, &str)> {

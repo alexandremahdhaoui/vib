@@ -305,10 +305,6 @@ pub fn shell_code_in(resources: &[Resource]) -> impl Iterator<Item = &Word> {
 }
 
 pub fn invalid_shell_code(code: &Word, reason: &str) -> Mistake {
-    let reason = reason
-        .find("line ")
-        .map_or(reason, |start| &reason[start..]);
-
     mistake_at(code, "shell-code", format!("invalid shell code, {reason}"))
 }
 

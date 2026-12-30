@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::iter::successors;
 
-use super::resource_controller::{chosen, Store};
+use super::resource_controller::{chosen, text_of as text_of_code, ShellCode, Store};
 use crate::controller::{ControllerError, MachineControllerImpl, MachineMethods, MachinePorts};
 use crate::port::failure::Cause;
 use crate::types::choices::Choices;
@@ -32,9 +32,11 @@ use crate::types::run::{
 };
 use crate::types::script_set::ScriptSet;
 use crate::types::text::Text;
+use crate::util::bash_mistakes::{mistakes_printed_by, FIRST_MISTAKE_OF_EACH_CODE};
 use crate::util::config_text::{
     entries_in, has_a_user_or_a_password, mistakes_in_config, with_entry, Entry,
 };
+use crate::util::generated_shell_code::{content_of, loader_of, path_of, source_of, LOADER};
 use crate::util::installed_file::{
     installed_file, installed_script, without_dots, InstalledFile, Origin, SourceFile,
 };
@@ -71,6 +73,10 @@ const SYSTEM_DIRECTORIES: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
 const MODE_OF_NEW_FILES: u32 = 0o644;
 
 const OWNER_MAY_WRITE: u32 = 0o200;
+
+const MODE_OF_SHELL_CODE: u32 = 0o444;
+
+const OWNER_OF_THE_LOADER: &str = "the config file";
 
 impl MachineMethods for MachineControllerImpl {
     fn describe(
@@ -181,6 +187,7 @@ impl MachineMethods for MachineControllerImpl {
 
         let mut set_of_path: BTreeMap<String, String> = BTreeMap::new();
         let mut used_shell_file = None;
+        let mut code_of_repositories = Vec::new();
 
         for repository in &input.repositories {
             let store = store_of(ports, repository)?;
@@ -196,13 +203,14 @@ impl MachineMethods for MachineControllerImpl {
                 }
             }
 
+            let code = store.shell_code_of_profile(&repository.profile)?;
+
+            if !code.is_empty() {
+                code_of_repositories.push((repository, code));
+            }
+
             for (set, file) in files_of(ports, repository, &store)? {
-                if let Some(earlier) = set_of_path.insert(file.path.clone(), set.clone()) {
-                    return Err(ControllerError::invalid_file(format!(
-                        "{set}: ~/{} is already installed by {earlier}",
-                        file.path
-                    )));
-                }
+                refuse_a_second_file(&mut set_of_path, &file.path, &set)?;
 
                 if is_synced(&repository.namespace) {
                     changes.write_managed_file_in_home_dir(WriteManagedFile {
@@ -213,6 +221,41 @@ impl MachineMethods for MachineControllerImpl {
                     });
                 }
             }
+        }
+
+        refuse_invalid_shell_code(ports, &code_of_repositories)?;
+
+        for (repository, code) in &code_of_repositories {
+            let namespace = &repository.namespace;
+            let path = path_of(namespace);
+            refuse_a_second_file(&mut set_of_path, &path, &source_of(namespace))?;
+
+            if is_synced(namespace) {
+                changes.write_managed_file_in_home_dir(WriteManagedFile {
+                    path,
+                    mode: MODE_OF_SHELL_CODE,
+                    content: content_of(namespace, &text_of_code(code)).into_bytes(),
+                    owner: owner_of_files(repository),
+                });
+            }
+        }
+
+        let has_shell_code = !code_of_repositories.is_empty();
+
+        if has_shell_code {
+            let config = format!("~/{CONFIG_FILE}");
+            let namespaces = input
+                .repositories
+                .iter()
+                .map(|repository| repository.namespace.as_str());
+            refuse_a_second_file(&mut set_of_path, LOADER, &config)?;
+
+            changes.write_managed_file_in_home_dir(WriteManagedFile {
+                path: LOADER.to_string(),
+                mode: MODE_OF_SHELL_CODE,
+                content: loader_of(&config, namespaces).into_bytes(),
+                owner: OWNER_OF_THE_LOADER.to_string(),
+            });
         }
 
         refuse_a_file_below_a_file(&set_of_path)?;
@@ -240,10 +283,20 @@ impl MachineMethods for MachineControllerImpl {
             .iter()
             .partition(|repository| is_synced(&repository.namespace));
 
+        let mut owners: Vec<String> = synced.into_iter().map(owner_of_files).collect();
+        let mut unchanged_owners: Vec<String> = unchanged.into_iter().map(owner_of_files).collect();
+        let another_repository_may_need_the_loader = !has_shell_code && !unchanged_owners.is_empty();
+
+        if another_repository_may_need_the_loader {
+            unchanged_owners.push(OWNER_OF_THE_LOADER.to_string());
+        } else {
+            owners.push(OWNER_OF_THE_LOADER.to_string());
+        }
+
         changes.remove_other_managed_files_in_home_dir(RemoveOtherManagedFiles {
             keep: set_of_path.into_keys().collect(),
-            owners: synced.into_iter().map(owner_of_files).collect(),
-            unchanged_owners: unchanged.into_iter().map(owner_of_files).collect(),
+            owners,
+            unchanged_owners,
         });
 
         Ok(())
@@ -434,6 +487,60 @@ fn entry_of(repository: &Repository) -> Entry {
         namespace: repository.namespace.clone(),
         address: repository.address.clone(),
         profile: repository.profile.clone(),
+    }
+}
+
+fn refuse_a_second_file(
+    set_of_path: &mut BTreeMap<String, String>,
+    path: &str,
+    set: &str,
+) -> Result<(), ControllerError> {
+    match set_of_path.insert(path.to_string(), set.to_string()) {
+        Some(earlier) => Err(ControllerError::invalid_file(format!(
+            "{set}: ~/{path} is already installed by {earlier}"
+        ))),
+        None => Ok(()),
+    }
+}
+
+fn refuse_invalid_shell_code(
+    ports: &MachinePorts,
+    code_of_repositories: &[(&Repository, Vec<ShellCode>)],
+) -> Result<(), ControllerError> {
+    let codes: Vec<&ShellCode> = code_of_repositories
+        .iter()
+        .flat_map(|(_, code)| code)
+        .collect();
+
+    if codes.is_empty() {
+        return Ok(());
+    }
+
+    let program = ["-c", FIRST_MISTAKE_OF_EACH_CODE, "sh"].map(String::from);
+    let written = codes.iter().map(|code| code.written.clone());
+    let output = ports
+        .reads
+        .read_output_of_shell_program(ReadProgramOutput {
+            arguments: program.into_iter().chain(written).collect(),
+            environment: Vec::new(),
+        })?;
+    let mistakes = mistakes_printed_by(&output.stdout);
+
+    if output.exit_code != 0 || mistakes.len() != codes.len() {
+        return Err(ControllerError::broken_shell());
+    }
+
+    let first = codes
+        .into_iter()
+        .zip(mistakes)
+        .find_map(|(code, reason)| Some((code, reason?)));
+
+    match first {
+        Some((code, reason)) => Err(ControllerError::invalid_file(format!(
+            "{}: {reason}",
+            code.entry
+        ))),
+        None => Ok(()),
     }
 }
 

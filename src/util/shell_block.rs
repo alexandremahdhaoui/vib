@@ -15,8 +15,8 @@
 use std::ops::RangeInclusive;
 
 const BLOCK: &str = r#"# >>> vib >>> managed by vib, run "vib setup" to change this block
-if [ -x "$HOME/.local/bin/vib" ]; then
-  eval "$("$HOME/.local/bin/vib" render)"
+if [ -r "$HOME/.local/state/vib/shell.sh" ]; then
+  . "$HOME/.local/state/vib/shell.sh"
 fi
 # <<< vib <<<
 "#;

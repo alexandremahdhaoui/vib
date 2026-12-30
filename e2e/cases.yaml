@@ -1356,7 +1356,7 @@ edit_opens_the_file_of_a_resource_also_when_the_file_is_invalid:
     - git
   expect:
     stdout: |
-      Edited private/resources/git.yaml, open a new shell to use your changes
+      Edited private/resources/git.yaml, run vib sync to install your changes
     files:
       dataDir/private/resources/git.yaml: |
         apiVersion: vib.amahdha.com/v1alpha1
@@ -1409,7 +1409,7 @@ edit_opens_the_resource_of_the_given_namespace:
     - --namespace=team
   expect:
     stdout: |
-      Edited team/resources/git.yaml, open a new shell to use your changes
+      Edited team/resources/git.yaml, run vib sync to install your changes
     files:
       dataDir/team/resources/git.yaml: |
         apiVersion: vib.amahdha.com/v1alpha1
@@ -5759,15 +5759,149 @@ sync_adds_the_block_to_the_shell_file:
     - sync
   stdin: "y\n"
   expect:
-    stdout: "change {homeDir}/.bashrc\n  + # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  + if [ -x \"$HOME/.local/bin/vib\" ]; then\n  +   eval \"$(\"$HOME/.local/bin/vib\" render)\"\n  + fi\n  + # <<< vib <<<\nPerform this change? [y/N] Done\n"
+    stdout: "change {homeDir}/.bashrc\n  + # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  + if [ -r \"$HOME/.local/state/vib/shell.sh\" ]; then\n  +   . \"$HOME/.local/state/vib/shell.sh\"\n  + fi\n  + # <<< vib <<<\nPerform this change? [y/N] Done\n"
     files:
       homeDir/.bashrc: |
         PS1='$ '
         # >>> vib >>> managed by vib, run "vib setup" to change this block
-        if [ -x "$HOME/.local/bin/vib" ]; then
-          eval "$("$HOME/.local/bin/vib" render)"
+        if [ -r "$HOME/.local/state/vib/shell.sh" ]; then
+          . "$HOME/.local/state/vib/shell.sh"
         fi
         # <<< vib <<<
+sync_writes_the_shell_code_of_each_repository_and_a_file_that_loads_all:
+  after: sync_adds_the_block_to_the_shell_file
+  files:
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        shellFile: .bashrc
+        refs:
+          - name: git
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - gs: git status
+    dataDir/team/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: linux
+      spec:
+        refs:
+          - name: functions
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: functions
+      spec:
+        resolverRef:
+          name: function
+          namespace: vib-system
+        keyValues:
+          - hello: echo hello
+  run:
+    - sync
+    - --force
+  expect:
+    stdout: |
+      create managed {homeDir}/.local/state/vib/shell/private.sh
+        + # Managed by vib. Source: private/resources
+        + alias gs='git status'
+      create managed {homeDir}/.local/state/vib/shell/team.sh
+        + # Managed by vib. Source: team/resources
+        + function hello() {
+        + echo hello
+        + }
+      create managed {homeDir}/.local/state/vib/shell.sh
+        + # Managed by vib. Source: ~/.config/vib/config.yaml
+        + if [ -r "$HOME/.local/state/vib/shell/private.sh" ]; then
+        +   . "$HOME/.local/state/vib/shell/private.sh"
+        + fi
+        + if [ -r "$HOME/.local/state/vib/shell/team.sh" ]; then
+        +   . "$HOME/.local/state/vib/shell/team.sh"
+        + fi
+      Done
+    files:
+      homeDir/.local/state/vib/shell/private.sh: |
+        # Managed by vib. Source: private/resources
+        alias gs='git status'
+      homeDir/.local/state/vib/shell/team.sh: |
+        # Managed by vib. Source: team/resources
+        function hello() {
+        echo hello
+        }
+      homeDir/.local/state/vib/shell.sh: |
+        # Managed by vib. Source: ~/.config/vib/config.yaml
+        if [ -r "$HOME/.local/state/vib/shell/private.sh" ]; then
+          . "$HOME/.local/state/vib/shell/private.sh"
+        fi
+        if [ -r "$HOME/.local/state/vib/shell/team.sh" ]; then
+          . "$HOME/.local/state/vib/shell/team.sh"
+        fi
+    modes:
+      homeDir/.local/state/vib/shell/private.sh: "444"
+      homeDir/.local/state/vib/shell/team.sh: "444"
+      homeDir/.local/state/vib/shell.sh: "444"
+sync_with_a_namespace_changes_only_the_shell_code_of_this_repository:
+  after: sync_writes_the_shell_code_of_each_repository_and_a_file_that_loads_all
+  files:
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        shellFile: .bashrc
+        refs: []
+    dataDir/team/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: linux
+      spec:
+        refs:
+          - name: functions
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: functions
+      spec:
+        resolverRef:
+          name: function
+          namespace: vib-system
+        keyValues:
+          - hello: echo good morning
+  run:
+    - sync
+    - --namespace=team
+    - --force
+  expect:
+    stdout: |
+      sync only team
+      change managed {homeDir}/.local/state/vib/shell/team.sh
+        - echo hello
+        + echo good morning
+      Done
+    files:
+      homeDir/.local/state/vib/shell/team.sh: |
+        # Managed by vib. Source: team/resources
+        function hello() {
+        echo good morning
+        }
+    modes:
+      homeDir/.local/state/vib/shell/team.sh: "444"
 setup_writes_the_config_file_and_installs_everything:
   files:
     dataDir/private/resources/all.yaml: |
@@ -5801,7 +5935,7 @@ setup_writes_the_config_file_and_installs_everything:
     - --profile=laptop
   stdin: "y\n"
   expect:
-    stdout: "create {homeDir}/.config/vib/config.yaml\n  + defaultNamespace: private\n  + repositories:\n  +   - namespace: private\n  +     address: git@github.com:you/your-setup.git\n  +     profile: laptop\ncreate managed {homeDir}/.tmux.conf\n  + # Managed by vib. Source: private/files/tools/.tmux.conf\n  + set -g mouse on\ncreate {homeDir}/.bashrc\n  + # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  + if [ -x \"$HOME/.local/bin/vib\" ]; then\n  +   eval \"$(\"$HOME/.local/bin/vib\" render)\"\n  + fi\n  + # <<< vib <<<\nPerform these changes? [y/N] Done\n"
+    stdout: "create {homeDir}/.config/vib/config.yaml\n  + defaultNamespace: private\n  + repositories:\n  +   - namespace: private\n  +     address: git@github.com:you/your-setup.git\n  +     profile: laptop\ncreate managed {homeDir}/.tmux.conf\n  + # Managed by vib. Source: private/files/tools/.tmux.conf\n  + set -g mouse on\ncreate {homeDir}/.bashrc\n  + # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  + if [ -r \"$HOME/.local/state/vib/shell.sh\" ]; then\n  +   . \"$HOME/.local/state/vib/shell.sh\"\n  + fi\n  + # <<< vib <<<\nPerform these changes? [y/N] Done\n"
     files:
       homeDir/.config/vib/config.yaml: |
         defaultNamespace: private
@@ -5812,8 +5946,8 @@ setup_writes_the_config_file_and_installs_everything:
       homeDir/.tmux.conf: "# Managed by vib. Source: private/files/tools/.tmux.conf\nset -g mouse on\n"
       homeDir/.bashrc: |
         # >>> vib >>> managed by vib, run "vib setup" to change this block
-        if [ -x "$HOME/.local/bin/vib" ]; then
-          eval "$("$HOME/.local/bin/vib" render)"
+        if [ -r "$HOME/.local/state/vib/shell.sh" ]; then
+          . "$HOME/.local/state/vib/shell.sh"
         fi
         # <<< vib <<<
     modes:
@@ -5849,8 +5983,8 @@ setup_changes_only_the_profile_and_removes_the_files_of_the_old_one:
         +     profile: minimal # until spring
       change {homeDir}/.bashrc
         - # >>> vib >>> managed by vib, run "vib setup" to change this block
-        - if [ -x "$HOME/.local/bin/vib" ]; then
-        -   eval "$("$HOME/.local/bin/vib" render)"
+        - if [ -r "$HOME/.local/state/vib/shell.sh" ]; then
+        -   . "$HOME/.local/state/vib/shell.sh"
         - fi
         - # <<< vib <<<
       remove unused {homeDir}/.tmux.conf
@@ -5887,8 +6021,8 @@ setup_changes_the_profile_of_a_repository_without_an_address:
         +     profile: minimal
       change {homeDir}/.bashrc
         - # >>> vib >>> managed by vib, run "vib setup" to change this block
-        - if [ -x "$HOME/.local/bin/vib" ]; then
-        -   eval "$("$HOME/.local/bin/vib" render)"
+        - if [ -r "$HOME/.local/state/vib/shell.sh" ]; then
+        -   . "$HOME/.local/state/vib/shell.sh"
         - fi
         - # <<< vib <<<
       remove unused {homeDir}/.tmux.conf
@@ -6222,13 +6356,13 @@ sync_moves_the_block_to_a_new_shell_file:
     - sync
     - --force
   expect:
-    stdout: "change {homeDir}/.bashrc\n  - # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  - if [ -x \"$HOME/.local/bin/vib\" ]; then\n  -   eval \"$(\"$HOME/.local/bin/vib\" render)\"\n  - fi\n  - # <<< vib <<<\ncreate {homeDir}/.zshrc\n  + # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  + if [ -x \"$HOME/.local/bin/vib\" ]; then\n  +   eval \"$(\"$HOME/.local/bin/vib\" render)\"\n  + fi\n  + # <<< vib <<<\nDone\n"
+    stdout: "change {homeDir}/.bashrc\n  - # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  - if [ -r \"$HOME/.local/state/vib/shell.sh\" ]; then\n  -   . \"$HOME/.local/state/vib/shell.sh\"\n  - fi\n  - # <<< vib <<<\ncreate {homeDir}/.zshrc\n  + # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  + if [ -r \"$HOME/.local/state/vib/shell.sh\" ]; then\n  +   . \"$HOME/.local/state/vib/shell.sh\"\n  + fi\n  + # <<< vib <<<\nDone\n"
     files:
       homeDir/.bashrc: "PS1='$ '\n"
       homeDir/.zshrc: |
         # >>> vib >>> managed by vib, run "vib setup" to change this block
-        if [ -x "$HOME/.local/bin/vib" ]; then
-          eval "$("$HOME/.local/bin/vib" render)"
+        if [ -r "$HOME/.local/state/vib/shell.sh" ]; then
+          . "$HOME/.local/state/vib/shell.sh"
         fi
         # <<< vib <<<
 sync_asks_before_it_overwrites_an_edited_block:
@@ -6237,8 +6371,8 @@ sync_asks_before_it_overwrites_an_edited_block:
     homeDir/.bashrc: |
       PS1='$ '
       # >>> vib >>> managed by vib, run "vib setup" to change this block
-      if [ -x "$HOME/.local/bin/vib" ]; then
-        eval "$("$HOME/.local/bin/vib" render)"
+      if [ -r "$HOME/.local/state/vib/shell.sh" ]; then
+        . "$HOME/.local/state/vib/shell.sh"
         export EDITOR=vim
       fi
       # <<< vib <<<
@@ -6261,8 +6395,8 @@ sync_overwrites_an_edited_block_with_force_and_prints_the_lost_line:
       homeDir/.bashrc: |
         PS1='$ '
         # >>> vib >>> managed by vib, run "vib setup" to change this block
-        if [ -x "$HOME/.local/bin/vib" ]; then
-          eval "$("$HOME/.local/bin/vib" render)"
+        if [ -r "$HOME/.local/state/vib/shell.sh" ]; then
+          . "$HOME/.local/state/vib/shell.sh"
         fi
         # <<< vib <<<
 sync_refuses_a_block_without_its_last_line:
@@ -6418,8 +6552,8 @@ sync_of_the_default_namespace_changes_the_shell_file:
         + {"theme": "dark"}
       change {homeDir}/.bashrc
         + # >>> vib >>> managed by vib, run "vib setup" to change this block
-        + if [ -x "$HOME/.local/bin/vib" ]; then
-        +   eval "$("$HOME/.local/bin/vib" render)"
+        + if [ -r "$HOME/.local/state/vib/shell.sh" ]; then
+        +   . "$HOME/.local/state/vib/shell.sh"
         + fi
         + # <<< vib <<<
       Done
@@ -6427,8 +6561,8 @@ sync_of_the_default_namespace_changes_the_shell_file:
       homeDir/.bashrc: |
         PS1='$ '
         # >>> vib >>> managed by vib, run "vib setup" to change this block
-        if [ -x "$HOME/.local/bin/vib" ]; then
-          eval "$("$HOME/.local/bin/vib" render)"
+        if [ -r "$HOME/.local/state/vib/shell.sh" ]; then
+          . "$HOME/.local/state/vib/shell.sh"
         fi
         # <<< vib <<<
       homeDir/.tool.json: "{\"theme\": \"dark\"}\n"
@@ -6445,8 +6579,8 @@ sync_without_a_namespace_installs_everything:
         + {"theme": "dark"}
       change {homeDir}/.bashrc
         + # >>> vib >>> managed by vib, run "vib setup" to change this block
-        + if [ -x "$HOME/.local/bin/vib" ]; then
-        +   eval "$("$HOME/.local/bin/vib" render)"
+        + if [ -r "$HOME/.local/state/vib/shell.sh" ]; then
+        +   . "$HOME/.local/state/vib/shell.sh"
         + fi
         + # <<< vib <<<
       Done
@@ -6454,8 +6588,8 @@ sync_without_a_namespace_installs_everything:
       homeDir/.bashrc: |
         PS1='$ '
         # >>> vib >>> managed by vib, run "vib setup" to change this block
-        if [ -x "$HOME/.local/bin/vib" ]; then
-          eval "$("$HOME/.local/bin/vib" render)"
+        if [ -r "$HOME/.local/state/vib/shell.sh" ]; then
+          . "$HOME/.local/state/vib/shell.sh"
         fi
         # <<< vib <<<
       homeDir/.tool.json: "{\"theme\": \"dark\"}\n"

@@ -24,6 +24,7 @@ use crate::types::repository::Repository;
 use crate::types::resource::Resource;
 use crate::types::run::{ProgramOutput, ReadProgramOutput, ReadTypedDocuments, TypedDocument};
 use crate::types::severity::Severity;
+use crate::util::bash_mistakes::{mistakes_printed_by, FIRST_MISTAKE_OF_EACH_CODE};
 use crate::util::config_text::mistakes_in_config;
 use crate::util::installed_file::source_in;
 use crate::util::resource_mistakes::{
@@ -40,10 +41,6 @@ cd "$1" && find . \( -name '*.yaml' -o -name '*.yml' \) ! -type d -exec sh -c '
 
 const LIST_FILES: &str = r#"[ -d "$1" ] || exit 0
 cd "$1" && find . ! -type d"#;
-
-const FIRST_MISTAKE_OF_EACH_CODE: &str = r#"for code do
-  printf '%s\0' "$(LC_ALL=C bash -O extglob -n -c "$code" 2>&1 | head -n 1)"
-done"#;
 
 #[derive(Clone)]
 struct UsedName<'a> {
@@ -221,13 +218,11 @@ fn mistakes_of_bash(
 
     let texts: Vec<&str> = codes.iter().map(|code| code.value.as_str()).collect();
     let output = output_of_shell(ports, FIRST_MISTAKE_OF_EACH_CODE, &texts)?;
-    let printed = String::from_utf8_lossy(&output.stdout);
 
     Ok(codes
         .into_iter()
-        .zip(printed.split('\0'))
-        .filter(|(_, reason)| !reason.is_empty())
-        .map(|(code, reason)| invalid_shell_code(code, reason))
+        .zip(mistakes_printed_by(&output.stdout))
+        .filter_map(|(code, reason)| Some(invalid_shell_code(code, &reason?)))
         .collect())
 }
 
