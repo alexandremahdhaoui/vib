@@ -45,13 +45,6 @@ impl ControllerError {
         }
     }
 
-    pub fn address_of_alocal_repository() -> Self {
-        Self(Reason::Refused {
-            error_type: "addressOfALocalRepository",
-            message: "cannot use --repository and --local-only together, use --local-only only for a repository that exists only on this computer".to_string(),
-        })
-    }
-
     pub fn ambiguous_name(name: impl std::fmt::Display, paths: impl std::fmt::Display) -> Self {
         Self(Reason::Refused {
             error_type: "ambiguousName",
@@ -111,6 +104,13 @@ impl ControllerError {
                 escaped(&pattern),
                 escaped(&reason)
             ),
+        })
+    }
+
+    pub fn local_repository_with_address() -> Self {
+        Self(Reason::Refused {
+            error_type: "localRepositoryWithAddress",
+            message: "cannot use --repository and --local-only together, use --local-only only for a repository that exists only on this computer".to_string(),
         })
     }
 

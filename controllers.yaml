@@ -194,7 +194,7 @@ controllers:
         answer:
           list: Finding
 errors:
-  addressOfALocalRepository:
+  localRepositoryWithAddress:
     message: cannot use --repository and --local-only together, use --local-only only for a repository that exists only on this computer
   brokenShell:
     message: cannot find out which system commands exist, set shellProgram to a shell such as sh

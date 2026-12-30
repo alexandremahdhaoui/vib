@@ -133,7 +133,7 @@ impl MachineMethods for MachineControllerImpl {
         changes: &mut MachineChanges,
     ) -> Result<(), ControllerError> {
         if input.local_only && !input.repository.is_empty() {
-            return Err(ControllerError::address_of_a_local_repository());
+            return Err(ControllerError::local_repository_with_address());
         }
 
         let entry = chosen_entry(&input)?;
