@@ -231,6 +231,13 @@ static PROGRAM: Program = Program {
             ],
             flags: &[
         Flag {
+            name: "local-only",
+            value: "true|false",
+            switch: true,
+            secret: false,
+            help: "Use a repository that exists only on this computer and has no address [env: VIB_LOCAL_ONLY] [default: false]",
+        },
+        Flag {
             name: "profile",
             value: "TEXT",
             switch: false,
@@ -653,6 +660,7 @@ fn run_setup(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let screen = tool::screen::Screen::new(None);
     let input = vib::types::choices::Choices {
         default_namespace: config.default_namespace.clone(),
+        local_only: config.local_only,
         namespace: config.namespace.clone(),
         profile: config.profile.clone(),
         repositories: config

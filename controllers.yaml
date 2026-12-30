@@ -26,6 +26,7 @@ settings:
 types:
   Choices:
     defaultNamespace: string
+    localOnly: boolean
     namespace: string
     profile: string
     repositories:
@@ -193,6 +194,8 @@ controllers:
         answer:
           list: Finding
 errors:
+  localRepositoryWithAddress:
+    message: cannot use --repository and --local-only together, use --local-only only for a repository that exists only on this computer
   brokenShell:
     message: cannot find out which system commands exist, set shellProgram to a shell such as sh
   ambiguousName:
@@ -202,7 +205,7 @@ errors:
   fileOfAnotherKind:
     message: cannot use a file name with the {kind} "{name}", only a doc set, a file set or a script set contains files
   invalidAddress:
-    message: invalid address "{address}", an address cannot start with -
+    message: invalid address, an address cannot start with -
   invalidFile:
     message: invalid file {mistake}
   invalidPattern:
@@ -210,11 +213,13 @@ errors:
   missingDefaultNamespace:
     message: missing defaultNamespace in the config file, vib uses the shellFile of the profile in this namespace
   missingFlags:
-    message: missing {flags}, use vib setup --namespace=NAMESPACE --repository=ADDRESS --profile=PROFILE
+    message: missing {flags}, use vib setup --namespace=NAMESPACE --repository=ADDRESS --profile=PROFILE. If the repository exists only on this computer, use --local-only instead of --repository
   missingKind:
     message: missing kind, expected all, docset, expressionset, fileset, profile, resolver or scriptset
   missingName:
     message: missing name of the {kind}, use vib render {kind} NAME
+  missingLocalRepository:
+    message: the local repository "{namespace}" does not exist. Create it with mkdir -p ~/.local/share/vib/{namespace}/resources, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/{namespace}
   missingRepository:
     message: the repository "{namespace}" does not exist. Clone it with git clone {address} ~/.local/share/vib/{namespace}, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/{namespace}
   missingNameToDescribe:
@@ -243,3 +248,5 @@ errors:
     message: unknown namespace "{namespace}", expected {known}
   userInAddress:
     message: cannot use an address with a user name or a password, use an SSH address or the credential helper of git
+  wordAsAddress:
+    message: invalid address, use an address such as git@github.com:you/your-setup.git, or --local-only if the repository exists only on this computer

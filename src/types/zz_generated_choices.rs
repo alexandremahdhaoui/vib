@@ -17,6 +17,7 @@
 #[derive(Debug, Clone, PartialEq)]
 pub struct Choices {
     pub default_namespace: String,
+    pub local_only: bool,
     pub namespace: String,
     pub profile: String,
     pub repositories: Vec<super::repository::Repository>,

@@ -142,6 +142,10 @@ impl MachineMethods for MachineControllerImpl {
         input: Choices,
         changes: &mut MachineChanges,
     ) -> Result<(), ControllerError> {
+        if input.local_only && !input.repository.is_empty() {
+            return Err(ControllerError::local_repository_with_address());
+        }
+
         let entry = chosen_entry(&input)?;
 
         refuse_an_unsafe_address(&input.repository)?;
@@ -392,8 +396,12 @@ fn chosen_entry(input: &Choices) -> Result<Repository, ControllerError> {
             present.profile.as_str(),
         )
     });
-    let is_local = present.is_some_and(|present| present.address.is_none());
-    let address = first_text(&input.repository, address);
+    let is_local = input.local_only || present.is_some_and(|present| present.address.is_none());
+    let address = if input.local_only {
+        String::new()
+    } else {
+        first_text(&input.repository, address)
+    };
     let profile = first_text(&input.profile, profile);
     let missing: Vec<&str> = [
         ("--namespace", namespace.is_empty()),
@@ -431,11 +439,17 @@ fn refuse_an_unsafe_address(address: &str) -> Result<(), ControllerError> {
     let is_an_option_for_git = address.starts_with('-');
 
     if is_an_option_for_git {
-        return Err(ControllerError::invalid_address(address));
+        return Err(ControllerError::invalid_address());
     }
 
     if has_a_user_or_a_password(address) {
         return Err(ControllerError::user_in_address());
+    }
+
+    let is_only_a_word = !address.is_empty() && !address.contains(['/', ':']);
+
+    if is_only_a_word {
+        return Err(ControllerError::word_as_address());
     }
 
     Ok(())
@@ -449,12 +463,13 @@ fn refuse_a_missing_repository(
         path: format!("{}/resources", entry.namespace),
     });
 
-    match resources.map_err(during(entry))? {
-        Some(_) => Ok(()),
-        None => Err(ControllerError::missing_repository(
+    match (resources.map_err(during(entry))?, &entry.address) {
+        (Some(_), _) => Ok(()),
+        (None, Some(address)) => Err(ControllerError::missing_repository(
             &entry.namespace,
-            entry.address.as_deref().unwrap_or("ADDRESS"),
+            address,
         )),
+        (None, None) => Err(ControllerError::missing_local_repository(&entry.namespace)),
     }
 }
 

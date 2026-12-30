@@ -25,6 +25,10 @@ parameters:
     type: string
     default: ""
     description: Kind of the resource, for example expressionset or profile. vib get also accepts all
+  localOnly:
+    type: boolean
+    default: false
+    description: Use a repository that exists only on this computer and has no address
   name:
     type: string
     default: ""
@@ -118,6 +122,7 @@ commands:
   setup:
     description: Choose the repository and the profile of this machine and install everything
     parameters:
+      - localOnly
       - profile
       - repository
     calls: Machine.setup

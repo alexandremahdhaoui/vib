@@ -76,13 +76,10 @@ impl ControllerError {
         })
     }
 
-    pub fn invalid_address(address: impl std::fmt::Display) -> Self {
+    pub fn invalid_address() -> Self {
         Self(Reason::Refused {
             error_type: "invalidAddress",
-            message: format!(
-                "invalid address \"{}\", an address cannot start with -",
-                escaped(&address)
-            ),
+            message: "invalid address, an address cannot start with -".to_string(),
         })
     }
 
@@ -107,6 +104,13 @@ impl ControllerError {
         })
     }
 
+    pub fn local_repository_with_address() -> Self {
+        Self(Reason::Refused {
+            error_type: "localRepositoryWithAddress",
+            message: "cannot use --repository and --local-only together, use --local-only only for a repository that exists only on this computer".to_string(),
+        })
+    }
+
     pub fn missing_default_namespace() -> Self {
         Self(Reason::Refused {
             error_type: "missingDefaultNamespace",
@@ -117,7 +121,7 @@ impl ControllerError {
     pub fn missing_flags(flags: impl std::fmt::Display) -> Self {
         Self(Reason::Refused {
             error_type: "missingFlags",
-            message: format!("missing {}, use vib setup --namespace=NAMESPACE --repository=ADDRESS --profile=PROFILE", escaped(&flags)),
+            message: format!("missing {}, use vib setup --namespace=NAMESPACE --repository=ADDRESS --profile=PROFILE. If the repository exists only on this computer, use --local-only instead of --repository", escaped(&flags)),
         })
     }
 
@@ -125,6 +129,13 @@ impl ControllerError {
         Self(Reason::Refused {
             error_type: "missingKind",
             message: "missing kind, expected all, docset, expressionset, fileset, profile, resolver or scriptset".to_string(),
+        })
+    }
+
+    pub fn missing_local_repository(namespace: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            error_type: "missingLocalRepository",
+            message: format!("the local repository \"{}\" does not exist. Create it with mkdir -p ~/.local/share/vib/{}/resources, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/{}", escaped(&namespace), escaped(&namespace), escaped(&namespace)),
         })
     }
 
@@ -274,6 +285,13 @@ impl ControllerError {
         Self(Reason::Refused {
             error_type: "userInAddress",
             message: "cannot use an address with a user name or a password, use an SSH address or the credential helper of git".to_string(),
+        })
+    }
+
+    pub fn word_as_address() -> Self {
+        Self(Reason::Refused {
+            error_type: "wordAsAddress",
+            message: "invalid address, use an address such as git@github.com:you/your-setup.git, or --local-only if the repository exists only on this computer".to_string(),
         })
     }
 }

@@ -132,6 +132,7 @@ provides:
       description: Choose the repository and the profile of this machine and install
         everything
       input:
+      - localOnly
       - profile
       - repository
       - defaultNamespace
@@ -140,6 +141,7 @@ provides:
       name: setup
       parameters:
       - defaultNamespace
+      - localOnly
       - namespace
       - profile
       - repositories
@@ -178,6 +180,11 @@ provides:
         description: Kind of the resource, for example expressionset or profile. vib
           get also accepts all
         type: string
+      localOnly:
+        default: false
+        description: Use a repository that exists only on this computer and has no
+          address
+        type: boolean
       name:
         default: ""
         description: Name of the resource. vib describe also accepts the name or path

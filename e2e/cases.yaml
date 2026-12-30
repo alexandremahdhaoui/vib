@@ -6079,7 +6079,7 @@ setup_explains_how_to_get_a_missing_repository_without_an_address:
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: the repository "private" does not exist. Clone it with git clone ADDRESS ~/.local/share/vib/private, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/private
+      vib: Nothing changed: the local repository "private" does not exist. Create it with mkdir -p ~/.local/share/vib/private/resources, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/private
 sync_installs_the_files_of_a_repository_without_an_address:
   after: setup_writes_the_config_file_and_installs_everything
   files:
@@ -6144,7 +6144,74 @@ setup_lists_every_missing_flag:
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: missing --repository and --profile, use vib setup --namespace=NAMESPACE --repository=ADDRESS --profile=PROFILE
+      vib: Nothing changed: missing --repository and --profile, use vib setup --namespace=NAMESPACE --repository=ADDRESS --profile=PROFILE. If the repository exists only on this computer, use --local-only instead of --repository
+setup_with_local_only_adds_a_repository_without_an_address:
+  files:
+    dataDir/notes/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        refs: []
+  run:
+    - setup
+    - --namespace=notes
+    - --local-only
+    - --profile=laptop
+    - --force
+  expect:
+    stdout: |
+      create {homeDir}/.config/vib/config.yaml
+        + defaultNamespace: notes
+        + repositories:
+        +   - namespace: notes
+        +     profile: laptop
+      Done
+    files:
+      homeDir/.config/vib/config.yaml: |
+        defaultNamespace: notes
+        repositories:
+          - namespace: notes
+            profile: laptop
+setup_with_local_only_removes_the_address:
+  after: setup_writes_the_config_file_and_installs_everything
+  run:
+    - setup
+    - --local-only
+    - --force
+  expect:
+    stdout: |
+      change {homeDir}/.config/vib/config.yaml
+        -     address: git@github.com:you/your-setup.git
+      Done
+    files:
+      homeDir/.config/vib/config.yaml: |
+        defaultNamespace: private
+        repositories:
+          - namespace: private
+            profile: laptop
+setup_refuses_an_address_together_with_local_only:
+  run:
+    - setup
+    - --namespace=notes
+    - --repository=git@github.com:you/your-setup.git
+    - --local-only
+    - --profile=laptop
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: cannot use --repository and --local-only together, use --local-only only for a repository that exists only on this computer
+setup_refuses_a_word_as_an_address:
+  run:
+    - setup
+    - --namespace=notes
+    - --repository=none
+    - --profile=laptop
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: invalid address, use an address such as git@github.com:you/your-setup.git, or --local-only if the repository exists only on this computer
 setup_explains_how_to_get_a_missing_repository:
   run:
     - setup
@@ -6189,7 +6256,7 @@ setup_refuses_an_address_that_git_would_read_as_an_option:
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: invalid address "--upload-pack=x", an address cannot start with -
+      vib: Nothing changed: invalid address, an address cannot start with -
 setup_makes_the_first_repository_the_default_namespace:
   after: setup_writes_the_config_file_and_installs_everything
   files:

@@ -63,6 +63,7 @@ repositories:
 | Goal | Command |
 |---|---|
 | Add a repository | `vib setup --namespace=team-a --repository=git@github.com:team/setup.git --profile=linux` |
+| Add a repository that exists only on this computer, or remove its address | `vib setup --namespace=notes --local-only --profile=laptop` |
 | Use another profile | `vib setup --profile=wsl` |
 | Use another profile of another repository | `vib setup --namespace=team-a --profile=wsl` |
 | Change the address, or add one to a repository without an address | `vib setup --repository=git@github.com:you/your-setup.git` |

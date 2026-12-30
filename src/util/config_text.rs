@@ -191,8 +191,24 @@ fn with_changed_entry(text: &str, present: &WrittenEntry, entry: &Entry) -> Stri
 
     match (&present.address, &entry.address) {
         (None, Some(address)) => with_added_address(&changed, &present.namespace, address),
+        (Some(address), None) => without_line_of(&changed, address),
         _ => changed,
     }
+}
+
+fn without_line_of(text: &str, address: &Spanned<String>) -> String {
+    let place = word(address).place;
+    let has_the_key = |line: &str| {
+        let before_the_value: String = line.chars().take(place.column.saturating_sub(1)).collect();
+
+        before_the_value.contains("address")
+    };
+
+    (1..)
+        .zip(text.split_inclusive('\n'))
+        .filter(|(number, line)| *number != place.line || !has_the_key(line))
+        .map(|(_, line)| line)
+        .collect()
 }
 
 fn with_added_address(text: &str, namespace: &Spanned<String>, address: &str) -> String {
@@ -321,6 +337,28 @@ mod tests {
             ))
         );
         assert_eq!(mistakes_in_config(text), vec![]);
+    }
+
+    #[test]
+    fn a_repository_loses_only_the_line_of_its_address() {
+        let local = |namespace: &str, profile: &str| Entry {
+            address: None,
+            ..entry(namespace, "", profile)
+        };
+        let expected = TWO
+            .replace("      address: \"git@a:é/b.git\" # é\n", "")
+            .replace("'wsl'", "linux");
+
+        assert_eq!(with_entry(TWO, &local("team", "linux")), Some(expected));
+
+        for text in [
+            "defaultNamespace: a\nrepositories:\n  - address: /b\n    namespace: a\n    profile: one\n",
+            "defaultNamespace: a\nrepositories:\n  - {namespace: a, address: /b, profile: one}\n",
+            "defaultNamespace: a\nrepositories:\n  - namespace: a\n    address:\n      /b\n    profile: one\n",
+            "defaultNamespace: a\nrepositories:\n  - namespace: a\n    address: # mine\n      address\n    profile: one\n",
+        ] {
+            assert_eq!(with_entry(text, &local("a", "one")), None, "{text}");
+        }
     }
 
     #[test]
