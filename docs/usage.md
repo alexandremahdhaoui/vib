@@ -14,7 +14,7 @@ you set neither.
 | `vib get all` | List the resources of every kind in one namespace |
 | `vib describe NAME` | Show the source and the profiles of a resource, or the source and the state of an installed file |
 | `vib describe PATH` | Show the source and the state of an installed file, for example `vib describe ~/.local/bin/morning` |
-| `vib grep PATTERN` | Search your resource files, scripts and notes with a regular expression |
+| `vib grep PATTERN` | Search your resource files, scripts, config files and notes with a regular expression |
 | `vib lint DIRECTORY` | Check the files of one repository, or of all repositories in a directory |
 | `vib lsp` | Start the language server. Your editor runs this command |
 | `vib setup` | Write the config file and do everything that `vib sync` does |

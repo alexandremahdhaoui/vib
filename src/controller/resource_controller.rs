@@ -49,7 +49,7 @@ const KINDS_OF_GET: &str = "all, docset, expressionset, fileset, profile, resolv
 
 const KINDS_OF_RENDER: &str = "expressionset or profile";
 
-const DIRECTORIES_WITH_TEXT: [&str; 2] = ["docs", "scripts"];
+const DIRECTORIES_WITH_TEXT: [&str; 3] = ["docs", "files", "scripts"];
 
 pub(super) struct Store {
     namespace: String,

@@ -7,7 +7,7 @@ description: This skill should be used when the user asks to "add an alias", "wr
 
 vib installs the aliases, scripts and files of the user from Git repositories in `~/.local/share/vib`.
 
-1. Find a script before you write a new one: `vib get scriptset -o json` prints the scripts of one repository with their descriptions, and `vib grep PATTERN` searches its resource files, scripts and notes.
+1. Find a script before you write a new one: `vib get scriptset -o json` prints the scripts of one repository with their descriptions, and `vib grep PATTERN` searches its resource files, scripts, config files and notes.
 2. Repeat both commands for each other `namespace` in `~/.config/vib/config.yaml`: `vib get scriptset -o json --namespace=NAMESPACE` and `vib grep PATTERN --namespace=NAMESPACE`.
 3. Find the source of a file: `vib describe NAME` also accepts the path of an installed file and prints `Source`, a path below `~/.local/share/vib`.
 4. Edit the source and never the installed copy. `vib sync` stops if the copy was edited.

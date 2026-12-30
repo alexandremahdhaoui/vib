@@ -15,7 +15,7 @@ still available as release `v1.0.0`, but it uses a different directory layout.
 | `render` | available | Print the shell code of your profiles, or of one resource |
 | `get` | available | List resources of one kind or of all kinds as a table, names, JSON or YAML |
 | `describe` | available | Show the source, the profile and the state of an installed file, or the source of a resource |
-| `grep` | available | Search your resource files, scripts and notes with a regular expression |
+| `grep` | available | Search your resource files, scripts, config files and notes with a regular expression |
 | `lint` | available | Check your files for errors |
 | `lsp` | available | Show the same errors in your editor |
 | `sync` | available | Install the scripts and files of your profiles and load them in your shell. Commit, pull and push are planned |

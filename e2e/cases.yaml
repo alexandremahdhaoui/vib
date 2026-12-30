@@ -509,6 +509,16 @@ grep_also_searches_a_note_in_latin_1_and_reports_a_binary_file_once:
     stdout: |
       private/docs/notes/old.txt:1:caf� and sugar
       private/docs/notes/photo:2:binary file matches
+grep_also_searches_config_files:
+  after: grep_searches_resources_scripts_and_notes
+  files:
+    dataDir/private/files/tools/.tmux.conf: "set -g mouse on\n"
+  run:
+    - grep
+    - mouse
+  expect:
+    stdout: |
+      private/files/tools/.tmux.conf:1:set -g mouse on
 get_all_lists_the_resources_of_each_kind:
   after: grep_searches_resources_scripts_and_notes
   run:
