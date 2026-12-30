@@ -27,6 +27,11 @@ const SIGNS_IN_COMMAND_NAMES: &str = "_ - . , + : @ % ^ ! ~";
 
 const MISSING_NAME: &str = "missing name, expected NAME: VALUE";
 
+const KEYWORDS_OF_BASH: [&str; 22] = [
+    "!", "[[", "]]", "case", "coproc", "do", "done", "elif", "else", "esac", "fi", "for",
+    "function", "if", "in", "select", "then", "time", "until", "while", "{", "}",
+];
+
 const READONLY_VARIABLES: [&str; 6] = [
     "BASHOPTS",
     "BASH_VERSINFO",
@@ -482,6 +487,16 @@ fn wrong_entry(resolver: &str, name: &Word, value: Option<&Word>) -> Option<Mist
         "alias" | "function" | "environment" | "environment-exported" if written.is_empty() => {
             Some(mistake_at(name, "missing-name", MISSING_NAME.to_string()))
         }
+        "alias" if KEYWORDS_OF_BASH.contains(&written) => Some(mistake_at(
+            name,
+            "reserved-name",
+            format!("cannot use the alias name \"{written}\", because it is a keyword of bash"),
+        )),
+        "alias" if written == "alias" => Some(mistake_at(
+            name,
+            "reserved-name",
+            "cannot use the alias name \"alias\", because it would hide the command that defines the next aliases".to_string(),
+        )),
         "alias" | "function" if !is_command_name(written) => Some(mistake_at(
             name,
             "command-name",
@@ -721,6 +736,18 @@ mod tests {
             (
                 set("function", "  keyValues:\n    - a b: echo\n"),
                 "7:7-10 command-name: invalid function name \"a b\": only letters, digits and _ - . , + : @ % ^ ! ~ are allowed, and it cannot start with -",
+            ),
+            (
+                set("alias", "  keyValues:\n    - if: echo\n"),
+                "7:7-9 reserved-name: cannot use the alias name \"if\", because it is a keyword of bash",
+            ),
+            (
+                set("alias", "  keyValues:\n    - \"{\": echo\n"),
+                "7:7-10 reserved-name: cannot use the alias name \"{\", because it is a keyword of bash",
+            ),
+            (
+                set("alias", "  keyValues:\n    - alias: echo\n"),
+                "7:7-12 reserved-name: cannot use the alias name \"alias\", because it would hide the command that defines the next aliases",
             ),
             (
                 set("alias", "  keyValues:\n    - x;echo hi: echo\n"),

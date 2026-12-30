@@ -271,16 +271,37 @@ cat >> .local/share/vib/private/resources/plain.yaml <<'EOF'
 }
 
 #[test]
-fn an_alias_with_the_name_of_a_keyword_keeps_the_aliases_of_later_repositories() {
-    let home = Home::new("keywords");
+fn an_alias_of_a_command_in_the_loader_keeps_the_aliases_of_later_repositories() {
+    let home = Home::new("loader");
     home.run(&format!(
-        "sed -i -e 's/name: function$/name: alias/' -e 's/hello: echo hello/if: echo a/' {FUNCTIONS}
-echo '    - .: echo b' >> {FUNCTIONS}"
+        "sed -i -e 's/name: function$/name: alias/' -e 's/hello: echo hello/.: echo a/' {FUNCTIONS}"
     ));
 
     home.sync();
 
     assert_eq!(home.new_shell(), "hello team\n");
+}
+
+#[test]
+fn sync_refuses_an_alias_with_the_name_of_a_keyword_or_of_the_command_alias() {
+    for name in ["if", "alias"] {
+        let home = Home::new(&format!("alias-{name}"));
+        let generated = home.run(GENERATED);
+        home.run(&format!(
+            "sed -i -e 's/name: function$/name: alias/' -e 's/hello: echo hello/{name}: echo a/' {FUNCTIONS}"
+        ));
+
+        let (code, printed) = home.vib(&["sync", "--force"]);
+
+        assert_eq!(code, Some(1), "{printed}");
+        assert!(
+            printed.contains(&format!(
+                "functions.yaml:10:7: cannot use the alias name \"{name}\""
+            )),
+            "{printed}"
+        );
+        assert_eq!(home.run(GENERATED), generated);
+    }
 }
 
 #[test]
