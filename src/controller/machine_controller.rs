@@ -132,6 +132,10 @@ impl MachineMethods for MachineControllerImpl {
         input: Choices,
         changes: &mut MachineChanges,
     ) -> Result<(), ControllerError> {
+        if input.local_only && !input.repository.is_empty() {
+            return Err(ControllerError::address_of_a_local_repository());
+        }
+
         let entry = chosen_entry(&input)?;
 
         refuse_an_unsafe_address(&input.repository)?;
@@ -336,8 +340,12 @@ fn chosen_entry(input: &Choices) -> Result<Repository, ControllerError> {
             present.profile.as_str(),
         )
     });
-    let is_local = present.is_some_and(|present| present.address.is_none());
-    let address = first_text(&input.repository, address);
+    let is_local = input.local_only || present.is_some_and(|present| present.address.is_none());
+    let address = if input.local_only {
+        String::new()
+    } else {
+        first_text(&input.repository, address)
+    };
     let profile = first_text(&input.profile, profile);
     let missing: Vec<&str> = [
         ("--namespace", namespace.is_empty()),
@@ -380,6 +388,12 @@ fn refuse_an_unsafe_address(address: &str) -> Result<(), ControllerError> {
 
     if has_a_user_or_a_password(address) {
         return Err(ControllerError::user_in_address());
+    }
+
+    let is_only_a_word = !address.is_empty() && !address.contains(['/', ':']);
+
+    if is_only_a_word {
+        return Err(ControllerError::word_as_address(address));
     }
 
     Ok(())
