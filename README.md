@@ -116,7 +116,6 @@ ignores a repository that is not in this list. `vib setup` writes this file. Wit
 
 ```sh
 vib setup --namespace=private --repository=git@github.com:you/your-setup.git --profile=laptop --force
-vib render
 ```
 
 ```text
@@ -126,20 +125,27 @@ create /home/you/.config/vib/config.yaml
   +   - namespace: private
   +     address: git@github.com:you/your-setup.git
   +     profile: laptop
+create managed /home/you/.local/state/vib/shell/private.sh
+  + # Managed by vib. Source: private/resources
+  + alias gs='git status'
+  + alias gd='git diff'
+create managed /home/you/.local/state/vib/shell.sh
+  + # Managed by vib. Source: ~/.config/vib/config.yaml
+  + if [ -r "$HOME/.local/state/vib/shell/private.sh" ]; then
+  +   . "$HOME/.local/state/vib/shell/private.sh"
+  + fi
 Done
-alias gs='git status'
-alias gd='git diff'
 ```
 
-Run this command to load your profiles in the current shell.
+vib writes your aliases, functions and variables as shell code into one file for each
+repository. Run this command to load them in the current shell.
 
 ```sh
-eval "$(vib render)"
+. ~/.local/state/vib/shell.sh
 ```
 
-Add `shellFile` to your profile to load your profiles in every new shell. `vib sync`
-then adds a block of five lines to this file. The block starts the program
-`~/.local/bin/vib`, so copy `vib` to this path.
+Add `shellFile` to your profile to load the same file in every new shell. `vib sync`
+then adds a block of five lines to your shell file.
 
 ```sh
 echo '  shellFile: .bashrc' >> ~/.local/share/vib/private/resources/laptop.yaml
@@ -149,12 +155,17 @@ vib sync --force
 ```text
 create /home/you/.bashrc
   + # >>> vib >>> managed by vib, run "vib setup" to change this block
-  + if [ -x "$HOME/.local/bin/vib" ]; then
-  +   eval "$("$HOME/.local/bin/vib" render)"
+  + if [ -r "$HOME/.local/state/vib/shell.sh" ]; then
+  +   . "$HOME/.local/state/vib/shell.sh"
   + fi
   + # <<< vib <<<
 Done
 ```
+
+Run `vib sync` after each change of an alias, a function or a variable. `vib diff` shows
+the changes that new shells do not use yet. The variables `VIB_NAMESPACE`,
+`VIB_CONFIG_FILE` and `VIB_DATA_DIR` change only the commands of vib and not the start of
+a shell.
 
 ## Scripts and config files
 

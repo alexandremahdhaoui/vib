@@ -76,7 +76,7 @@ const OWNER_MAY_WRITE: u32 = 0o200;
 
 const MODE_OF_SHELL_CODE: u32 = 0o444;
 
-const OWNER_OF_THE_LOADER: &str = "the config file";
+const OWNER_OF_SHELL_CODE: &str = "the shell code of all repositories";
 
 impl MachineMethods for MachineControllerImpl {
     fn describe(
@@ -235,14 +235,12 @@ impl MachineMethods for MachineControllerImpl {
                     path,
                     mode: MODE_OF_SHELL_CODE,
                     content: content_of(namespace, &text_of_code(code)).into_bytes(),
-                    owner: owner_of_files(repository),
+                    owner: OWNER_OF_SHELL_CODE.to_string(),
                 });
             }
         }
 
-        let has_shell_code = !code_of_repositories.is_empty();
-
-        if has_shell_code {
+        if !code_of_repositories.is_empty() {
             let config = format!("~/{CONFIG_FILE}");
             let namespaces = input
                 .repositories
@@ -254,7 +252,7 @@ impl MachineMethods for MachineControllerImpl {
                 path: LOADER.to_string(),
                 mode: MODE_OF_SHELL_CODE,
                 content: loader_of(&config, namespaces).into_bytes(),
-                owner: OWNER_OF_THE_LOADER.to_string(),
+                owner: OWNER_OF_SHELL_CODE.to_string(),
             });
         }
 
@@ -283,20 +281,21 @@ impl MachineMethods for MachineControllerImpl {
             .iter()
             .partition(|repository| is_synced(&repository.namespace));
 
-        let mut owners: Vec<String> = synced.into_iter().map(owner_of_files).collect();
-        let mut unchanged_owners: Vec<String> = unchanged.into_iter().map(owner_of_files).collect();
-        let another_repository_may_need_the_loader = !has_shell_code && !unchanged_owners.is_empty();
-
-        if another_repository_may_need_the_loader {
-            unchanged_owners.push(OWNER_OF_THE_LOADER.to_string());
-        } else {
-            owners.push(OWNER_OF_THE_LOADER.to_string());
-        }
+        let shell_code_of_the_others = unchanged
+            .iter()
+            .flat_map(|repository| [LOADER.to_string(), path_of(&repository.namespace)]);
 
         changes.remove_other_managed_files_in_home_dir(RemoveOtherManagedFiles {
-            keep: set_of_path.into_keys().collect(),
-            owners,
-            unchanged_owners,
+            keep: set_of_path
+                .into_keys()
+                .chain(shell_code_of_the_others)
+                .collect(),
+            owners: synced
+                .into_iter()
+                .map(owner_of_files)
+                .chain([OWNER_OF_SHELL_CODE.to_string()])
+                .collect(),
+            unchanged_owners: unchanged.into_iter().map(owner_of_files).collect(),
         });
 
         Ok(())

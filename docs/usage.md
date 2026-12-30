@@ -18,7 +18,7 @@ you set neither.
 | `vib lint DIRECTORY` | Check the files of one repository, or of all repositories in a directory |
 | `vib lsp` | Start the language server. Your editor runs this command |
 | `vib setup` | Write the config file and do everything that `vib sync` does |
-| `vib sync` | Install the scripts and files of all profiles in your config file, and remove the ones that no profile uses anymore |
+| `vib sync` | Install the shell code, scripts and files of all profiles in your config file, and remove the ones that no profile uses anymore |
 | `vib diff` | Show the changes of `vib sync` and change nothing |
 | `vib edit NAME` | Open the YAML file of a resource in your editor and report invalid resources afterwards |
 | `vib edit NAME FILE` | Open one file of a script set, file set or doc set, for example `vib edit common morning` |
@@ -162,6 +162,17 @@ metadata:
 vib stores a list of its installed files in `~/.local/state/vib`. It never overwrites
 or deletes any other file.
 
+`vib sync` also installs the shell code of your expression sets:
+
+| File | Content |
+|---|---|
+| `~/.local/state/vib/shell/NAMESPACE.sh` | The aliases, functions and variables of one repository |
+| `~/.local/state/vib/shell.sh` | Loads the files of all repositories in the order of `repositories` |
+
+A new shell loads only these files and does not start vib, so a new alias works after
+`vib sync`. Before `vib sync` changes a file, `bash -n` checks the syntax of each entry. If
+one entry contains a mistake, all files stay as they are, and new shells still work.
+
 If you open an installed file with this comment, your editor shows a warning with the
 command that opens the source, for example `vib edit common morning`.
 
@@ -219,7 +230,9 @@ Most files in `src` are generated. These are the files that you edit:
 | `src/controller/resource_controller.rs` | `render`, `get`, `grep` and `edit` |
 | `src/controller/validation_controller.rs` | `lint` and the errors in the editor |
 | `src/controller/machine_controller.rs` | `setup`, `sync`, `diff` and `describe` |
+| `src/util/bash_mistakes.rs` | Command that finds invalid shell code with `bash -n` |
 | `src/util/config_text.rs` | Changes of the config file that keep all comments |
+| `src/util/generated_shell_code.rs` | Path and content of the shell code that new shells load |
 | `src/util/installed_file.rs` | Path, mode and comment of an installed file |
 | `src/util/shell_block.rs` | The vib block in the shell file |
 | `src/util/written_resource.rs` | Kind and name of each resource in a file, also if the file is invalid |

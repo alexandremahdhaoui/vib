@@ -5771,6 +5771,7 @@ sync_adds_the_block_to_the_shell_file:
 sync_writes_the_shell_code_of_each_repository_and_a_file_that_loads_all:
   after: sync_adds_the_block_to_the_shell_file
   files:
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
     dataDir/private/resources/all.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
       kind: Profile
