@@ -201,8 +201,8 @@ entry in `fmtArguments`.
 vib does not support `case`, `<<`, `$'` or backticks inside `$( )`. Move such a
 command into a function and call the function inside `$( )`.
 
-vib does not check the full syntax of bash. For example, `vib lint` does not find
-a missing `fi` in a function. bash then ignores all lines after that function.
+`vib lint` uses `bash -n` only for functions and for entries of the resolver `plain`. It
+does not check the shell code that your own resolver creates.
 
 If the directory of a repository in `~/.local/share/vib` is a symbolic link, use the
 path in `~/.local/share/vib` to open its files and to run `vib lint`. If you use the path
