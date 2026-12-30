@@ -170,8 +170,11 @@ or deletes any other file.
 | `~/.local/state/vib/shell.sh` | Loads the files of all repositories in the order of `repositories` |
 
 A new shell loads only these files and does not start vib, so a new alias works after
-`vib sync`. Before `vib sync` changes a file, `bash -n` checks the syntax of each entry. If
-one entry contains a mistake, all files stay as they are, and new shells still work.
+`vib sync`. Before `vib sync` changes a file, `bash -n` checks the syntax of the shell code.
+If one entry contains a mistake, all files stay as they are, and new shells still work.
+
+A function can use an extended pattern such as `!(a)` only after the command
+`shopt -s extglob`. Add this command as an entry of the resolver `plain` to an earlier set.
 
 If you open an installed file with this comment, your editor shows a warning with the
 command that opens the source, for example `vib edit common morning`.

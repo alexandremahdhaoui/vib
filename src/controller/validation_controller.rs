@@ -13,6 +13,7 @@
 // limitations under the License.
 
 use std::collections::BTreeMap;
+use std::iter;
 use std::sync::Arc;
 
 use crate::controller::{
@@ -24,7 +25,7 @@ use crate::types::repository::Repository;
 use crate::types::resource::Resource;
 use crate::types::run::{ProgramOutput, ReadProgramOutput, ReadTypedDocuments, TypedDocument};
 use crate::types::severity::Severity;
-use crate::util::bash_mistakes::{mistakes_printed_by, FIRST_MISTAKE_OF_EACH_CODE};
+use crate::util::bash_mistakes::{mistakes_printed_by, FIRST_MISTAKE_OF_EACH_CODE, WITH_EXTGLOB};
 use crate::util::config_text::mistakes_in_config;
 use crate::util::installed_file::source_in;
 use crate::util::resource_mistakes::{
@@ -216,7 +217,9 @@ fn mistakes_of_bash(
         return Ok(Vec::new());
     }
 
-    let texts: Vec<&str> = codes.iter().map(|code| code.value.as_str()).collect();
+    let texts: Vec<&str> = iter::once(WITH_EXTGLOB)
+        .chain(codes.iter().map(|code| code.value.as_str()))
+        .collect();
     let output = output_of_shell(ports, FIRST_MISTAKE_OF_EACH_CODE, &texts)?;
 
     Ok(codes

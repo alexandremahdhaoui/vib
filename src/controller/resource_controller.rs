@@ -32,6 +32,7 @@ use crate::types::run::{EditFile, ReadFiles, ReadTypedDocuments, TypedDocument};
 use crate::types::search::Search;
 use crate::types::selection::Selection;
 use crate::types::text::Text;
+use crate::util::bash_mistakes::turns_on_extglob;
 use crate::util::near_word::suggestion;
 use crate::util::resource_mistakes::{mistakes_in, BUILT_IN_RESOLVERS, SYSTEM_NAMESPACE};
 use crate::util::resource_text::{read, ResourceText};
@@ -61,6 +62,14 @@ pub(super) struct ShellCode {
     pub(super) entry: String,
     pub(super) text: String,
     pub(super) written: String,
+}
+
+impl ShellCode {
+    pub(super) fn turns_on_extglob(&self) -> bool {
+        let runs_at_the_start_of_a_shell = self.text == self.written;
+
+        runs_at_the_start_of_a_shell && turns_on_extglob(&self.text)
+    }
 }
 
 struct Form<'a> {
@@ -478,13 +487,18 @@ impl Store {
     ) -> Result<Vec<ShellCode>, ControllerError> {
         let resolver = &set.spec.resolver_ref;
         let form = self.form_of(resolver, path)?;
-        let is_function =
-            resolver.name == "function" && resolver.namespace.as_deref() == Some(SYSTEM_NAMESPACE);
+        let is_built_in = resolver.namespace.as_deref() == Some(SYSTEM_NAMESPACE);
+        let is_function = is_built_in && resolver.name == "function";
+        let name_is_code_that_may_contain_a_secret = is_built_in && resolver.name == "plain";
 
-        entries_of(set)
-            .map(|(name, value)| {
-                let first_line = name.lines().next().unwrap_or_default();
-                let entry = format!("{path}: entry \"{first_line}\"");
+        (1..)
+            .zip(entries_of(set))
+            .map(|(number, (name, value))| {
+                let entry = if name_is_code_that_may_contain_a_secret {
+                    format!("{path}: entry {number} of \"{}\"", set.metadata.name)
+                } else {
+                    format!("{path}: entry \"{name}\"")
+                };
                 let text = form.text_of(name, value).map_err(|reason| {
                     ControllerError::invalid_file(format!("{entry}: {reason}"))
                 })?;

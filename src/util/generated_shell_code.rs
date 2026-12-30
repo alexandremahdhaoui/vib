@@ -36,12 +36,13 @@ pub fn loader_of<'a>(config: &str, namespaces: impl Iterator<Item = &'a str>) ->
     let parts = namespaces.map(|namespace| {
         let path = escaped(&path_of(namespace));
 
-        format!("if [ -r \"$HOME/{path}\" ]; then\n  . \"$HOME/{path}\"\nfi\n")
+        format!("  if [ -r \"$HOME/{path}\" ]; then\n    . \"$HOME/{path}\"\n  fi\n")
     });
+    let bash_reads_all_lines_before_an_alias_exists: String = parts.collect();
 
-    std::iter::once(format!("# Managed by vib. Source: {config}\n"))
-        .chain(parts)
-        .collect()
+    format!(
+        "# Managed by vib. Source: {config}\n{{\n{bash_reads_all_lines_before_an_alias_exists}}}\n"
+    )
 }
 
 fn escaped(path: &str) -> String {
@@ -67,12 +68,14 @@ mod tests {
         assert_eq!(
             loader_of("a.yaml", ["team", "a$b"].into_iter()),
             r#"# Managed by vib. Source: a.yaml
-if [ -r "$HOME/.local/state/vib/shell/team.sh" ]; then
-  . "$HOME/.local/state/vib/shell/team.sh"
-fi
-if [ -r "$HOME/.local/state/vib/shell/a\$b.sh" ]; then
-  . "$HOME/.local/state/vib/shell/a\$b.sh"
-fi
+{
+  if [ -r "$HOME/.local/state/vib/shell/team.sh" ]; then
+    . "$HOME/.local/state/vib/shell/team.sh"
+  fi
+  if [ -r "$HOME/.local/state/vib/shell/a\$b.sh" ]; then
+    . "$HOME/.local/state/vib/shell/a\$b.sh"
+  fi
+}
 "#
         );
     }

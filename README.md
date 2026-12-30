@@ -131,9 +131,11 @@ create managed /home/you/.local/state/vib/shell/private.sh
   + alias gd='git diff'
 create managed /home/you/.local/state/vib/shell.sh
   + # Managed by vib. Source: ~/.config/vib/config.yaml
-  + if [ -r "$HOME/.local/state/vib/shell/private.sh" ]; then
-  +   . "$HOME/.local/state/vib/shell/private.sh"
-  + fi
+  + {
+  +   if [ -r "$HOME/.local/state/vib/shell/private.sh" ]; then
+  +     . "$HOME/.local/state/vib/shell/private.sh"
+  +   fi
+  + }
 Done
 ```
 

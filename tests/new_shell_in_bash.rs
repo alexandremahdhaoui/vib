@@ -189,9 +189,11 @@ fn a_repository_that_leaves_the_config_loses_its_file_and_its_line() {
     assert_eq!(
         home.run(GENERATED),
         r#"# Managed by vib. Source: ~/.config/vib/config.yaml
-if [ -r "$HOME/.local/state/vib/shell/private.sh" ]; then
-  . "$HOME/.local/state/vib/shell/private.sh"
-fi
+{
+  if [ -r "$HOME/.local/state/vib/shell/private.sh" ]; then
+    . "$HOME/.local/state/vib/shell/private.sh"
+  fi
+}
 # Managed by vib. Source: private/resources
 function hello() {
 echo hello
@@ -209,6 +211,11 @@ fn a_broken_resource_stops_the_sync_and_a_new_shell_keeps_the_last_valid_code() 
             "later: if true; then echo",
             "private/resources/functions.yaml: entry \"later\": line 2: syntax error",
         ),
+        (
+            "extglob-that-a-new-shell-does-not-know",
+            "later: echo !(a)",
+            "private/resources/functions.yaml: entry \"later\": line 1: syntax error",
+        ),
     ] {
         let home = Home::new(name);
         let generated = home.run(GENERATED);
@@ -221,6 +228,59 @@ fn a_broken_resource_stops_the_sync_and_a_new_shell_keeps_the_last_valid_code() 
         assert_eq!(home.run(GENERATED), generated, "{name}");
         assert_eq!(home.new_shell(), "hello team\n", "{name}");
     }
+}
+
+#[test]
+fn sync_reads_all_entries_together_in_the_state_of_a_new_shell() {
+    let home = Home::new("plain");
+    let with_entries = |entries: &str| {
+        home.run(&format!(
+            "sed -e 's/name: functions/name: plain/' -e '/keyValues/,$d' {FUNCTIONS} > plain.yaml
+sed -e 's/name: function$/name: plain/' plain.yaml > .local/share/vib/private/resources/plain.yaml
+cat >> .local/share/vib/private/resources/plain.yaml <<'EOF'
+  arbitraryKeys:
+{entries}EOF"
+        ));
+        home.vib(&["sync", "--force"])
+    };
+    home.run(
+        "sed -i 's/    - name: functions/    - name: plain\\n    - name: functions/' .local/share/vib/private/resources/laptop.yaml",
+    );
+
+    let (code, printed) = with_entries("    - echo a \\\n    - if true; then echo x; fi\n");
+    assert_eq!(code, Some(1), "{printed}");
+    assert_eq!(
+        printed,
+        "vib: Nothing changed: invalid file private/resources: two entries do not work together, line 2: syntax error near unexpected token `then'. Run vib render --namespace=private to see this line\n"
+    );
+
+    let (code, printed) = with_entries("    - export TOKEN=abc; if\n");
+    assert_eq!(code, Some(1), "{printed}");
+    assert!(
+        printed.contains("plain.yaml: entry 1 of \"plain\": line 2: syntax error")
+            && !printed.contains("abc"),
+        "{printed}"
+    );
+
+    home.run(&format!(
+        "echo '    - later: echo !(private|both).yaml' >> {FUNCTIONS}"
+    ));
+    let (code, printed) = with_entries("    - shopt -s extglob\n");
+    assert_eq!(code, Some(0), "{printed}");
+    assert_eq!(home.new_shell(), "hello team\n");
+}
+
+#[test]
+fn an_alias_with_the_name_of_a_keyword_keeps_the_aliases_of_later_repositories() {
+    let home = Home::new("keywords");
+    home.run(&format!(
+        "sed -i -e 's/name: function$/name: alias/' -e 's/hello: echo hello/if: echo a/' {FUNCTIONS}
+echo '    - .: echo b' >> {FUNCTIONS}"
+    ));
+
+    home.sync();
+
+    assert_eq!(home.new_shell(), "hello team\n");
 }
 
 #[test]

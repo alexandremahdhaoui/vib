@@ -32,7 +32,10 @@ use crate::types::run::{
 };
 use crate::types::script_set::ScriptSet;
 use crate::types::text::Text;
-use crate::util::bash_mistakes::{mistakes_printed_by, FIRST_MISTAKE_OF_EACH_CODE};
+use crate::util::bash_mistakes::{
+    mistakes_printed_by, FIRST_MISTAKE_OF_ALL_CODES_TOGETHER, FIRST_MISTAKE_OF_EACH_CODE,
+    WITHOUT_EXTGLOB, WITH_EXTGLOB,
+};
 use crate::util::config_text::{
     entries_in, has_a_user_or_a_password, mistakes_in_config, with_entry, Entry,
 };
@@ -41,6 +44,7 @@ use crate::util::installed_file::{
     installed_file, installed_script, without_dots, InstalledFile, Origin, SourceFile,
 };
 use crate::util::shell_block::{has_no_block, with_block, without_block, Edit, MissingMark};
+use crate::util::shell_text::argument;
 
 const CONFIG_FILE: &str = ".config/vib/config.yaml";
 
@@ -506,41 +510,82 @@ fn refuse_invalid_shell_code(
     ports: &MachinePorts,
     code_of_repositories: &[(&Repository, Vec<ShellCode>)],
 ) -> Result<(), ControllerError> {
-    let codes: Vec<&ShellCode> = code_of_repositories
-        .iter()
-        .flat_map(|(_, code)| code)
-        .collect();
+    let mut has_extglob = false;
 
+    for (repository, codes) in code_of_repositories {
+        let namespace = &repository.namespace;
+        let turned_on = codes.iter().position(ShellCode::turns_on_extglob);
+        let (without, with) = if has_extglob {
+            codes.split_at(0)
+        } else {
+            codes.split_at(turned_on.map_or(codes.len(), |position| position + 1))
+        };
+
+        refuse_invalid_codes(ports, namespace, WITHOUT_EXTGLOB, 0, without)?;
+        refuse_invalid_codes(
+            ports,
+            namespace,
+            WITH_EXTGLOB,
+            text_of_code(without).lines().count(),
+            with,
+        )?;
+        has_extglob |= turned_on.is_some();
+    }
+
+    Ok(())
+}
+
+fn refuse_invalid_codes(
+    ports: &MachinePorts,
+    namespace: &str,
+    options: &str,
+    earlier_lines: usize,
+    codes: &[ShellCode],
+) -> Result<(), ControllerError> {
     if codes.is_empty() {
         return Ok(());
     }
 
-    let program = ["-c", FIRST_MISTAKE_OF_EACH_CODE, "sh"].map(String::from);
-    let written = codes.iter().map(|code| code.written.clone());
-    let output = ports
-        .reads
-        .read_output_of_shell_program(ReadProgramOutput {
-            arguments: program.into_iter().chain(written).collect(),
-            environment: Vec::new(),
-        })?;
-    let mistakes = mistakes_printed_by(&output.stdout);
+    let mistakes_in = |script: &str, texts: Vec<String>, answers: usize| {
+        let program = ["-c", script, "sh", options].map(String::from);
+        let output = ports
+            .reads
+            .read_output_of_shell_program(ReadProgramOutput {
+                arguments: program.into_iter().chain(texts).collect(),
+                environment: Vec::new(),
+            })?;
+        let mistakes = mistakes_printed_by(&output.stdout);
 
-    if output.exit_code != 0 || mistakes.len() != codes.len() {
-        return Err(ControllerError::broken_shell());
-    }
+        if output.exit_code == 0 && mistakes.len() == answers {
+            Ok(mistakes)
+        } else {
+            Err(ControllerError::broken_shell())
+        }
+    };
 
+    let empty_lines = vec![String::new(); earlier_lines];
+    let texts = codes.iter().map(|code| code.text.clone());
+    let all = empty_lines.into_iter().chain(texts).collect();
+    let together = mistakes_in(FIRST_MISTAKE_OF_ALL_CODES_TOGETHER, all, 1)?;
+
+    let Some(Some(reason)) = together.into_iter().next() else {
+        return Ok(());
+    };
+
+    let each = codes.iter().map(|code| code.written.clone()).collect();
+    let mistakes = mistakes_in(FIRST_MISTAKE_OF_EACH_CODE, each, codes.len())?;
     let first = codes
-        .into_iter()
+        .iter()
         .zip(mistakes)
-        .find_map(|(code, reason)| Some((code, reason?)));
+        .find_map(|(code, reason)| Some(format!("{}: {}", code.entry, reason?)));
 
-    match first {
-        Some((code, reason)) => Err(ControllerError::invalid_file(format!(
-            "{}: {reason}",
-            code.entry
-        ))),
-        None => Ok(()),
-    }
+    Err(ControllerError::invalid_file(first.unwrap_or_else(|| {
+        format!(
+            "{}: two entries do not work together, {reason}. Run vib render --namespace={} to see this line",
+            source_of(namespace),
+            argument(namespace)
+        )
+    })))
 }
 
 fn refuse_a_file_below_a_file(
