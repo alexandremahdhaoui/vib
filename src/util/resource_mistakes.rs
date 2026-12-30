@@ -276,7 +276,9 @@ pub fn mistakes_in(resources: &[Resource]) -> Vec<Mistake> {
 
 impl Mistake {
     pub fn is_at(&self, word: &Word) -> bool {
-        (self.line, self.column) == (word.place.line, word.place.column)
+        let other = mistake_at(word, self.rule, String::new());
+
+        (self.line, self.column) == (other.line, other.column)
     }
 }
 
