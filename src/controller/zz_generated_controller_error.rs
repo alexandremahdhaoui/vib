@@ -45,6 +45,13 @@ impl ControllerError {
         }
     }
 
+    pub fn address_of_alocal_repository() -> Self {
+        Self(Reason::Refused {
+            error_type: "addressOfALocalRepository",
+            message: "cannot use --repository and --local-only together, use --local-only only for a repository that exists only on this computer".to_string(),
+        })
+    }
+
     pub fn ambiguous_name(name: impl std::fmt::Display, paths: impl std::fmt::Display) -> Self {
         Self(Reason::Refused {
             error_type: "ambiguousName",
@@ -117,7 +124,7 @@ impl ControllerError {
     pub fn missing_flags(flags: impl std::fmt::Display) -> Self {
         Self(Reason::Refused {
             error_type: "missingFlags",
-            message: format!("missing {}, use vib setup --namespace=NAMESPACE --repository=ADDRESS --profile=PROFILE", escaped(&flags)),
+            message: format!("missing {}, use vib setup --namespace=NAMESPACE --repository=ADDRESS --profile=PROFILE. If the repository exists only on this computer, use --local-only instead of --repository", escaped(&flags)),
         })
     }
 
@@ -274,6 +281,13 @@ impl ControllerError {
         Self(Reason::Refused {
             error_type: "userInAddress",
             message: "cannot use an address with a user name or a password, use an SSH address or the credential helper of git".to_string(),
+        })
+    }
+
+    pub fn word_as_address() -> Self {
+        Self(Reason::Refused {
+            error_type: "wordAsAddress",
+            message: "invalid address, use an address such as git@github.com:you/your-setup.git, or --local-only if the repository exists only on this computer".to_string(),
         })
     }
 }

@@ -102,6 +102,14 @@ components:
           - get
           - render
           x-env: VIB_KIND
+        localOnly:
+          default: false
+          description: Use a repository that exists only on this computer and has
+            no address
+          type: boolean
+          x-commands:
+          - setup
+          x-env: VIB_LOCAL_ONLY
         name:
           default: ""
           description: Name of the resource. vib describe also accepts the name or

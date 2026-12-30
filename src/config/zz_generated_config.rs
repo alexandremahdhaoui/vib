@@ -321,6 +321,8 @@ struct VibFile {
     handles: Option<String>,
     #[serde(rename = "kind", deserialize_with = "present")]
     kind: Option<String>,
+    #[serde(rename = "localOnly", deserialize_with = "present")]
+    local_only: Option<String>,
     #[serde(rename = "name", deserialize_with = "present")]
     name: Option<String>,
     #[serde(rename = "names", deserialize_with = "present")]
@@ -443,6 +445,10 @@ impl VibFile {
 
         if file.handles.as_ref().is_some_and(String::is_empty) {
             return Err(refuse("entry \"handles\": the value is empty".to_string()));
+        }
+
+        if let Some(raw) = &file.local_only {
+            parse_bool(raw).map_err(|error| refuse(format!("entry \"localOnly\": {error}")))?;
         }
 
         if file.project_dir.as_ref().is_some_and(String::is_empty) {
@@ -1657,6 +1663,8 @@ pub struct VibSetupConfig {
     pub default_namespace: String,
     /// Home directory of the user
     pub home_dir: String,
+    /// Use a repository that exists only on this computer and has no address
+    pub local_only: bool,
     /// Namespace to use
     pub namespace: String,
     /// Name of the profile to use on this machine
@@ -1679,6 +1687,7 @@ impl VibSetupConfig {
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
         known.insert("home-dir", false);
+        known.insert("local-only", true);
         known.insert("namespace", false);
         known.insert("profile", false);
         known.insert("repository", false);
@@ -1743,6 +1752,19 @@ impl VibSetupConfig {
         let raw_default_namespace = match raw_default_namespace {
             Some(v) => v,
             None => "".to_string(),
+        };
+        let from_local_only = Source {
+            key: "localOnly",
+            flag: "local-only",
+            variable: "VIB_LOCAL_ONLY",
+            argument: false,
+        };
+        let raw_local_only: Option<String> = from_local_only
+            .read(&flags)?
+            .or_else(|| file.local_only.clone());
+        let raw_local_only = match raw_local_only {
+            Some(v) => v,
+            None => "false".to_string(),
         };
         let from_namespace = Source {
             key: "namespace",
@@ -1814,6 +1836,8 @@ impl VibSetupConfig {
             data_dir: raw_data_dir,
             default_namespace: raw_default_namespace,
             home_dir: raw_home_dir,
+            local_only: parse_bool(&raw_local_only)
+                .map_err(|error| from_local_only.refuse(&flags, error))?,
             namespace: raw_namespace,
             profile: raw_profile,
             repositories: raw_repositories,
@@ -1825,7 +1849,7 @@ impl VibSetupConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 9] = [
+        let mut pairs: [String; 10] = [
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
             format!(
                 "{}:\"{}\"",
@@ -1833,6 +1857,7 @@ impl VibSetupConfig {
                 json_escape(&self.default_namespace)
             ),
             format!("{}:\"{}\"", "\"homeDir\"", json_escape(&self.home_dir)),
+            format!("{}:{}", "\"localOnly\"", self.local_only),
             format!("{}:\"{}\"", "\"namespace\"", json_escape(&self.namespace)),
             format!("{}:\"{}\"", "\"profile\"", json_escape(&self.profile)),
             format!(
