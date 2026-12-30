@@ -87,6 +87,7 @@ aliases of your team.
 - two profiles, two resolvers or two sets of a repository have the same name
 - a script has no file or no description, or a file in `scripts/NAME` has no entry
 - a file set has no files in `files/NAME`
+- `bash -n` reports a mistake in a function or in an entry of the resolver `plain`
 
 `vib lint` and your editor show an info for each alias, function and variable that the
 profile of a later repository defines again. The info does not change the exit code:

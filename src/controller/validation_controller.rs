@@ -22,15 +22,15 @@ use crate::types::document::Document;
 use crate::types::finding::Finding;
 use crate::types::repository::Repository;
 use crate::types::resource::Resource;
-use crate::types::run::{ReadProgramOutput, ReadTypedDocuments, TypedDocument};
+use crate::types::run::{ProgramOutput, ReadProgramOutput, ReadTypedDocuments, TypedDocument};
 use crate::types::severity::Severity;
 use crate::util::config_text::mistakes_in_config;
 use crate::util::installed_file::source_in;
 use crate::util::resource_mistakes::{
-    defined_names_in, may_define_a_name_of, mistakes_in, repeated_names, sets_with_files_in,
-    unknown_names, DefinedName, Mistake,
+    defined_names_in, invalid_shell_code, may_define_a_name_of, mistakes_in, repeated_names,
+    sets_with_files_in, shell_code_in, unknown_names, DefinedName, Mistake,
 };
-use crate::util::resource_text::{read, Resource as ResourceInText, ResourceText};
+use crate::util::resource_text::{read, Resource as ResourceInText, ResourceText, Word};
 use crate::util::written_resource::{resources_written_in, WrittenResource};
 
 const READ_FILES: &str = r#"[ -d "$1" ] || exit 0
@@ -40,6 +40,10 @@ cd "$1" && find . \( -name '*.yaml' -o -name '*.yml' \) ! -type d -exec sh -c '
 
 const LIST_FILES: &str = r#"[ -d "$1" ] || exit 0
 cd "$1" && find . ! -type d"#;
+
+const FIRST_MISTAKE_OF_EACH_CODE: &str = r#"for code do
+  printf '%s\0' "$(LC_ALL=C bash -O extglob -n -c "$code" 2>&1 | head -n 1)"
+done"#;
 
 #[derive(Clone)]
 struct UsedName<'a> {
@@ -103,6 +107,7 @@ impl ValidationMethods for ValidationControllerImpl {
         }
 
         let mut mistakes = mistakes_in(&own.resources);
+        mistakes.extend(mistakes_of_bash(ports, &own.resources, &mistakes)?);
         mistakes.extend(mistakes_in_files(ports, &input, &own.resources)?);
         mistakes.sort_by_key(|mistake| (mistake.line, mistake.column));
 
@@ -201,6 +206,31 @@ impl UsedName<'_> {
     }
 }
 
+fn mistakes_of_bash(
+    ports: &ValidationPorts,
+    resources: &[ResourceInText],
+    known: &[Mistake],
+) -> Result<Vec<Mistake>, ControllerError> {
+    let codes: Vec<&Word> = shell_code_in(resources)
+        .filter(|code| !known.iter().any(|mistake| mistake.is_at(code)))
+        .collect();
+
+    if codes.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let texts: Vec<&str> = codes.iter().map(|code| code.value.as_str()).collect();
+    let output = output_of_shell(ports, FIRST_MISTAKE_OF_EACH_CODE, &texts)?;
+    let printed = String::from_utf8_lossy(&output.stdout);
+
+    Ok(codes
+        .into_iter()
+        .zip(printed.split('\0'))
+        .filter(|(_, reason)| !reason.is_empty())
+        .map(|(code, reason)| invalid_shell_code(code, reason))
+        .collect())
+}
+
 fn mistakes_in_files(
     ports: &ValidationPorts,
     document: &Document,
@@ -288,18 +318,27 @@ fn texts_of(
     Ok(texts)
 }
 
+fn output_of_shell(
+    ports: &ValidationPorts,
+    script: &str,
+    arguments: &[&str],
+) -> Result<ProgramOutput, ControllerError> {
+    let arguments = ["-c", script, "sh"].iter().chain(arguments);
+
+    Ok(ports
+        .reads
+        .read_output_of_shell_program(ReadProgramOutput {
+            arguments: arguments.map(ToString::to_string).collect(),
+            environment: Vec::new(),
+        })?)
+}
+
 fn printed_by_shell(
     ports: &ValidationPorts,
     script: &str,
     directory: &str,
 ) -> Result<String, ControllerError> {
-    let program = ["-c", script, "sh", directory].map(String::from);
-    let output = ports
-        .reads
-        .read_output_of_shell_program(ReadProgramOutput {
-            arguments: program.to_vec(),
-            environment: Vec::new(),
-        })?;
+    let output = output_of_shell(ports, script, &[directory])?;
 
     if output.exit_code != 0 {
         let reason = String::from_utf8_lossy(&output.stderr);

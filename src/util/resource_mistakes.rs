@@ -274,6 +274,44 @@ pub fn mistakes_in(resources: &[Resource]) -> Vec<Mistake> {
     found
 }
 
+impl Mistake {
+    pub fn is_at(&self, word: &Word) -> bool {
+        (self.line, self.column) == (word.place.line, word.place.column)
+    }
+}
+
+pub fn shell_code_in(resources: &[Resource]) -> impl Iterator<Item = &Word> {
+    resources.iter().flat_map(|resource| {
+        let spec = &resource.spec;
+        let resolver = spec
+            .resolver_ref
+            .as_ref()
+            .filter(|resolver| resolver.is_built_in())
+            .map_or("", |resolver| resolver.name.value.as_str());
+        let entries = spec.key_values.iter().flat_map(|entry| &entry.pairs);
+
+        let codes: Vec<&Word> = match resolver {
+            "function" => entries.map(|(_, body)| body).collect(),
+            "plain" => spec
+                .arbitrary_keys
+                .iter()
+                .chain(entries.map(|(code, _)| code))
+                .collect(),
+            _ => Vec::new(),
+        };
+
+        codes
+    })
+}
+
+pub fn invalid_shell_code(code: &Word, reason: &str) -> Mistake {
+    let reason = reason
+        .find("line ")
+        .map_or(reason, |start| &reason[start..]);
+
+    mistake_at(code, "shell-code", format!("invalid shell code, {reason}"))
+}
+
 fn reserved_name(resource: &Resource) -> Option<Mistake> {
     let name = resource.name.as_ref()?;
     let is_a_kind = KINDS.contains(&name.value.as_str());
