@@ -76,13 +76,10 @@ impl ControllerError {
         })
     }
 
-    pub fn invalid_address(address: impl std::fmt::Display) -> Self {
+    pub fn invalid_address() -> Self {
         Self(Reason::Refused {
             error_type: "invalidAddress",
-            message: format!(
-                "invalid address \"{}\", an address cannot start with -",
-                escaped(&address)
-            ),
+            message: "invalid address, an address cannot start with -".to_string(),
         })
     }
 
@@ -132,6 +129,13 @@ impl ControllerError {
         Self(Reason::Refused {
             error_type: "missingKind",
             message: "missing kind, expected all, docset, expressionset, fileset, profile, resolver or scriptset".to_string(),
+        })
+    }
+
+    pub fn missing_local_repository(namespace: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            error_type: "missingLocalRepository",
+            message: format!("the local repository \"{}\" does not exist. Create it with mkdir -p ~/.local/share/vib/{}/resources, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/{}", escaped(&namespace), escaped(&namespace), escaped(&namespace)),
         })
     }
 

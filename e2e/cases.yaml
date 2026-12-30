@@ -5885,7 +5885,7 @@ setup_explains_how_to_get_a_missing_repository_without_an_address:
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: the repository "private" does not exist. Clone it with git clone ADDRESS ~/.local/share/vib/private, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/private
+      vib: Nothing changed: the local repository "private" does not exist. Create it with mkdir -p ~/.local/share/vib/private/resources, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/private
 sync_installs_the_files_of_a_repository_without_an_address:
   after: setup_writes_the_config_file_and_installs_everything
   files:
@@ -6062,7 +6062,7 @@ setup_refuses_an_address_that_git_would_read_as_an_option:
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: invalid address "--upload-pack=x", an address cannot start with -
+      vib: Nothing changed: invalid address, an address cannot start with -
 setup_makes_the_first_repository_the_default_namespace:
   after: setup_writes_the_config_file_and_installs_everything
   files:

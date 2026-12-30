@@ -196,10 +196,17 @@ fn with_changed_entry(text: &str, present: &WrittenEntry, entry: &Entry) -> Stri
     }
 }
 
-fn without_line_of(text: &str, value: &Spanned<String>) -> String {
+fn without_line_of(text: &str, address: &Spanned<String>) -> String {
+    let place = word(address).place;
+    let has_the_key = |line: &str| {
+        let before_the_value: String = line.chars().take(place.column.saturating_sub(1)).collect();
+
+        before_the_value.contains("address")
+    };
+
     (1..)
         .zip(text.split_inclusive('\n'))
-        .filter(|(number, _)| *number != value.referenced.line())
+        .filter(|(number, line)| *number != place.line || !has_the_key(line))
         .map(|(_, line)| line)
         .collect()
 }
@@ -347,6 +354,8 @@ mod tests {
         for text in [
             "defaultNamespace: a\nrepositories:\n  - address: /b\n    namespace: a\n    profile: one\n",
             "defaultNamespace: a\nrepositories:\n  - {namespace: a, address: /b, profile: one}\n",
+            "defaultNamespace: a\nrepositories:\n  - namespace: a\n    address:\n      /b\n    profile: one\n",
+            "defaultNamespace: a\nrepositories:\n  - namespace: a\n    address: # mine\n      address\n    profile: one\n",
         ] {
             assert_eq!(with_entry(text, &local("a", "one")), None, "{text}");
         }

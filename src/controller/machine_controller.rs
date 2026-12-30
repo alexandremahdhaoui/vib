@@ -383,7 +383,7 @@ fn refuse_an_unsafe_address(address: &str) -> Result<(), ControllerError> {
     let is_an_option_for_git = address.starts_with('-');
 
     if is_an_option_for_git {
-        return Err(ControllerError::invalid_address(address));
+        return Err(ControllerError::invalid_address());
     }
 
     if has_a_user_or_a_password(address) {
@@ -407,12 +407,13 @@ fn refuse_a_missing_repository(
         path: format!("{}/resources", entry.namespace),
     });
 
-    match resources.map_err(during(entry))? {
-        Some(_) => Ok(()),
-        None => Err(ControllerError::missing_repository(
+    match (resources.map_err(during(entry))?, &entry.address) {
+        (Some(_), _) => Ok(()),
+        (None, Some(address)) => Err(ControllerError::missing_repository(
             &entry.namespace,
-            entry.address.as_deref().unwrap_or("ADDRESS"),
+            address,
         )),
+        (None, None) => Err(ControllerError::missing_local_repository(&entry.namespace)),
     }
 }
 

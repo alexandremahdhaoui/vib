@@ -205,7 +205,7 @@ errors:
   fileOfAnotherKind:
     message: cannot use a file name with the {kind} "{name}", only a doc set, a file set or a script set contains files
   invalidAddress:
-    message: invalid address "{address}", an address cannot start with -
+    message: invalid address, an address cannot start with -
   invalidFile:
     message: invalid file {mistake}
   invalidPattern:
@@ -218,6 +218,8 @@ errors:
     message: missing kind, expected all, docset, expressionset, fileset, profile, resolver or scriptset
   missingName:
     message: missing name of the {kind}, use vib render {kind} NAME
+  missingLocalRepository:
+    message: the local repository "{namespace}" does not exist. Create it with mkdir -p ~/.local/share/vib/{namespace}/resources, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/{namespace}
   missingRepository:
     message: the repository "{namespace}" does not exist. Clone it with git clone {address} ~/.local/share/vib/{namespace}, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/{namespace}
   missingNameToDescribe:
