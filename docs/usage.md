@@ -54,7 +54,7 @@ repositories:
 |---|---|
 | `defaultNamespace` | Namespace to use if you do not set `--namespace` |
 | `repositories` | The repositories that vib reads. vib ignores all other directories |
-| `namespace` | Name of the directory in `~/.local/share/vib` that contains the repository |
+| `namespace` | Name of the directory in `~/.local/share/vib` that contains the repository. Use at least two lowercase letters and digits, with single dashes between words, for example `team-a` |
 | `address` | Address of the Git repository. Leave the key out for a repository that exists only on this machine. No command uses it yet |
 | `profile` | Name of the profile to use from this repository |
 
@@ -177,7 +177,8 @@ A new shell loads only these files and does not start vib, so a new alias works 
 If one entry contains a mistake, all files stay as they are, and new shells still work.
 
 A function can use an extended pattern such as `!(a)` only after the command
-`shopt -s extglob`. Add this command as an entry of the resolver `plain` to an earlier set.
+`shopt -s extglob`. Add this command as an entry of the resolver `plain` to an earlier set
+of the same profile. `vib lint` and `vib sync` report a pattern without this command.
 
 If you open an installed file with this comment, your editor shows a warning with the
 command that opens the source, for example `vib edit common morning`.

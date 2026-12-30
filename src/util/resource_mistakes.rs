@@ -13,9 +13,11 @@
 // limitations under the License.
 
 use std::collections::{BTreeSet, HashSet};
+use std::slice::from_ref;
 
 use rust_lsp_common::types::document::Place;
 
+use super::bash_mistakes::turns_on_extglob;
 use super::near_word::suggestion;
 use super::resource_text::{Entry, Reference, Resource, Spec, Template, Word};
 use super::shell_text::{double_quoted, filled_template, open_function_body};
@@ -289,17 +291,16 @@ impl Mistake {
 
 pub fn shell_code_in(resources: &[Resource]) -> impl Iterator<Item = &Word> {
     resources.iter().flat_map(|resource| {
-        let spec = &resource.spec;
-        let resolver = spec
-            .resolver_ref
-            .as_ref()
-            .filter(|resolver| resolver.is_built_in())
-            .map_or("", |resolver| resolver.name.value.as_str());
-        let entries = spec.key_values.iter().flat_map(|entry| &entry.pairs);
+        let entries = resource
+            .spec
+            .key_values
+            .iter()
+            .flat_map(|entry| &entry.pairs);
 
-        let codes: Vec<&Word> = match resolver {
+        let codes: Vec<&Word> = match built_in_resolver_of(resource) {
             "function" => entries.map(|(_, body)| body).collect(),
-            "plain" => spec
+            "plain" => resource
+                .spec
                 .arbitrary_keys
                 .iter()
                 .chain(entries.map(|(code, _)| code))
@@ -309,6 +310,61 @@ pub fn shell_code_in(resources: &[Resource]) -> impl Iterator<Item = &Word> {
 
         codes
     })
+}
+
+fn built_in_resolver_of(resource: &Resource) -> &str {
+    resource
+        .spec
+        .resolver_ref
+        .as_ref()
+        .filter(|resolver| resolver.is_built_in())
+        .map_or("", |resolver| resolver.name.value.as_str())
+}
+
+pub fn shell_code_after_extglob<'a>(own: &'a [Resource], all: &[Resource]) -> Vec<&'a Word> {
+    let mut found = Vec::new();
+
+    for resource in own {
+        let mut is_on = every_profile_turns_on_extglob_before(resource, all);
+
+        for code in shell_code_in(from_ref(resource)) {
+            if is_on {
+                found.push(code);
+            }
+
+            is_on |= command_turns_on_extglob(resource, code);
+        }
+    }
+
+    found
+}
+
+fn every_profile_turns_on_extglob_before(set: &Resource, all: &[Resource]) -> bool {
+    let name_of = |resource: &Resource| resource.name.as_ref().map(|name| name.value.clone());
+    let turns_it_on = |name: &str| {
+        all.iter()
+            .filter(|other| name_of(other).as_deref() == Some(name))
+            .any(|other| {
+                shell_code_in(from_ref(other)).any(|code| command_turns_on_extglob(other, code))
+            })
+    };
+    let Some(name) = name_of(set) else {
+        return false;
+    };
+
+    all.iter()
+        .filter(|profile| profile.kind == "Profile")
+        .filter_map(|profile| {
+            let refs = &profile.spec.refs;
+            let position = refs.iter().position(|used| used.name.value == name)?;
+
+            Some(&refs[..position])
+        })
+        .all(|earlier| earlier.iter().any(|used| turns_it_on(&used.name.value)))
+}
+
+fn command_turns_on_extglob(resource: &Resource, code: &Word) -> bool {
+    built_in_resolver_of(resource) == "plain" && turns_on_extglob(&code.value)
 }
 
 pub fn invalid_shell_code(code: &Word, reason: &str) -> Mistake {

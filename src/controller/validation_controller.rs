@@ -25,12 +25,16 @@ use crate::types::repository::Repository;
 use crate::types::resource::Resource;
 use crate::types::run::{ProgramOutput, ReadProgramOutput, ReadTypedDocuments, TypedDocument};
 use crate::types::severity::Severity;
-use crate::util::bash_mistakes::{mistakes_printed_by, FIRST_MISTAKE_OF_EACH_CODE, WITH_EXTGLOB};
+use crate::util::bash_mistakes::{
+    mistakes_printed_by, ADVICE_FOR_EXTGLOB, FIRST_MISTAKE_OF_EACH_CODE, WITHOUT_EXTGLOB,
+    WITH_EXTGLOB,
+};
 use crate::util::config_text::mistakes_in_config;
 use crate::util::installed_file::source_in;
 use crate::util::resource_mistakes::{
     defined_names_in, invalid_shell_code, may_define_a_name_of, mistakes_in, repeated_names,
-    sets_with_files_in, shell_code_in, unknown_names, DefinedName, Mistake,
+    sets_with_files_in, shell_code_after_extglob, shell_code_in, unknown_names, DefinedName,
+    Mistake,
 };
 use crate::util::resource_text::{read, Resource as ResourceInText, ResourceText, Word};
 use crate::util::written_resource::{resources_written_in, WrittenResource};
@@ -105,7 +109,7 @@ impl ValidationMethods for ValidationControllerImpl {
         }
 
         let mut mistakes = mistakes_in(&own.resources);
-        mistakes.extend(mistakes_of_bash(ports, &own.resources, &mistakes)?);
+        mistakes.extend(mistakes_of_bash(ports, &input, &own.resources, &mistakes)?);
         mistakes.extend(mistakes_in_files(ports, &input, &own.resources)?);
         mistakes.sort_by_key(|mistake| (mistake.line, mistake.column));
 
@@ -206,18 +210,55 @@ impl UsedName<'_> {
 
 fn mistakes_of_bash(
     ports: &ValidationPorts,
+    document: &Document,
     resources: &[ResourceInText],
     known: &[Mistake],
 ) -> Result<Vec<Mistake>, ControllerError> {
     let codes: Vec<&Word> = shell_code_in(resources)
         .filter(|code| !known.iter().any(|mistake| mistake.is_at(code)))
         .collect();
+    let broken = broken_codes(ports, WITHOUT_EXTGLOB, codes)?;
 
+    if broken.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let codes = broken.iter().map(|(code, _)| *code).collect();
+    let broken_with_extglob = broken_codes(ports, WITH_EXTGLOB, codes)?;
+    let after_extglob =
+        shell_code_after_extglob(resources, &resources_of_repository(ports, document)?);
+
+    Ok(broken
+        .iter()
+        .filter_map(|(code, reason)| {
+            let with_extglob = broken_with_extglob.iter().find(|(other, _)| other == code);
+
+            match with_extglob {
+                Some((_, reason)) if after_extglob.contains(code) => {
+                    Some(invalid_shell_code(code, reason))
+                }
+                None if after_extglob.contains(code) => None,
+                Some(_) => Some(invalid_shell_code(code, reason)),
+                None => {
+                    let reason = format!("{reason}{ADVICE_FOR_EXTGLOB}");
+
+                    Some(invalid_shell_code(code, &reason))
+                }
+            }
+        })
+        .collect())
+}
+
+fn broken_codes<'a>(
+    ports: &ValidationPorts,
+    options: &str,
+    codes: Vec<&'a Word>,
+) -> Result<Vec<(&'a Word, String)>, ControllerError> {
     if codes.is_empty() {
         return Ok(Vec::new());
     }
 
-    let texts: Vec<&str> = iter::once(WITH_EXTGLOB)
+    let texts: Vec<&str> = iter::once(options)
         .chain(codes.iter().map(|code| code.value.as_str()))
         .collect();
     let output = output_of_shell(ports, FIRST_MISTAKE_OF_EACH_CODE, &texts)?;
@@ -225,7 +266,23 @@ fn mistakes_of_bash(
     Ok(codes
         .into_iter()
         .zip(mistakes_printed_by(&output.stdout))
-        .filter_map(|(code, reason)| Some(invalid_shell_code(code, &reason?)))
+        .filter_map(|(code, reason)| Some((code, reason?)))
+        .collect())
+}
+
+fn resources_of_repository(
+    ports: &ValidationPorts,
+    document: &Document,
+) -> Result<Vec<ResourceInText>, ControllerError> {
+    let Some((repository, file)) = document.path.rsplit_once("/resources/") else {
+        return Ok(read(&document.text).resources);
+    };
+    let mut texts = texts_of(ports, repository)?;
+    texts.insert(format!("resources/{file}"), document.text.clone());
+
+    Ok(texts
+        .values()
+        .flat_map(|text| read(text).resources)
         .collect())
 }
 

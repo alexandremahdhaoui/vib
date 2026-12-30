@@ -16,6 +16,8 @@ pub const WITH_EXTGLOB: &str = "-O extglob";
 
 pub const WITHOUT_EXTGLOB: &str = "";
 
+pub const ADVICE_FOR_EXTGLOB: &str = ". A pattern such as !(a) works only after shopt -s extglob, add this command as a plain entry to an earlier set of the profile";
+
 pub const FIRST_MISTAKE_OF_EACH_CODE: &str = r#"options=$1
 shift
 for code do

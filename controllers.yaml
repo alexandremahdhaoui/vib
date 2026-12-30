@@ -208,6 +208,8 @@ errors:
     message: invalid address, an address cannot start with -
   invalidFile:
     message: invalid file {mistake}
+  invalidNamespace:
+    message: invalid namespace "{namespace}", expected a name such as team-a that matches the pattern ^[a-z][a-z0-9]+(-[a-z0-9]+)*$
   invalidPattern:
     message: invalid regular expression "{pattern}", {reason}
   missingDefaultNamespace:

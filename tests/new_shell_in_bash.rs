@@ -265,9 +265,34 @@ cat >> .local/share/vib/private/resources/plain.yaml <<'EOF'
     home.run(&format!(
         "echo '    - later: echo !(private|both).yaml' >> {FUNCTIONS}"
     ));
+    let lint = || home.vib(&["lint", ".local/share/vib"]);
+    let place = "private/resources/functions.yaml";
+    let reason = "line 1: syntax error near unexpected token `('. A pattern such as !(a) works only after shopt -s extglob, add this command as a plain entry to an earlier set of the profile\n";
+    assert_eq!(
+        with_entries("    - echo a\n"),
+        (
+            Some(1),
+            format!("vib: Nothing changed: invalid file {place}: entry \"later\": {reason}")
+        )
+    );
+    assert_eq!(
+        lint(),
+        (
+            Some(1),
+            format!("~/.local/share/vib/{place}:11:14: invalid shell code, {reason}")
+        )
+    );
+
     let (code, printed) = with_entries("    - shopt -s extglob\n");
     assert_eq!(code, Some(0), "{printed}");
     assert_eq!(home.new_shell(), "hello team\n");
+    assert_eq!(lint(), (Some(0), String::new()));
+
+    home.run(
+        "sed -i -e '/name: plain/d' -e '$a\\    - name: plain' .local/share/vib/private/resources/laptop.yaml",
+    );
+    assert_eq!(home.vib(&["sync"]).0, Some(1));
+    assert_eq!(lint().0, Some(1));
 }
 
 #[test]
@@ -302,6 +327,39 @@ fn sync_refuses_an_alias_with_the_name_of_a_keyword_or_of_the_command_alias() {
         );
         assert_eq!(home.run(GENERATED), generated);
     }
+}
+
+#[test]
+fn every_command_refuses_a_namespace_with_a_line_break() {
+    let home = Home::new("namespace");
+    let generated = home.run(GENERATED);
+    home.run(
+        "sed -i 's/namespace: team/namespace: \"team\\\\necho broken\"/' .config/vib/config.yaml
+mv .local/share/vib/team $'.local/share/vib/team\\necho broken'",
+    );
+
+    for command in [
+        "describe hello",
+        "diff",
+        "edit functions",
+        "get all",
+        "grep hello",
+        "render",
+        "render profile laptop",
+        "setup --profile=laptop",
+        "sync --force",
+    ] {
+        let arguments: Vec<&str> = command.split(' ').collect();
+        let (code, printed) = home.vib(&arguments);
+
+        assert_eq!(code, Some(1), "{command}: {printed}");
+        assert!(
+            printed.contains(r#"invalid namespace "team\necho broken""#),
+            "{command}: {printed}"
+        );
+    }
+
+    assert_eq!(home.run(GENERATED), generated);
 }
 
 #[test]

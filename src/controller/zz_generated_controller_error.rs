@@ -90,6 +90,13 @@ impl ControllerError {
         })
     }
 
+    pub fn invalid_namespace(namespace: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            error_type: "invalidNamespace",
+            message: format!("invalid namespace \"{}\", expected a name such as team-a that matches the pattern ^[a-z][a-z0-9]+(-[a-z0-9]+)*$", escaped(&namespace)),
+        })
+    }
+
     pub fn invalid_pattern(
         pattern: impl std::fmt::Display,
         reason: impl std::fmt::Display,

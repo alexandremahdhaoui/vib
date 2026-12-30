@@ -16,7 +16,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::iter::successors;
 
-use super::resource_controller::{chosen, text_of as text_of_code, ShellCode, Store};
+use super::resource_controller::{
+    chosen, refuse_an_invalid_namespace, text_of as text_of_code, ShellCode, Store,
+};
 use crate::controller::{ControllerError, MachineControllerImpl, MachineMethods, MachinePorts};
 use crate::port::failure::Cause;
 use crate::types::choices::Choices;
@@ -33,8 +35,8 @@ use crate::types::run::{
 use crate::types::script_set::ScriptSet;
 use crate::types::text::Text;
 use crate::util::bash_mistakes::{
-    mistakes_printed_by, FIRST_MISTAKE_OF_ALL_CODES_TOGETHER, FIRST_MISTAKE_OF_EACH_CODE,
-    WITHOUT_EXTGLOB, WITH_EXTGLOB,
+    mistakes_printed_by, ADVICE_FOR_EXTGLOB, FIRST_MISTAKE_OF_ALL_CODES_TOGETHER,
+    FIRST_MISTAKE_OF_EACH_CODE, WITHOUT_EXTGLOB, WITH_EXTGLOB,
 };
 use crate::util::config_text::{
     entries_in, has_a_user_or_a_password, mistakes_in_config, with_entry, Entry,
@@ -44,7 +46,6 @@ use crate::util::installed_file::{
     installed_file, installed_script, without_dots, InstalledFile, Origin, SourceFile,
 };
 use crate::util::shell_block::{has_no_block, with_block, without_block, Edit, MissingMark};
-use crate::util::shell_text::argument;
 
 const CONFIG_FILE: &str = ".config/vib/config.yaml";
 
@@ -91,6 +92,8 @@ impl MachineMethods for MachineControllerImpl {
         if input.name.is_empty() {
             return Err(ControllerError::missing_name_to_describe());
         }
+
+        refuse_an_invalid_namespace(&input.repositories)?;
 
         if !input.namespace.is_empty() || input.repositories.is_empty() {
             chosen(&input.namespace, "", &input.repositories)?;
@@ -148,6 +151,7 @@ impl MachineMethods for MachineControllerImpl {
 
         let entry = chosen_entry(&input)?;
 
+        refuse_an_invalid_namespace(std::slice::from_ref(&entry))?;
         refuse_an_unsafe_address(&input.repository)?;
         change_config(ports, &input, &entry, changes)?;
         refuse_a_missing_repository(ports, &entry)?;
@@ -180,6 +184,8 @@ impl MachineMethods for MachineControllerImpl {
         if input.repositories.is_empty() {
             return Err(ControllerError::no_repositories());
         }
+
+        refuse_an_invalid_namespace(&input.repositories)?;
 
         if !input.default_namespace.is_empty() {
             chosen("", &input.default_namespace, &input.repositories)?;
@@ -525,16 +531,11 @@ fn refuse_invalid_shell_code(
     ports: &MachinePorts,
     code_of_repositories: &[(&Repository, Vec<ShellCode>)],
 ) -> Result<(), ControllerError> {
-    let mut has_extglob = false;
-
     for (repository, codes) in code_of_repositories {
         let namespace = &repository.namespace;
-        let turned_on = codes.iter().position(ShellCode::turns_on_extglob);
-        let (without, with) = if has_extglob {
-            codes.split_at(0)
-        } else {
-            codes.split_at(turned_on.map_or(codes.len(), |position| position + 1))
-        };
+        let turned_on = codes.iter().position(|code| code.turns_on_extglob);
+        let (without, with) =
+            codes.split_at(turned_on.map_or(codes.len(), |position| position + 1));
 
         refuse_invalid_codes(ports, namespace, WITHOUT_EXTGLOB, 0, without)?;
         refuse_invalid_codes(
@@ -544,7 +545,6 @@ fn refuse_invalid_shell_code(
             text_of_code(without).lines().count(),
             with,
         )?;
-        has_extglob |= turned_on.is_some();
     }
 
     Ok(())
@@ -561,7 +561,7 @@ fn refuse_invalid_codes(
         return Ok(());
     }
 
-    let mistakes_in = |script: &str, texts: Vec<String>, answers: usize| {
+    let mistakes_in = |script: &str, options: &str, texts: Vec<String>, answers: usize| {
         let program = ["-c", script, "sh", options].map(String::from);
         let output = ports
             .reads
@@ -581,26 +581,35 @@ fn refuse_invalid_codes(
     let empty_lines = vec![String::new(); earlier_lines];
     let texts = codes.iter().map(|code| code.text.clone());
     let all = empty_lines.into_iter().chain(texts).collect();
-    let together = mistakes_in(FIRST_MISTAKE_OF_ALL_CODES_TOGETHER, all, 1)?;
+    let together = mistakes_in(FIRST_MISTAKE_OF_ALL_CODES_TOGETHER, options, all, 1)?;
 
     let Some(Some(reason)) = together.into_iter().next() else {
         return Ok(());
     };
 
     let each = codes.iter().map(|code| code.written.clone()).collect();
-    let mistakes = mistakes_in(FIRST_MISTAKE_OF_EACH_CODE, each, codes.len())?;
+    let mistakes = mistakes_in(FIRST_MISTAKE_OF_EACH_CODE, options, each, codes.len())?;
     let first = codes
         .iter()
         .zip(mistakes)
-        .find_map(|(code, reason)| Some(format!("{}: {}", code.entry, reason?)));
+        .find_map(|(code, reason)| Some((code, reason?)));
 
-    Err(ControllerError::invalid_file(first.unwrap_or_else(|| {
-        format!(
-            "{}: two entries do not work together, {reason}. Run vib render --namespace={} to see this line",
-            source_of(namespace),
-            argument(namespace)
-        )
-    })))
+    let Some((code, reason)) = first else {
+        return Err(ControllerError::invalid_file(format!(
+            "{}: two entries do not work together, {reason}. Run vib render --namespace={namespace} to see this line",
+            source_of(namespace)
+        )));
+    };
+
+    let written = vec![code.written.clone()];
+    let with_extglob = mistakes_in(FIRST_MISTAKE_OF_EACH_CODE, WITH_EXTGLOB, written, 1)?;
+    let is_a_pattern = with_extglob == [None];
+    let hint = if is_a_pattern { ADVICE_FOR_EXTGLOB } else { "" };
+
+    Err(ControllerError::invalid_file(format!(
+        "{}: {reason}{hint}",
+        code.entry
+    )))
 }
 
 fn refuse_a_file_below_a_file(

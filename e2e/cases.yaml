@@ -6257,6 +6257,32 @@ setup_refuses_an_address_that_git_would_read_as_an_option:
     exit: 1
     stderr: |
       vib: Nothing changed: invalid address, an address cannot start with -
+setup_refuses_a_namespace_that_is_no_plain_name:
+  run:
+    - setup
+    - --namespace=Team A
+    - --repository=git@github.com:team/setup.git
+    - --profile=laptop
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: invalid namespace "Team A", expected a name such as team-a that matches the pattern ^[a-z][a-z0-9]+(-[a-z0-9]+)*$
+lint_finds_a_namespace_that_is_no_plain_name:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      repositories:
+        - namespace: private
+          profile: laptop
+        - namespace: "team\necho broken"
+          profile: linux
+  run:
+    - lint
+    - "{homeDir}/.config/vib"
+  expect:
+    exit: 1
+    stdout: |
+      {homeDir}/.config/vib/config.yaml:5:16: invalid namespace "team\necho broken", expected a name such as team-a that matches the pattern ^[a-z][a-z0-9]+(-[a-z0-9]+)*$
 setup_makes_the_first_repository_the_default_namespace:
   after: setup_writes_the_config_file_and_installs_everything
   files:

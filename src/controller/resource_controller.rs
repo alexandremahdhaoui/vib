@@ -33,6 +33,7 @@ use crate::types::search::Search;
 use crate::types::selection::Selection;
 use crate::types::text::Text;
 use crate::util::bash_mistakes::turns_on_extglob;
+use crate::util::config_text::is_a_namespace;
 use crate::util::near_word::suggestion;
 use crate::util::resource_mistakes::{mistakes_in, BUILT_IN_RESOLVERS, SYSTEM_NAMESPACE};
 use crate::util::resource_text::{read, ResourceText};
@@ -62,14 +63,7 @@ pub(super) struct ShellCode {
     pub(super) entry: String,
     pub(super) text: String,
     pub(super) written: String,
-}
-
-impl ShellCode {
-    pub(super) fn turns_on_extglob(&self) -> bool {
-        let runs_at_the_start_of_a_shell = self.text == self.written;
-
-        runs_at_the_start_of_a_shell && turns_on_extglob(&self.text)
-    }
+    pub(super) turns_on_extglob: bool,
 }
 
 struct Form<'a> {
@@ -233,6 +227,8 @@ impl ResourceControllerImpl {
         ports: &ResourcePorts,
         input: &Selection,
     ) -> Result<Text, ControllerError> {
+        refuse_an_invalid_namespace(&input.repositories)?;
+
         if input.repositories.is_empty() || !input.namespace.is_empty() {
             chosen(&input.namespace, "", &input.repositories)?;
         }
@@ -489,7 +485,8 @@ impl Store {
         let form = self.form_of(resolver, path)?;
         let is_built_in = resolver.namespace.as_deref() == Some(SYSTEM_NAMESPACE);
         let is_function = is_built_in && resolver.name == "function";
-        let name_is_code_that_may_contain_a_secret = is_built_in && resolver.name == "plain";
+        let is_plain = is_built_in && resolver.name == "plain";
+        let name_is_code_that_may_contain_a_secret = is_plain;
 
         (1..)
             .zip(entries_of(set))
@@ -505,6 +502,7 @@ impl Store {
                 let written = if is_function { value } else { &text }.to_string();
 
                 Ok(ShellCode {
+                    turns_on_extglob: is_plain && turns_on_extglob(&text),
                     entry,
                     text,
                     written,
@@ -649,11 +647,28 @@ fn resource_to_edit(
     }
 }
 
+pub(super) fn refuse_an_invalid_namespace(
+    repositories: &[Repository],
+) -> Result<(), ControllerError> {
+    let invalid = repositories
+        .iter()
+        .find(|repository| !is_a_namespace(&repository.namespace));
+
+    match invalid {
+        Some(repository) => Err(ControllerError::invalid_namespace(
+            repository.namespace.escape_debug(),
+        )),
+        None => Ok(()),
+    }
+}
+
 pub(super) fn chosen<'a>(
     namespace: &'a str,
     default_namespace: &'a str,
     repositories: &[Repository],
 ) -> Result<&'a str, ControllerError> {
+    refuse_an_invalid_namespace(repositories)?;
+
     let wanted = if namespace.is_empty() {
         default_namespace
     } else {

@@ -12,12 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use regex::Regex;
 use rust_lsp_common::types::document::Place;
 use serde::Deserialize;
 use serde_saphyr::{Location, Spanned};
 
 use super::resource_mistakes::{mistake_at, Mistake};
 use super::resource_text::Word;
+
+const PATTERN_OF_NAMES: &str = "^[a-z][a-z0-9]+(-[a-z0-9]+)*$";
 
 const USER_IN_ADDRESS: &str = "cannot use an address with a user name or a password, use an SSH address or the credential helper of git";
 
@@ -99,14 +102,34 @@ pub fn mistakes_in_config(text: &str) -> Vec<Mistake> {
 
     repositories
         .iter()
-        .filter_map(|entry| entry.address.as_ref())
-        .filter(|address| has_a_user_or_a_password(&address.value))
-        .map(|address| {
-            let message = USER_IN_ADDRESS.to_string();
+        .flat_map(|entry| {
+            let namespace = Some(&entry.namespace)
+                .filter(|namespace| !is_a_namespace(&namespace.value))
+                .map(|namespace| {
+                    let message = format!(
+                        "invalid namespace \"{}\", expected a name such as team-a that matches the pattern {PATTERN_OF_NAMES}",
+                        namespace.value.escape_debug()
+                    );
 
-            mistake_at(&word(address), "user-in-address", message)
+                    mistake_at(&word(namespace), "namespace-name", message)
+                });
+            let address = entry
+                .address
+                .as_ref()
+                .filter(|address| has_a_user_or_a_password(&address.value))
+                .map(|address| {
+                    let message = USER_IN_ADDRESS.to_string();
+
+                    mistake_at(&word(address), "user-in-address", message)
+                });
+
+            namespace.into_iter().chain(address)
         })
         .collect()
+}
+
+pub fn is_a_namespace(name: &str) -> bool {
+    Regex::new(PATTERN_OF_NAMES).is_ok_and(|pattern| pattern.is_match(name))
 }
 
 fn word(written: &Spanned<String>) -> Word {
@@ -336,7 +359,10 @@ mod tests {
                 "{text}  - namespace: c\n    address: /c\n    profile: one\n"
             ))
         );
-        assert_eq!(mistakes_in_config(text), vec![]);
+        assert_eq!(
+            mistakes_in_config("repositories:\n  - namespace: team-a\n    profile: one\n"),
+            vec![]
+        );
     }
 
     #[test]

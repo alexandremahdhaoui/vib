@@ -21,7 +21,7 @@ pub struct ResourceText {
     pub syntax_mistake: Option<SyntaxError>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Word {
     pub value: String,
     pub place: Place,
