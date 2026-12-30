@@ -89,7 +89,8 @@ aliases of your team.
 - a script has no file or no description, or a file in `scripts/NAME` has no entry
 - a file set has no files in `files/NAME`
 - `bash -n` reports a mistake in a function or in an entry of the resolver `plain`
-- an alias has the name of a bash keyword such as `if`, or the name `alias`
+- an alias has the name of a bash keyword such as `if`
+- an alias or a function has the name `alias`
 
 `vib lint` and your editor show an info for each alias, function and variable that the
 profile of a later repository defines again. The info does not change the exit code:

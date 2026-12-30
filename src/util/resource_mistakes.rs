@@ -492,10 +492,10 @@ fn wrong_entry(resolver: &str, name: &Word, value: Option<&Word>) -> Option<Mist
             "reserved-name",
             format!("cannot use the alias name \"{written}\", because it is a keyword of bash"),
         )),
-        "alias" if written == "alias" => Some(mistake_at(
+        "alias" | "function" if written == "alias" => Some(mistake_at(
             name,
             "reserved-name",
-            "cannot use the alias name \"alias\", because it would hide the command that defines the next aliases".to_string(),
+            format!("cannot use the {resolver} name \"alias\", because it would hide the command that defines the next aliases"),
         )),
         "alias" | "function" if !is_command_name(written) => Some(mistake_at(
             name,
@@ -748,6 +748,10 @@ mod tests {
             (
                 set("alias", "  keyValues:\n    - alias: echo\n"),
                 "7:7-12 reserved-name: cannot use the alias name \"alias\", because it would hide the command that defines the next aliases",
+            ),
+            (
+                set("function", "  keyValues:\n    - alias: echo\n"),
+                "7:7-12 reserved-name: cannot use the function name \"alias\", because it would hide the command that defines the next aliases",
             ),
             (
                 set("alias", "  keyValues:\n    - x;echo hi: echo\n"),
