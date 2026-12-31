@@ -274,6 +274,12 @@ and prints the lost lines.
 Your repositories in `~/.local/share/vib` stay. `vib uninstall` makes no commit and uses no
 network. An open shell keeps its aliases until you close it.
 
+`vib uninstall` also removes a file that you had before vib, if the file had the same content
+as the file in your repository when vib installed it. The copy in your repository stays.
+
+`vib uninstall` removes `~/.local/bin/vib` even if you start vib from another directory. The
+program in the other directory stays.
+
 `vib uninstall --namespace=NAME` works only if your config file has no other repository,
 because `vib uninstall` removes the files of all repositories.
 
