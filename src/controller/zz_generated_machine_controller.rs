@@ -17,6 +17,7 @@
 use crate::controller::ControllerError;
 use crate::types::choices::Choices;
 use crate::types::described_name::DescribedName;
+use crate::types::installation::Installation;
 use crate::types::machine_config::MachineConfig;
 use crate::types::machine_ports::MachineChanges;
 use crate::types::new_resources::NewResources;
@@ -40,6 +41,11 @@ pub trait MachineController: Send + Sync {
     fn sync(
         &self,
         input: MachineConfig,
+        changes: &mut MachineChanges,
+    ) -> Result<(), ControllerError>;
+    fn uninstall(
+        &self,
+        input: Installation,
         changes: &mut MachineChanges,
     ) -> Result<(), ControllerError>;
 }

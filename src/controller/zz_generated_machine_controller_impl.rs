@@ -25,6 +25,7 @@ use crate::port::run::Run;
 use crate::port::secrets::Secrets;
 use crate::types::choices::Choices;
 use crate::types::described_name::DescribedName;
+use crate::types::installation::Installation;
 use crate::types::machine_config::MachineConfig;
 use crate::types::machine_ports::MachineChanges;
 use crate::types::machine_ports::MachineSettings;
@@ -62,6 +63,12 @@ pub trait MachineMethods {
         &self,
         ports: &MachinePorts,
         input: MachineConfig,
+        changes: &mut MachineChanges,
+    ) -> Result<(), ControllerError>;
+    fn uninstall(
+        &self,
+        ports: &MachinePorts,
+        input: Installation,
         changes: &mut MachineChanges,
     ) -> Result<(), ControllerError>;
 }
@@ -124,6 +131,14 @@ impl MachineController for MachineControllerWithPorts {
         changes: &mut MachineChanges,
     ) -> Result<(), ControllerError> {
         self.call(|ports| MachineMethods::sync(&MachineControllerImpl, ports, input, changes))
+    }
+
+    fn uninstall(
+        &self,
+        input: Installation,
+        changes: &mut MachineChanges,
+    ) -> Result<(), ControllerError> {
+        self.call(|ports| MachineMethods::uninstall(&MachineControllerImpl, ports, input, changes))
     }
 }
 
@@ -249,6 +264,38 @@ impl ChangesController<MachineConfig> for MachineSyncChangesImpl {
 
         self.controller
             .sync(input.clone(), &mut list)
+            .map_err(ChangesError::refused)?;
+
+        changes_run::check(&*self.run, list.into_list())
+    }
+}
+
+pub struct MachineUninstallChangesImpl {
+    controller: Arc<dyn MachineController>,
+    run: Arc<dyn Run>,
+    settings: MachineSettings,
+}
+
+impl MachineUninstallChangesImpl {
+    pub fn new(
+        controller: Arc<dyn MachineController>,
+        run: Arc<dyn Run>,
+        settings: MachineSettings,
+    ) -> Self {
+        Self {
+            controller,
+            run,
+            settings,
+        }
+    }
+}
+
+impl ChangesController<Installation> for MachineUninstallChangesImpl {
+    fn check(&self, input: &Installation) -> Result<Box<dyn CheckedChanges>, ChangesError> {
+        let mut list = MachineChanges::new(&self.settings);
+
+        self.controller
+            .uninstall(input.clone(), &mut list)
             .map_err(ChangesError::refused)?;
 
         changes_run::check(&*self.run, list.into_list())

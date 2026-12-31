@@ -40,6 +40,7 @@ pub mod zz_generated_read_file;
 pub mod zz_generated_read_files;
 pub mod zz_generated_read_program_output;
 pub mod zz_generated_read_typed_documents;
+pub mod zz_generated_remove_file;
 pub mod zz_generated_remove_other_managed_files;
 pub mod zz_generated_resource_reads_system;
 pub mod zz_generated_run_documents;
@@ -95,6 +96,8 @@ pub use zz_generated_read_files as read_files;
 pub use zz_generated_read_program_output as read_program_output;
 
 pub use zz_generated_read_typed_documents as read_typed_documents;
+
+pub use zz_generated_remove_file as remove_file;
 
 pub use zz_generated_remove_other_managed_files as remove_other_managed_files;
 

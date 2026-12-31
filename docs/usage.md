@@ -2,7 +2,7 @@
 
 ## Commands
 
-Only `vib apply`, `vib edit`, `vib restore`, `vib setup` and `vib sync` change files. All of
+Only `vib apply`, `vib edit`, `vib restore`, `vib setup`, `vib sync` and `vib uninstall` change files. All of
 them except `vib edit` show all changes and ask first. `vib edit` starts the editor from the variable `VISUAL` or `EDITOR`, or `vi` if
 you set neither.
 
@@ -26,6 +26,7 @@ you set neither.
 | `vib restore COMMIT PATH...` | Bring back only some files or directories, for example `vib restore 519c663 scripts/common` |
 | `vib edit NAME` | Open the YAML file of a resource in your editor and report invalid resources afterwards |
 | `vib edit NAME FILE` | Open one file of a script set, file set or doc set, for example `vib edit common morning` |
+| `vib uninstall` | Remove the installed files, the vib block in your shell file, the config file and the program. Your repositories stay |
 
 `vib describe` reads a text with a slash as a path from the current directory. A text
 without a slash is the name of a resource or of an installed file.
@@ -228,7 +229,7 @@ If you move a file from one repository to another and the new repository has a m
 `vib sync --force` removes the installed file. The next `vib sync` after the repair installs
 the file again.
 
-vib stores a list of its installed files in `~/.local/state/vib`. It never overwrites
+vib stores a list of its installed files in `~/.local/state/vib`. `vib sync` never overwrites
 or deletes any other file.
 
 `vib sync` also installs the shell code of your expression sets:
@@ -259,6 +260,32 @@ If you edited the vib block in your shell file, `vib sync` prints an error for e
 edited line and shows which lines get lost. Answer `n` to change nothing, and move your
 lines outside of the block. `vib sync --force` overwrites the block without a question
 and prints the lost lines.
+
+## Uninstall
+
+`vib uninstall` shows a list and asks before it removes these files:
+
+- the vib block in `~/.bash_profile`, `~/.bashrc`, `~/.zshrc` and the `shellFile` of your profile
+- every file that vib installed
+- `~/.config/vib/config.yaml` and `~/.config/vib/allowed_signers`
+- the program `~/.local/bin/vib`
+- `~/.local/state/vib`, unless it contains a file that vib did not write
+
+Your repositories in `~/.local/share/vib` stay. `vib uninstall` makes no commit and uses no
+network. An open shell keeps its aliases until you close it.
+
+`vib uninstall --namespace=NAME` works only if your config file has no other repository,
+because `vib uninstall` removes the files of all repositories.
+
+If you edited an installed file, `vib uninstall` stops and changes nothing, in the same way
+as `vib sync`. `vib uninstall --force` removes the edited file and prints its lines.
+
+If a repository is no longer in your config file and its files are still installed, vib
+stops and prints the name of the repository and the files. With `--force`, these files stay.
+
+If your computer stops in the middle of `vib uninstall`, the next command that changes
+files undoes or completes the changes first. If the program is already gone, download vib
+again and start `vib uninstall`.
 
 ## Resolvers
 

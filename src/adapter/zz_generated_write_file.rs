@@ -29,10 +29,10 @@ impl Restore for WriteFileChange {
             known,
         } = self.request.clone();
         let known = known.map(|FileContent { mode, content }| FileVersion { mode, content });
-        plan.write(
+        plan.change(
             Place::new(&self.directory, path)?,
             known,
-            FileVersion { mode, content },
+            Some(FileVersion { mode, content }),
         )
     }
 }

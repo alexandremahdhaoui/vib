@@ -37,6 +37,7 @@ pub mod zz_generated_formatting;
 pub mod zz_generated_found_line;
 pub mod zz_generated_found_secret;
 pub mod zz_generated_input_file;
+pub mod zz_generated_installation;
 pub mod zz_generated_logs;
 pub mod zz_generated_machine_config;
 pub mod zz_generated_machine_ports;
@@ -99,6 +100,8 @@ pub use zz_generated_found_line as found_line;
 pub use zz_generated_found_secret as found_secret;
 
 pub use zz_generated_input_file as input_file;
+
+pub use zz_generated_installation as installation;
 
 pub use zz_generated_logs as logs;
 

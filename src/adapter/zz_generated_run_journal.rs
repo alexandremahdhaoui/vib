@@ -38,6 +38,7 @@ const STAGE: &str = "run.stage";
 const SWAP: &str = "run.swap";
 const DONE: &str = "run.done";
 const WRITTEN: &str = "written.json";
+const LOCK: &str = "lock";
 const PRIVATE: u32 = 0o600;
 const LONGEST_NAME: usize = 255;
 const EDITED: &str = "edited";
@@ -118,6 +119,7 @@ pub struct Plan {
     is_forced: Option<bool>,
     left: BTreeMap<String, String>,
     replaced_directories: BTreeSet<String>,
+    removes_installed_files: bool,
 }
 
 struct FileToChange {
@@ -157,6 +159,7 @@ impl Plan {
             is_forced: None,
             left: BTreeMap::new(),
             replaced_directories,
+            removes_installed_files: false,
         })
     }
 
@@ -304,13 +307,15 @@ impl Plan {
         Ok(())
     }
 
-    pub fn write(
+    pub fn change(
         &mut self,
         place: Place,
         known: Option<FileVersion>,
-        new: FileVersion,
+        new: Option<FileVersion>,
     ) -> Result<(), Cause> {
-        refuse_a_mode_that_no_file_needs(&place, &new)?;
+        if let Some(new) = &new {
+            refuse_a_mode_that_no_file_needs(&place, new)?;
+        }
         let Some(file) = self.file_to_change(RequestedChange {
             place,
             owner: None,
@@ -323,7 +328,7 @@ impl Plan {
         if current != known {
             return Err(edited_since_the_read(&file.place));
         }
-        self.change_file("", file, current, Some(new));
+        self.change_file("", file, current, new);
         Ok(())
     }
 
@@ -400,6 +405,7 @@ impl Plan {
 
     pub fn remove_managed(&mut self, place: Place, owner: &str) -> Result<(), Cause> {
         refuse_an_empty_owner(owner)?;
+        self.removes_installed_files = true;
         self.remove_recorded("managed", place, owner)
     }
 
@@ -441,6 +447,7 @@ impl Plan {
                 "the program leaves the files of {owner} and also names {owner} as an owner whose files it may remove"
             )));
         }
+        self.removes_installed_files = true;
         let directory = run_files::real_directory(directory)?;
         let kept: Result<BTreeSet<PathBuf>, Cause> = kept
             .iter()
@@ -542,8 +549,18 @@ impl Plan {
         self.places()
             .try_for_each(refuse_a_name_without_room_for_its_hidden_copy)?;
         self.show_missing_directories()?;
-        if self.written != self.recorded || !self.replaced_directories.is_empty() {
-            let content = write_written_files(&self.written)?;
+        let has_an_empty_record = self.written.is_empty() && self.record.is_some();
+        if self.written != self.recorded
+            || !self.replaced_directories.is_empty()
+            || has_an_empty_record
+        {
+            let new = match self.written.is_empty() {
+                true => None,
+                false => Some(FileVersion {
+                    mode: PRIVATE,
+                    content: write_written_files(&self.written)?,
+                }),
+            };
             let shown = self.shown.len();
             let list = self.file_to_change(RequestedChange {
                 place: Place::new(&self.state_dir, WRITTEN)?,
@@ -552,15 +569,7 @@ impl Plan {
             })?;
             if let Some(list) = list {
                 let old = self.record.take();
-                self.change_file(
-                    "",
-                    list,
-                    old,
-                    Some(FileVersion {
-                        mode: PRIVATE,
-                        content,
-                    }),
-                );
+                self.change_file("", list, old, new);
             }
             self.shown.truncate(shown);
         }
@@ -633,6 +642,10 @@ impl Plan {
         }
         self.moved.insert(clone, path.to_string());
         Ok(())
+    }
+
+    pub fn removed_every_installed_file(&self) -> bool {
+        self.removes_installed_files && self.written.is_empty()
     }
 
     fn is_empty(&self) -> bool {
@@ -909,8 +922,44 @@ impl Journal<'_> {
                 Some(_) => kept.push(another_version(&file.place, &hidden)),
             }
         }
+        self.remove_empty_directories_of_the_state(log)?;
         self.forget(log, DONE)?;
         Ok(kept)
+    }
+
+    fn remove_empty_directories_of_the_state(&self, log: &Log) -> Result<(), Cause> {
+        let state_dir = run_files::real_directory(self.state_dir)?;
+        for file in log.files.iter().filter(|file| file.new.is_none()) {
+            let place = file.place.with_one_spelling()?;
+            let is_in_the_state = |directory: &Place| {
+                directory.path() != state_dir && directory.path().starts_with(&state_dir)
+            };
+            place
+                .directories_above()
+                .take_while(is_in_the_state)
+                .try_for_each(|directory| run_files::remove_directory_if_empty(&directory))?;
+        }
+        Ok(())
+    }
+
+    pub fn remove_a_state_with_only_a_lock(&self) -> Result<bool, Cause> {
+        let lock = self.place(LOCK)?;
+        let listing = |error| Cause::of(format!("listing {}", quoted_path(self.state_dir)), error);
+        for item in std::fs::read_dir(self.state_dir).map_err(listing)? {
+            if item.map_err(listing)?.file_name() != LOCK {
+                return Ok(false);
+            }
+        }
+        let Some(directory) = lock
+            .directories_above()
+            .next()
+            .filter(|_| !self.state_dir.is_symlink())
+        else {
+            return Ok(false);
+        };
+        run_files::remove_if_present(&lock)?;
+        run_files::remove_directory_if_empty(&directory)?;
+        Ok(true)
     }
 
     fn discard(&self, log: &Log) -> Result<(), Cause> {

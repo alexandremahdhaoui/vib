@@ -58,6 +58,7 @@ components:
           - restore
           - setup
           - sync
+          - uninstall
           - lsp
           - lint
           x-env: VIB_DATA_DIR
@@ -79,6 +80,7 @@ components:
           - restore
           - setup
           - sync
+          - uninstall
           x-env: VIB_DEFAULT_NAMESPACE
           x-general: true
         file:
@@ -111,6 +113,7 @@ components:
           - restore
           - setup
           - sync
+          - uninstall
           x-env: VIB_GIT_PROGRAM
           x-general: true
         handles:
@@ -132,6 +135,7 @@ components:
           - restore
           - setup
           - sync
+          - uninstall
           x-env: HOME
           x-general: true
         insecureSkipSignatureVerify:
@@ -207,6 +211,7 @@ components:
           - restore
           - setup
           - sync
+          - uninstall
           x-env: VIB_NAMESPACE
           x-general: true
         paths:
@@ -275,6 +280,7 @@ components:
           - restore
           - setup
           - sync
+          - uninstall
           x-general: true
         repository:
           default: ""
@@ -294,6 +300,7 @@ components:
           - restore
           - setup
           - sync
+          - uninstall
           x-env: VIB_SECRETS
           x-flag: secrets
         shellProgram:
@@ -313,6 +320,7 @@ components:
           - restore
           - setup
           - sync
+          - uninstall
           - lsp
           - lint
           x-env: VIB_SHELL_PROGRAM
@@ -334,6 +342,7 @@ components:
           - restore
           - setup
           - sync
+          - uninstall
           x-env: VIB_STATE_DIR
           x-general: true
       required:
@@ -353,6 +362,7 @@ components:
       - restore
       - setup
       - sync
+      - uninstall
       - lsp
       - lint
 info:

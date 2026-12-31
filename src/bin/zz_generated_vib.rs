@@ -141,7 +141,7 @@ static PROGRAM: Program = Program {
             help: "Which Secrets adapter to build, one of secrets_betterleaks [env: VIB_SECRETS] [default: secrets_betterleaks]",
         },
             ],
-            force: Some("Perform the changes without the question. Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited"),
+            force: Some("Perform the changes without the question. Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited, and uninstall removes them"),
             formats: &[],
             format: "",
         },
@@ -195,7 +195,7 @@ static PROGRAM: Program = Program {
             help: "Which Secrets adapter to build, one of secrets_betterleaks [env: VIB_SECRETS] [default: secrets_betterleaks]",
         },
             ],
-            force: Some("Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited"),
+            force: Some("Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited, and uninstall removes them"),
             formats: &[],
             format: "",
         },
@@ -257,7 +257,7 @@ static PROGRAM: Program = Program {
             help: "List the resources of every repository in your config file [env: VIB_ALL_NAMESPACES] [default: false]",
         },
             ],
-            force: Some("Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited"),
+            force: Some("Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited, and uninstall removes them"),
             formats: &["json", "name", "table", "yaml"],
             format: "table",
         },
@@ -276,7 +276,7 @@ static PROGRAM: Program = Program {
             ],
             flags: &[
             ],
-            force: Some("Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited"),
+            force: Some("Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited, and uninstall removes them"),
             formats: &[],
             format: "",
         },
@@ -303,7 +303,7 @@ static PROGRAM: Program = Program {
             ],
             flags: &[
             ],
-            force: Some("Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited"),
+            force: Some("Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited, and uninstall removes them"),
             formats: &[],
             format: "",
         },
@@ -346,7 +346,7 @@ static PROGRAM: Program = Program {
             help: "Which Secrets adapter to build, one of secrets_betterleaks [env: VIB_SECRETS] [default: secrets_betterleaks]",
         },
             ],
-            force: Some("Perform the changes without the question. Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited"),
+            force: Some("Perform the changes without the question. Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited, and uninstall removes them"),
             formats: &[],
             format: "",
         },
@@ -397,7 +397,7 @@ static PROGRAM: Program = Program {
             help: "Which Secrets adapter to build, one of secrets_betterleaks [env: VIB_SECRETS] [default: secrets_betterleaks]",
         },
             ],
-            force: Some("Perform the changes without the question. Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited"),
+            force: Some("Perform the changes without the question. Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited, and uninstall removes them"),
             formats: &[],
             format: "",
         },
@@ -424,7 +424,26 @@ static PROGRAM: Program = Program {
             help: "Which Secrets adapter to build, one of secrets_betterleaks [env: VIB_SECRETS] [default: secrets_betterleaks]",
         },
             ],
-            force: Some("Perform the changes without the question. Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited"),
+            force: Some("Perform the changes without the question. Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited, and uninstall removes them"),
+            formats: &[],
+            format: "",
+        },
+        Command {
+            name: "uninstall",
+            about: "Remove vib and everything that vib installed on this machine, but keep your repositories",
+            arguments: &[
+            ],
+            flags: &[
+        Flag {
+            name: "secrets",
+            short: None,
+            value: "TEXT",
+            switch: false,
+            secret: false,
+            help: "Which Secrets adapter to build, one of secrets_betterleaks [env: VIB_SECRETS] [default: secrets_betterleaks]",
+        },
+            ],
+            force: Some("Perform the changes without the question. Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited, and uninstall removes them"),
             formats: &[],
             format: "",
         },
@@ -535,6 +554,7 @@ fn run(command: &str, arguments: &[String], force: bool, format: &str) -> anyhow
         "restore" => run_restore(arguments, force),
         "setup" => run_setup(arguments, force),
         "sync" => run_sync(arguments, force),
+        "uninstall" => run_uninstall(arguments, force),
         "lsp" => run_lsp(arguments),
         "lint" => run_lint(arguments),
         other => bail!("running {other:?}: vib has no such command"),
@@ -542,8 +562,7 @@ fn run(command: &str, arguments: &[String], force: bool, format: &str) -> anyhow
 }
 
 fn run_apply(arguments: &[String], force: bool) -> anyhow::Result<i32> {
-    let config =
-        vib::config::VibApplyConfig::load(arguments).context("loading the configuration")?;
+    let config = vib::config::VibApplyConfig::load(arguments)?;
 
     let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
         "secrets_betterleaks" => Arc::new(
@@ -611,8 +630,7 @@ fn run_apply(arguments: &[String], force: bool) -> anyhow::Result<i32> {
 }
 
 fn run_describe(arguments: &[String]) -> anyhow::Result<i32> {
-    let config =
-        vib::config::VibDescribeConfig::load(arguments).context("loading the configuration")?;
+    let config = vib::config::VibDescribeConfig::load(arguments)?;
 
     let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
         "secrets_betterleaks" => Arc::new(
@@ -667,8 +685,7 @@ fn run_describe(arguments: &[String]) -> anyhow::Result<i32> {
 }
 
 fn run_diff(arguments: &[String], force: bool) -> anyhow::Result<i32> {
-    let config =
-        vib::config::VibDiffConfig::load(arguments).context("loading the configuration")?;
+    let config = vib::config::VibDiffConfig::load(arguments)?;
 
     let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
         "secrets_betterleaks" => Arc::new(
@@ -733,8 +750,7 @@ fn run_diff(arguments: &[String], force: bool) -> anyhow::Result<i32> {
 }
 
 fn run_edit(arguments: &[String]) -> anyhow::Result<i32> {
-    let config =
-        vib::config::VibEditConfig::load(arguments).context("loading the configuration")?;
+    let config = vib::config::VibEditConfig::load(arguments)?;
 
     let resource_settings = ResourceSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
@@ -774,7 +790,7 @@ fn run_edit(arguments: &[String]) -> anyhow::Result<i32> {
 }
 
 fn run_get(arguments: &[String], force: bool, format: &str) -> anyhow::Result<i32> {
-    let config = vib::config::VibGetConfig::load(arguments).context("loading the configuration")?;
+    let config = vib::config::VibGetConfig::load(arguments)?;
 
     let resource_settings = ResourceSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
@@ -851,8 +867,7 @@ fn run_get(arguments: &[String], force: bool, format: &str) -> anyhow::Result<i3
 }
 
 fn run_grep(arguments: &[String], force: bool) -> anyhow::Result<i32> {
-    let config =
-        vib::config::VibGrepConfig::load(arguments).context("loading the configuration")?;
+    let config = vib::config::VibGrepConfig::load(arguments)?;
 
     let resource_settings = ResourceSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
@@ -892,8 +907,7 @@ fn run_grep(arguments: &[String], force: bool) -> anyhow::Result<i32> {
 }
 
 fn run_render(arguments: &[String], force: bool) -> anyhow::Result<i32> {
-    let config =
-        vib::config::VibRenderConfig::load(arguments).context("loading the configuration")?;
+    let config = vib::config::VibRenderConfig::load(arguments)?;
 
     let resource_settings = ResourceSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
@@ -934,8 +948,7 @@ fn run_render(arguments: &[String], force: bool) -> anyhow::Result<i32> {
 }
 
 fn run_restore(arguments: &[String], force: bool) -> anyhow::Result<i32> {
-    let config =
-        vib::config::VibRestoreConfig::load(arguments).context("loading the configuration")?;
+    let config = vib::config::VibRestoreConfig::load(arguments)?;
 
     let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
         "secrets_betterleaks" => Arc::new(
@@ -1002,8 +1015,7 @@ fn run_restore(arguments: &[String], force: bool) -> anyhow::Result<i32> {
 }
 
 fn run_setup(arguments: &[String], force: bool) -> anyhow::Result<i32> {
-    let config =
-        vib::config::VibSetupConfig::load(arguments).context("loading the configuration")?;
+    let config = vib::config::VibSetupConfig::load(arguments)?;
 
     let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
         "secrets_betterleaks" => Arc::new(
@@ -1071,8 +1083,7 @@ fn run_setup(arguments: &[String], force: bool) -> anyhow::Result<i32> {
 }
 
 fn run_sync(arguments: &[String], force: bool) -> anyhow::Result<i32> {
-    let config =
-        vib::config::VibSyncConfig::load(arguments).context("loading the configuration")?;
+    let config = vib::config::VibSyncConfig::load(arguments)?;
 
     let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
         "secrets_betterleaks" => Arc::new(
@@ -1136,8 +1147,72 @@ fn run_sync(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     Ok(0)
 }
 
+fn run_uninstall(arguments: &[String], force: bool) -> anyhow::Result<i32> {
+    let config = vib::config::VibUninstallConfig::load(arguments)?;
+
+    let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
+        "secrets_betterleaks" => Arc::new(
+            vib::adapter::secrets_betterleaks::new(
+                vib::adapter::secrets_betterleaks::SecretsBetterleaksConfig {
+                    directory: std::path::absolute(&config.data_dir)
+                        .context("reading the parameter data_dir")?,
+                },
+            )
+            .context("building the secrets_betterleaks adapter of vib")?,
+        ),
+        other => bail!("building Secrets: unknown adapter {other:?}, expected secrets_betterleaks"),
+    };
+
+    let machine_settings = MachineSettings {
+        data_dir: directory("dataDir", &config.data_dir)?,
+        git_program: config.git_program.clone().into(),
+        home_dir: directory("homeDir", &config.home_dir)?,
+        shell_program: config.shell_program.clone().into(),
+    };
+    let machine_controller: Arc<dyn MachineController + Send + Sync> =
+        Arc::new(MachineControllerWithPorts::new(MachineControllerPorts {
+            reads: Arc::new(MachineReadsSystem::new(machine_settings.clone())),
+            secrets: secrets.clone(),
+        }));
+
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
+        run.clone(),
+    ));
+
+    let screen = tool::screen::Screen::new(None);
+    let input = vib::types::installation::Installation {
+        default_namespace: config.default_namespace.clone(),
+        force,
+        namespace: config.namespace.clone(),
+        repositories: config
+            .repositories
+            .iter()
+            .map(|entry| vib::types::repository::Repository {
+                address: entry.address.clone(),
+                namespace: entry.namespace.clone(),
+                profile: entry.profile.clone(),
+            })
+            .collect(),
+    };
+
+    let changes = Arc::new(vib::controller::MachineUninstallChangesImpl::new(
+        machine_controller,
+        run,
+        machine_settings,
+    ));
+    let driver = tool::changes::ChangesDriver::new(changes, state, screen);
+
+    driver.perform(&input, force)?;
+
+    Ok(0)
+}
+
 fn run_lsp(arguments: &[String]) -> anyhow::Result<i32> {
-    let config = vib::config::VibLspConfig::load(arguments).context("loading the configuration")?;
+    let config = vib::config::VibLspConfig::load(arguments)?;
 
     let validation_settings = ValidationSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
@@ -1191,8 +1266,7 @@ fn run_lsp(arguments: &[String]) -> anyhow::Result<i32> {
 }
 
 fn run_lint(arguments: &[String]) -> anyhow::Result<i32> {
-    let config =
-        vib::config::VibLintConfig::load(arguments).context("loading the configuration")?;
+    let config = vib::config::VibLintConfig::load(arguments)?;
 
     let validation_settings = ValidationSettings {
         data_dir: directory("dataDir", &config.data_dir)?,

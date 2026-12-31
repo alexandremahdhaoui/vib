@@ -216,6 +216,18 @@ pub struct ReadTypedDocuments {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoveFile {
+    pub path: String,
+    pub known: Option<FileContent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoveFileChange {
+    pub directory: PathBuf,
+    pub request: RemoveFile,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoveOtherManagedFiles {
     pub keep: Vec<String>,
     pub owners: Vec<String>,
@@ -263,6 +275,7 @@ pub enum Change {
     LeaveFilesOf { owner: String, hint: String },
     GitMoveBranch(GitMoveBranchChange),
     GitPush(GitPushChange),
+    RemoveFile(RemoveFileChange),
     RemoveOtherManagedFiles(RemoveOtherManagedFilesChange),
     WriteFile(WriteFileChange),
     WriteManagedFile(WriteManagedFileChange),

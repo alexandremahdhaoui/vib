@@ -37,7 +37,7 @@ parameters:
   force:
     type: boolean
     default: false
-    description: Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited
+    description: Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited, and uninstall removes them
   insecureSkipSignatureVerify:
     type: boolean
     default: false
@@ -187,3 +187,8 @@ commands:
       - force
       - insecureSkipSignatureVerify
     calls: Machine.sync
+  uninstall:
+    description: Remove vib and everything that vib installed on this machine, but keep your repositories
+    parameters:
+      - force
+    calls: Machine.uninstall

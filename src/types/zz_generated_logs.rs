@@ -15,13 +15,15 @@
 // limitations under the License.
 
 use std::fmt::Arguments;
-use std::sync::OnceLock;
+use std::sync::{OnceLock, PoisonError, RwLock};
 
 const LONGEST_LINE: usize = 16_384;
 
 const LONGEST_BODY: usize = LONGEST_LINE - 1_024;
 
 static FORM: OnceLock<fn(&Line) -> String> = OnceLock::new();
+
+static SECRETS: RwLock<Vec<String>> = RwLock::new(Vec::new());
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Severity {
@@ -40,34 +42,56 @@ pub fn write_as(form: fn(&Line) -> String) {
     let _ = FORM.set(form);
 }
 
+pub fn hide_secrets(texts: Vec<String>) {
+    let mut known = SECRETS.write().unwrap_or_else(PoisonError::into_inner);
+    known.extend(texts);
+    known.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    known.dedup();
+}
+
 pub fn info(body: Arguments<'_>) -> String {
-    line_of(Severity::Info, body)
+    text_of(line_of(Severity::Info, body))
 }
 
 pub fn warn(body: Arguments<'_>) -> String {
-    line_of(Severity::Warn, body)
+    text_of(line_of(Severity::Warn, body))
 }
 
 pub fn error(body: Arguments<'_>) -> String {
-    line_of(Severity::Error, body)
+    text_of(line_of(Severity::Error, body))
 }
 
 pub fn error_of_the_program(name: &str, body: &str) -> String {
     match FORM.get() {
         Some(_) => error(format_args!("{body}")),
-        None => format!("{name}: {body}"),
+        None => format!("{name}: {}", without_secrets(body)),
     }
 }
 
-fn line_of(severity: Severity, body: Arguments<'_>) -> String {
-    let body = body.to_string();
+fn line_of(severity: Severity, body: Arguments<'_>) -> Line {
+    Line {
+        severity,
+        body: without_secrets(&body.to_string()),
+    }
+}
 
+fn without_secrets(text: &str) -> String {
+    SECRETS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .fold(text.to_string(), |text, secret| {
+            text.replace(secret.as_str(), "hidden")
+        })
+}
+
+fn text_of(line: Line) -> String {
     match FORM.get() {
         Some(form) => form(&Line {
-            severity,
-            body: shortened(body),
+            body: shortened(line.body),
+            ..line
         }),
-        None => body,
+        None => line.body,
     }
 }
 

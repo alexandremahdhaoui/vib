@@ -2170,7 +2170,7 @@ render_refuses_a_repository_without_a_profile:
   expect:
     exit: 1
     stderr: |
-      vib: loading the configuration: reading config file "{homeDir}/.config/vib/config.yaml": line 2 column 5: missing field `profile`
+      vib: reading config file "{homeDir}/.config/vib/config.yaml": line 2 column 5: missing field `profile`
 config_with_an_unknown_key_beside_an_address_never_prints_the_password:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -2183,7 +2183,7 @@ config_with_an_unknown_key_beside_an_address_never_prints_the_password:
   expect:
     exit: 1
     stderr: |
-      vib: loading the configuration: reading config file "{homeDir}/.config/vib/config.yaml": line 4 column 5: unknown field `profil`, expected one of `address`, `namespace`, `profile`
+      vib: reading config file "{homeDir}/.config/vib/config.yaml": line 4 column 5: unknown field `profil`, expected one of `address`, `namespace`, `profile`
 config_with_an_address_in_place_of_the_list_never_prints_the_password:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -2193,7 +2193,7 @@ config_with_an_address_in_place_of_the_list_never_prints_the_password:
   expect:
     exit: 1
     stderr: |
-      vib: loading the configuration: reading config file "{homeDir}/.config/vib/config.yaml": line 1 column 15: expected sequence start
+      vib: reading config file "{homeDir}/.config/vib/config.yaml": line 1 column 15: expected sequence start
 config_with_an_unquoted_number_as_namespace_is_refused:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -2206,7 +2206,7 @@ config_with_an_unquoted_number_as_namespace_is_refused:
   expect:
     exit: 1
     stderr: |
-      vib: loading the configuration: reading config file "{homeDir}/.config/vib/config.yaml": line 2 column 16: expected a string but found 5, add quotes: "5"
+      vib: reading config file "{homeDir}/.config/vib/config.yaml": line 2 column 16: expected a string but found 5, add quotes: "5"
 render_refuses_a_repository_that_does_not_exist_on_the_disk:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -6659,6 +6659,13 @@ setup_refuses_a_namespace_that_is_no_plain_name:
     exit: 1
     stderr: |
       vib: Nothing changed: invalid namespace "Team A", expected a name such as team-a that matches the pattern ^[a-z][a-z0-9]+(-[a-z0-9]+)*$
+lint_without_a_directory_prints_how_to_set_it:
+  run:
+    - lint
+  expect:
+    exit: 1
+    stderr: |
+      vib: missing projectDir: set it with the argument projectDir, VIB_PROJECT_DIR or the config file
 lint_finds_a_namespace_that_is_no_plain_name:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -6997,7 +7004,7 @@ sync_refuses_a_block_without_its_last_line:
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: invalid file ~/.bashrc:1: missing "# <<< vib <<<", delete the other lines of the vib block and run vib sync again
+      vib: Nothing changed: invalid file ~/.bashrc:1: missing "# <<< vib <<<", delete the other lines of the vib block and start the command again
 sync_refuses_a_shell_file_without_a_default_namespace:
   after: sync_adds_the_block_to_the_shell_file
   files:
@@ -9092,6 +9099,105 @@ restore_brings_back_an_old_commit_as_a_new_commit:
         exit: 1
         stderr: |
           vib: Nothing changed: cannot restore notes, betterleaks found a possible secret in private/notes:1 in commit 626943f6218b by the rule github-pat. Restore only the files without it, for example with vib restore COMMIT PATH
+uninstall_changes_nothing_after_a_no:
+  after: sync_writes_the_shell_code_of_each_repository_and_a_file_that_loads_all
+  files:
+    homeDir/.local/bin/vib: "program\n"
+    homeDir/.config/vib/allowed_signers: "you@example.com key\n"
+  run:
+    - uninstall
+  stdin: "n\n"
+  expect:
+    exit: 1
+    stdout: "info: your repositories in ~/.local/share/vib stay\nchange {homeDir}/.bashrc\n  - # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  - if [ -r \"$HOME/.local/state/vib/shell.sh\" ]; then\n  -   . \"$HOME/.local/state/vib/shell.sh\"\n  - fi\n  - # <<< vib <<<\nremove unused {homeDir}/.local/state/vib/shell/private.sh\n  - # Managed by vib. Source: private/resources\n  - alias gs='git status'\nremove unused {homeDir}/.local/state/vib/shell/team.sh\n  - # Managed by vib. Source: team/resources\n  - function hello() {\n  - echo hello\n  - }\nremove unused {homeDir}/.local/state/vib/shell.sh\n  - # Managed by vib. Source: ~/.config/vib/config.yaml\n  - {\n  -   if [ -r \"$HOME/.local/state/vib/shell/private.sh\" ]; then\n  -     . \"$HOME/.local/state/vib/shell/private.sh\"\n  -   fi\n  -   if [ -r \"$HOME/.local/state/vib/shell/team.sh\" ]; then\n  -     . \"$HOME/.local/state/vib/shell/team.sh\"\n  -   fi\n  - }\nremove {homeDir}/.config/vib/config.yaml\n  - defaultNamespace: private\n  - insecureSkipSignatureVerify: true\n  - repositories:\n  -   - namespace: private\n  -     profile: laptop\n  -   - namespace: team\n  -     profile: linux\nremove {homeDir}/.config/vib/allowed_signers\n  - you@example.com key\nremove {homeDir}/.local/bin/vib\n  - program\n6 files will be removed\nPerform these changes? [y/N] "
+    stderr: |
+      vib: Canceled, none of these changes were made
+uninstall_removes_everything_except_the_repositories:
+  after: uninstall_changes_nothing_after_a_no
+  run:
+    - uninstall
+    - --force
+  expect:
+    stdout: "info: your repositories in ~/.local/share/vib stay\nchange {homeDir}/.bashrc\n  - # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  - if [ -r \"$HOME/.local/state/vib/shell.sh\" ]; then\n  -   . \"$HOME/.local/state/vib/shell.sh\"\n  - fi\n  - # <<< vib <<<\nremove unused {homeDir}/.local/state/vib/shell/private.sh\n  - # Managed by vib. Source: private/resources\n  - alias gs='git status'\nremove unused {homeDir}/.local/state/vib/shell/team.sh\n  - # Managed by vib. Source: team/resources\n  - function hello() {\n  - echo hello\n  - }\nremove unused {homeDir}/.local/state/vib/shell.sh\n  - # Managed by vib. Source: ~/.config/vib/config.yaml\n  - {\n  -   if [ -r \"$HOME/.local/state/vib/shell/private.sh\" ]; then\n  -     . \"$HOME/.local/state/vib/shell/private.sh\"\n  -   fi\n  -   if [ -r \"$HOME/.local/state/vib/shell/team.sh\" ]; then\n  -     . \"$HOME/.local/state/vib/shell/team.sh\"\n  -   fi\n  - }\nremove {homeDir}/.config/vib/config.yaml\n  - defaultNamespace: private\n  - insecureSkipSignatureVerify: true\n  - repositories:\n  -   - namespace: private\n  -     profile: laptop\n  -   - namespace: team\n  -     profile: linux\nremove {homeDir}/.config/vib/allowed_signers\n  - you@example.com key\nremove {homeDir}/.local/bin/vib\n  - program\n6 files will be removed\nDone\n"
+    files:
+      homeDir/.bashrc: "PS1='$ '\n"
+      homeDir/.config/vib/allowed_signers: null
+      homeDir/.config/vib/config.yaml: null
+      homeDir/.local/bin/vib: null
+      homeDir/.local/state/vib/shell.sh: null
+      homeDir/.local/state/vib/shell/private.sh: null
+      homeDir/.local/state/vib/shell/team.sh: null
+uninstall_works_without_a_repository_and_keeps_a_program_in_another_place:
+  after: sync_adds_the_block_to_the_shell_file
+  files:
+    dataDir/private/resources/all.yaml: "broken\n"
+  run:
+    - uninstall
+    - --force
+  expect:
+    stdout: "info: vib cannot read the profile of private, so it looks for its block only in ~/.bash_profile, ~/.bashrc, ~/.zshrc\ninfo: the vib program stays, because it is not in ~/.local/bin\ninfo: your repositories in ~/.local/share/vib stay\nchange {homeDir}/.bashrc\n  - # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  - if [ -r \"$HOME/.local/state/vib/shell.sh\" ]; then\n  -   . \"$HOME/.local/state/vib/shell.sh\"\n  - fi\n  - # <<< vib <<<\nremove {homeDir}/.config/vib/config.yaml\n  - defaultNamespace: private\n  - insecureSkipSignatureVerify: true\n  - repositories:\n  -   - namespace: private\n  -     profile: laptop\n  -   - namespace: team\n  -     profile: linux\n1 file will be removed\nDone\n"
+    files:
+      homeDir/.bashrc: "PS1='$ '\n"
+      homeDir/.config/vib/config.yaml: null
+uninstall_refuses_to_remove_only_one_repository:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - uninstall
+    - --namespace=team
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: cannot uninstall only team, because vib uninstall removes the files of all repositories. Start the command without --namespace and VIB_NAMESPACE
+uninstall_accepts_the_namespace_of_the_only_repository_and_never_starts_git:
+  files:
+    gitProgram: "#!/bin/sh\necho git was started\nexit 1\n"
+    homeDir/.config/vib/config.yaml: |
+      repositories:
+        - namespace: team
+          profile: linux
+    homeDir/.local/bin/vib: "program\n"
+  run:
+    - uninstall
+    - --force
+    - --namespace=team
+  expect:
+    stdout: |
+      info: your repositories in ~/.local/share/vib stay
+      remove {homeDir}/.config/vib/config.yaml
+        - repositories:
+        -   - namespace: team
+        -     profile: linux
+      remove {homeDir}/.local/bin/vib
+        - program
+      2 files will be removed
+      Done
+    files:
+      homeDir/.config/vib/config.yaml: null
+      homeDir/.local/bin/vib: null
+uninstall_stops_at_an_installed_file_that_the_user_edited:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    homeDir/.tmux.conf: "set -g mouse off\n"
+  run:
+    - uninstall
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: refusing the changes: {homeDir}/.tmux.conf was edited after vib wrote it. Move your file away with mv -n {homeDir}/.tmux.conf {homeDir}/.tmux.conf.backup and start the command again, or remove your file with --force
+uninstall_stops_when_a_removed_repository_still_has_installed_files:
+  after: sync_without_a_namespace_installs_everything
+  files:
+    homeDir/.config/vib/config.yaml: |
+      insecureSkipSignatureVerify: true
+      repositories:
+        - namespace: team-a
+          profile: linux
+  run:
+    - uninstall
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: refusing the changes: cannot find repository "private", but its files are still installed. Add repository "private" again, or delete the files: {homeDir}/.tool.json
 sync_without_repositories_removes_nothing:
   after: sync_installs_the_scripts_and_files_of_the_profile
   files:

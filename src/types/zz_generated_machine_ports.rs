@@ -17,9 +17,9 @@
 use std::path::PathBuf;
 
 use crate::types::run::{
-    Change, GitMoveBranch, GitMoveBranchChange, GitPush, GitPushChange, RemoveOtherManagedFiles,
-    RemoveOtherManagedFilesChange, WriteFile, WriteFileChange, WriteManagedFile,
-    WriteManagedFileChange,
+    Change, GitMoveBranch, GitMoveBranchChange, GitPush, GitPushChange, RemoveFile,
+    RemoveFileChange, RemoveOtherManagedFiles, RemoveOtherManagedFilesChange, WriteFile,
+    WriteFileChange, WriteManagedFile, WriteManagedFileChange,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,6 +83,14 @@ impl MachineChanges {
             request,
         };
         self.changes.push(Change::GitPush(change));
+    }
+
+    pub fn remove_file_in_home_dir(&mut self, request: RemoveFile) {
+        let change = RemoveFileChange {
+            directory: self.settings.home_dir.clone(),
+            request,
+        };
+        self.changes.push(Change::RemoveFile(change));
     }
 
     pub fn remove_other_managed_files_in_home_dir(&mut self, request: RemoveOtherManagedFiles) {

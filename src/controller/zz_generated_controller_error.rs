@@ -303,6 +303,13 @@ impl ControllerError {
         })
     }
 
+    pub fn namespace_to_uninstall(namespace: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            error_type: "namespaceToUninstall",
+            message: format!("cannot uninstall only {}, because vib uninstall removes the files of all repositories. Start the command without --namespace and VIB_NAMESPACE", escaped(&namespace)),
+        })
+    }
+
     pub fn no_namespace() -> Self {
         Self(Reason::Refused {
             error_type: "noNamespace",

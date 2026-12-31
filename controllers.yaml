@@ -79,6 +79,12 @@ types:
   InputFile:
     content: bytes
     path: string
+  Installation:
+    defaultNamespace: string
+    force: boolean
+    namespace: string
+    repositories:
+      list: Repository
   MachineConfig:
     defaultNamespace: string
     force: boolean
@@ -217,6 +223,9 @@ controllers:
         spec:
           directory: dataDir
           schema: Resource
+      - kind: removeFile
+        spec:
+          directory: homeDir
       - kind: removeOtherManagedFiles
         spec:
           directory: homeDir
@@ -265,6 +274,9 @@ controllers:
         changes: true
       sync:
         input: MachineConfig
+        changes: true
+      uninstall:
+        input: Installation
         changes: true
   Resource:
     ports:
@@ -405,6 +417,8 @@ errors:
     message: no repositories configured, add repositories to the config file
   noShellCode:
     message: cannot render a {kind}, only a profile or an expression set
+  namespaceToUninstall:
+    message: cannot uninstall only {namespace}, because vib uninstall removes the files of all repositories. Start the command without --namespace and VIB_NAMESPACE
   nothingToDescribe:
     message: no profile installs "{name}", and no resource has this name
   resourceNotFound:

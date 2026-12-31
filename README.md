@@ -24,6 +24,7 @@ but it uses a different directory layout.
 | `setup` | available | Choose the repository and the profile of this machine and install everything. A terminal screen is planned |
 | `apply` | available | Save the resources of one YAML file in your repository and install their files |
 | `restore` | available | Bring back the content of an old commit as a new commit and install the files |
+| `uninstall` | available | Remove vib and everything that vib installed on this machine, but keep your repositories |
 
 ## Installation
 

@@ -26,6 +26,7 @@ use crate::types::described_name::DescribedName;
 use crate::types::file_set::FileSet;
 use crate::types::found_secret::FoundSecret;
 use crate::types::input_file::InputFile;
+use crate::types::installation::Installation;
 use crate::types::machine_config::MachineConfig;
 use crate::types::machine_ports::MachineChanges;
 use crate::types::new_resources::NewResources;
@@ -35,8 +36,8 @@ use crate::types::restored_commit::RestoredCommit;
 use crate::types::run::{
     BuiltCommit, CommitContent, CommittedFile, Fetched, FileContent, GitBuildCommit, GitBuildMerge,
     GitFetch, GitMoveBranch, GitPush, GitReadBranch, GitReadSkippedFiles, GitVerifyCommit,
-    NamedFile, ReadFile, ReadFiles, ReadProgramOutput, ReadTypedDocuments, RemoveOtherManagedFiles,
-    UnsignedCommit, Variable, Verified, WriteFile, WriteManagedFile,
+    NamedFile, ReadFile, ReadFiles, ReadProgramOutput, ReadTypedDocuments, RemoveFile,
+    RemoveOtherManagedFiles, UnsignedCommit, Variable, Verified, WriteFile, WriteManagedFile,
 };
 use crate::types::script_set::ScriptSet;
 use crate::types::searched_commits::SearchedCommits;
@@ -76,6 +77,8 @@ const LETTERS_OF_A_SHORT_HASH: usize = 12;
 const MESSAGE_OF_LOCAL_CHANGES: &str = "Local changes";
 
 const MOST_PLACES_IN_A_MESSAGE: usize = 10;
+
+const PROGRAM: &str = ".local/bin/vib";
 
 const REASON_IN_THE_REFLOG: &str = "vib sync";
 
@@ -509,6 +512,77 @@ impl MachineMethods for MachineControllerImpl {
 
         Ok(())
     }
+
+    fn uninstall(
+        &self,
+        ports: &MachinePorts,
+        input: Installation,
+        changes: &mut MachineChanges,
+    ) -> Result<(), ControllerError> {
+        let is_other = |repository: &Repository| repository.namespace != input.namespace;
+
+        if !input.namespace.is_empty() && input.repositories.iter().any(is_other) {
+            return Err(ControllerError::namespace_to_uninstall(&input.namespace));
+        }
+
+        let namespace = &input.default_namespace;
+        let shell_file = shell_file_of(ports, namespace, &input.repositories).unwrap_or_else(|_| {
+            changes.announce(format!(
+                "info: vib cannot read the profile of {namespace}, so it looks for its block only in {}",
+                COMMON_SHELL_FILES.map(|path| format!("~/{path}")).join(", ")
+            ));
+
+            None
+        });
+        let shell_files: BTreeSet<&str> = COMMON_SHELL_FILES
+            .into_iter()
+            .chain(shell_file.as_deref())
+            .collect();
+
+        change_shell_files(ports, None, shell_files.into_iter(), changes)?;
+
+        changes.force(input.force);
+        changes.remove_other_managed_files_in_home_dir(RemoveOtherManagedFiles {
+            keep: Vec::new(),
+            owners: input
+                .repositories
+                .iter()
+                .map(owner_of_files)
+                .chain([OWNER_OF_SHELL_CODE.to_string()])
+                .collect(),
+        });
+
+        for path in [CONFIG_FILE, ALLOWED_SIGNERS, PROGRAM] {
+            match read_home_file(ports, path)? {
+                Some(known) => changes.remove_file_in_home_dir(RemoveFile {
+                    path: path.to_string(),
+                    known: Some(known),
+                }),
+                None if path == PROGRAM => changes
+                    .announce("info: the vib program stays, because it is not in ~/.local/bin"),
+                None => {}
+            }
+        }
+
+        changes.announce("info: your repositories in ~/.local/share/vib stay");
+
+        Ok(())
+    }
+}
+
+fn shell_file_of(
+    ports: &MachinePorts,
+    namespace: &str,
+    repositories: &[Repository],
+) -> Result<Option<String>, ControllerError> {
+    let is_own = |repository: &&Repository| repository.namespace == namespace;
+    let Some(repository) = repositories.iter().find(is_own) else {
+        return Ok(None);
+    };
+    let store = store_of(ports, repository, Source::Directory)?;
+    let (_, profile) = store.profile(&repository.profile)?;
+
+    Ok(profile.spec.shell_file.clone())
 }
 
 struct Selected<'a> {
@@ -1915,10 +1989,10 @@ fn owner_of_files(repository: &Repository) -> String {
     format!("repository \"{}\"", repository.namespace)
 }
 
-fn change_shell_files(
+fn change_shell_files<'a>(
     ports: &MachinePorts,
     shell_file: Option<&str>,
-    others: impl Iterator<Item = &'static str>,
+    others: impl Iterator<Item = &'a str>,
     changes: &mut MachineChanges,
 ) -> Result<(), ControllerError> {
     for path in others {
@@ -2025,7 +2099,7 @@ fn announce_edits(action: &str, path: &str, edits: &[Edit], changes: &mut Machin
 fn missing_mark(path: &str, missing: &MissingMark) -> ControllerError {
     let MissingMark { line, mark } = missing;
 
-    ControllerError::invalid_file(format!("~/{path}:{line}: missing \"{mark}\", delete the other lines of the vib block and run vib sync again"))
+    ControllerError::invalid_file(format!("~/{path}:{line}: missing \"{mark}\", delete the other lines of the vib block and start the command again"))
 }
 
 fn during(repository: &Repository) -> impl Fn(Cause) -> Cause + '_ {
