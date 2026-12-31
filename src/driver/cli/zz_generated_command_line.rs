@@ -91,9 +91,9 @@ pub fn read(program: &'static Program, words: Vec<OsString>) -> Result<Invocatio
         .windows(2)
         .any(|pair| pair[0].strip_prefix("--") == Some(FORCE) && pair[1] == "false");
 
-    if typed && command.asks && false_follows_force(command, words) {
+    if typed && command.force.is_some() && false_follows_force(command, words) {
         eprintln!(
-            "{}: --{FORCE} takes no value, so the word false behind it is unclear, leave --{FORCE} out to get the question, or put -- before false",
+            "{}: --{FORCE} takes no value, so the word false behind it is unclear, leave --{FORCE} out, or put -- before false",
             program.name
         );
         return Err(2);
@@ -109,7 +109,7 @@ pub fn read(program: &'static Program, words: Vec<OsString>) -> Result<Invocatio
         arguments: general
             .chain(names(command).flat_map(|name| given(name, words)))
             .collect(),
-        force: command.asks && words.get_flag(FORCE),
+        force: command.force.is_some() && words.get_flag(FORCE),
         format: chosen_format(command, words),
     })
 }
@@ -123,22 +123,19 @@ fn chosen_format(command: &Command, words: &clap::ArgMatches) -> String {
 }
 
 fn has_dashes_in_front_of_the_command(program: &'static Program, words: &[String]) -> bool {
+    let flags: Vec<&'static Flag> = program.flags.iter().collect();
     let mut words = words.iter();
 
-    while let Some(name) = words.next().and_then(|word| word.strip_prefix("--")) {
-        if name.is_empty() {
+    while let Some((name, has_value)) = words.next().and_then(|word| flag_of(&flags, word)) {
+        if name.is_empty() && !has_value {
             return true;
         }
 
-        let Some(flag) = program
-            .flags
-            .iter()
-            .find(|flag| name.split('=').next() == Some(flag.name))
-        else {
+        let Some(flag) = flags.iter().find(|flag| flag.name == name) else {
             return false;
         };
 
-        if !flag.switch && !name.contains('=') {
+        if !flag.switch && !has_value {
             words.next();
         }
     }
@@ -146,18 +143,36 @@ fn has_dashes_in_front_of_the_command(program: &'static Program, words: &[String
     false
 }
 
+fn flag_of<'a>(flags: &[&'static Flag], word: &'a str) -> Option<(&'a str, bool)> {
+    if let Some(long) = word.strip_prefix("--") {
+        return Some(
+            long.split_once('=')
+                .map_or((long, false), |(name, _)| (name, true)),
+        );
+    }
+
+    let mut letters = word.strip_prefix('-')?.chars();
+    let short = letters.next()?;
+    let has_value = !letters.as_str().is_empty();
+
+    if short == 'o' {
+        return Some((OUTPUT, has_value));
+    }
+
+    let flag = flags.iter().find(|flag| flag.short == Some(short))?;
+
+    Some((flag.name, has_value))
+}
+
 fn called(program: &'static Program, words: &[&str]) -> Option<(usize, &'static Command)> {
-    let flags = || {
-        program
-            .flags
-            .iter()
-            .chain(program.commands.iter().flat_map(|command| command.flags))
-    };
+    let own = program.commands.iter().flat_map(|command| command.flags);
+    let flags: Vec<&'static Flag> = program.flags.iter().chain(own).collect();
     let mut at = 0;
 
-    while let Some(name) = flag_of(words.get(at)?) {
-        let takes_a_word = name == OUTPUT || flags().any(|flag| flag.name == name && !flag.switch);
-        at += if takes_a_word { 2 } else { 1 };
+    while let Some((name, has_value)) = flag_of(&flags, words.get(at)?) {
+        let takes_a_word =
+            name == OUTPUT || flags.iter().any(|flag| flag.name == name && !flag.switch);
+        at += if takes_a_word && !has_value { 2 } else { 1 };
     }
 
     Some((
@@ -175,24 +190,16 @@ fn misplaced(program: &'static Program, words: &[&str]) -> Option<(&'static str,
         .flags
         .iter()
         .map(|flag| flag.name)
-        .chain(command.asks.then_some(FORCE))
+        .chain(command.force.and(Some(FORCE)))
         .chain((!command.formats.is_empty()).then_some(OUTPUT));
-    let names = || {
-        words[..at]
-            .iter()
-            .filter_map(|word| flag_of(word)?.split('=').next())
-    };
+    let flags: Vec<&'static Flag> = program.flags.iter().chain(command.flags).collect();
+    let names: Vec<&str> = words[..at]
+        .iter()
+        .filter_map(|word| Some(flag_of(&flags, word)?.0))
+        .collect();
 
-    own.find(|flag| names().any(|name| name == *flag))
+    own.find(|flag| names.contains(flag))
         .map(|flag| (flag, command.name))
-}
-
-fn flag_of(word: &str) -> Option<&str> {
-    match word.strip_prefix("-o") {
-        Some("") => Some(OUTPUT),
-        Some(_) => Some("output="),
-        None => word.strip_prefix("--"),
-    }
 }
 
 fn false_follows_force(command: &Command, words: &clap::ArgMatches) -> bool {
@@ -233,23 +240,21 @@ fn place(program: &'static Program, words: &[OsString], at: usize) -> String {
         .map(|word| word.to_str().unwrap_or_default())
         .collect();
     let own = called(program, &texts).map_or(&[][..], |(_, command)| command.flags);
-    let known = |name: &str| {
-        program
-            .flags
-            .iter()
-            .chain(own)
-            .find(|flag| name.strip_prefix("--") == Some(flag.name))
+    let flags: Vec<&'static Flag> = program.flags.iter().chain(own).collect();
+    let known = |word: &str| {
+        let (name, has_value) = flag_of(&flags, word)?;
+
+        Some((flags.iter().find(|flag| flag.name == name)?, has_value))
     };
 
-    let text = words[at].to_string_lossy();
-    let own = text.split_once('=').and_then(|(name, _)| known(name));
+    let own = known(&words[at].to_string_lossy()).filter(|(_, has_value)| *has_value);
     let before = at
         .checked_sub(1)
         .and_then(|before| words[before].to_str())
         .and_then(known);
 
-    match own.or(before.filter(|flag| !flag.switch)) {
-        Some(flag) => format!("the value of --{}", flag.name),
+    match own.or(before.filter(|(flag, has_value)| !flag.switch && !has_value)) {
+        Some((flag, _)) => format!("the value of --{}", flag.name),
         None => format!("the argument {}", at + 1),
     }
 }
@@ -284,7 +289,7 @@ fn command(command: &'static Command, usage: Usage) -> clap::Command {
                 .map(|declared| argument(declared, usage)),
         )
         .args(command.flags.iter().map(flag))
-        .args(command.asks.then(force))
+        .args(command.force.map(force))
         .args((!command.formats.is_empty()).then(|| output(command)))
 }
 
@@ -311,16 +316,17 @@ fn argument(argument: &'static Argument, usage: Usage) -> clap::Arg {
     }
 }
 
-fn force() -> clap::Arg {
+fn force(help: &'static str) -> clap::Arg {
     clap::Arg::new(FORCE)
         .long(FORCE)
-        .help("Perform the changes without the question")
+        .help(help)
         .action(clap::ArgAction::SetTrue)
 }
 
 fn flag(flag: &'static Flag) -> clap::Arg {
     let argument = clap::Arg::new(flag.name)
         .long(flag.name)
+        .short(flag.short)
         .value_name(flag.value)
         .help(flag.help)
         .action(clap::ArgAction::Append)

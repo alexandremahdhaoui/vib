@@ -32,7 +32,7 @@ use crate::adapter::run_documents::{FromNode, OPENAPI};
 use crate::adapter::run_files::{self, Found, Place};
 use crate::adapter::run_names::quoted_path;
 use crate::port::failure::Cause;
-use crate::types::run::{ReadTypedDocuments, TypedDocument};
+use crate::types::run::{NamedFile, ReadTypedDocuments, TypedDocument};
 
 const ADDRESS: &str = "openapi";
 
@@ -62,19 +62,43 @@ pub fn read<T: FromNode>(
         "" => directory.to_path_buf(),
         _ => Place::new(directory, first)?.path(),
     };
+    let mut read = Vec::new();
+    for path in yaml_files_below(&root, directory)? {
+        let document = document_at(&Place::new(&root, &path)?)?;
+        read.push((name_of(directory, &first.join(&path))?, document));
+    }
+    typed_documents(schema, read)
+}
+
+pub fn read_files<T: FromNode>(
+    schema: &str,
+    mut files: Vec<NamedFile>,
+) -> Result<Vec<TypedDocument<T>>, Cause> {
+    files.retain(|file| is_yaml(Path::new(&file.path)));
+    files.sort_by(|one, two| Path::new(&one.path).cmp(Path::new(&two.path)));
+    let read = files
+        .into_iter()
+        .map(|NamedFile { path, content, .. }| (path.clone(), document_of(path, content)));
+    typed_documents(schema, read.collect())
+}
+
+fn typed_documents<T: FromNode>(
+    schema: &str,
+    read: Vec<(String, Result<Document, Finding>)>,
+) -> Result<Vec<TypedDocument<T>>, Cause> {
     let mut wrong = Vec::new();
     let mut names = Vec::new();
     let mut saved = Vec::new();
-    for path in yaml_files_below(&root, directory)? {
-        match document_of(&Place::new(&root, &path)?)? {
+    for (name, document) in read {
+        match document {
             Ok(document) => {
-                names.push(name_of(directory, &first.join(&path))?);
+                names.push(name);
                 saved.push(document);
             }
             Err(finding) => wrong.push(finding),
         }
     }
-    wrong.extend(findings_of(directory, schema, saved.clone())?);
+    wrong.extend(findings_of(schema, saved.clone())?);
     refuse(schema, wrong)?;
     let mut wrong = Vec::new();
     let mut typed = Vec::new();
@@ -130,18 +154,20 @@ fn yaml_files_below(root: &Path, may_be_missing: &Path) -> Result<Vec<PathBuf>, 
             let entry = entry.map_err(failed)?;
             let kind = entry.file_type().map_err(failed)?;
             let path = directory.join(entry.file_name());
-            let is_yaml = path
-                .extension()
-                .is_some_and(|ending| ending == "yaml" || ending == "yml");
             if kind.is_dir() {
                 directories.push(path);
-            } else if is_yaml || kind.is_symlink() && entry.path().is_dir() {
+            } else if is_yaml(&path) || kind.is_symlink() && entry.path().is_dir() {
                 found.push(path);
             }
         }
     }
     found.sort();
     Ok(found)
+}
+
+fn is_yaml(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ending| ending == "yaml" || ending == "yml")
 }
 
 fn name_of(directory: &Path, path: &Path) -> Result<String, Cause> {
@@ -153,26 +179,34 @@ fn name_of(directory: &Path, path: &Path) -> Result<String, Cause> {
     })
 }
 
-fn document_of(place: &Place) -> Result<Result<Document, Finding>, Cause> {
+fn document_at(place: &Place) -> Result<Result<Document, Finding>, Cause> {
     let content = match run_files::look(place)? {
         Found::File { content, .. } => content,
         Found::Nothing => return Err(disappeared(&place.to_string())),
         Found::Other { kind, .. } => return Err(run_files::in_the_way(place, kind, "file")),
     };
-    let path = place.path().to_string_lossy().into_owned();
-    Ok(match String::from_utf8(content) {
-        Ok(text) => Ok(Document { path, text }),
-        Err(error) => {
+    Ok(document_of(
+        place.path().to_string_lossy().into_owned(),
+        content,
+    ))
+}
+
+fn document_of(path: String, content: Vec<u8>) -> Result<Document, Finding> {
+    String::from_utf8(content)
+        .map(|text| Document {
+            path: path.clone(),
+            text,
+        })
+        .map_err(|error| {
             let before = &error.as_bytes()[..error.utf8_error().valid_up_to()];
             let message = "the text is not written in UTF-8, save the file in UTF-8".to_string();
-            Err(Finding::error(
+            Finding::error(
                 &path,
                 end_of(&String::from_utf8_lossy(before)),
                 "encoding",
                 message,
-            ))
-        }
-    })
+            )
+        })
 }
 
 fn end_of(text: &str) -> Position {
@@ -191,11 +225,7 @@ fn disappeared(place: &str) -> Cause {
     ))
 }
 
-fn findings_of(
-    directory: &Path,
-    schema: &str,
-    saved: Vec<Document>,
-) -> Result<Vec<Finding>, Cause> {
+fn findings_of(schema: &str, saved: Vec<Document>) -> Result<Vec<Finding>, Cause> {
     let described = openapi::read(ADDRESS, OPENAPI)
         .map(Arc::new)
         .map_err(|findings| DocumentError::Refused {
@@ -215,10 +245,10 @@ fn findings_of(
         Arc::new(Saved(saved)),
         Arc::new(Described(described)),
     )
-    .check_project(&directory.to_string_lossy(), &|_, _| Some(Vec::new()))
+    .check_project("", &|_, _| Some(Vec::new()))
     .map_err(|error| {
         Cause::of(
-            format!("checking the YAML files below {}", quoted_path(directory)),
+            format!("checking the {} files", schema.to_lowercase()),
             error,
         )
     })

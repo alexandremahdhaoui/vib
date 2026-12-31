@@ -25,10 +25,8 @@ cat > .config/vib/config.yaml <<'EOF'
 defaultNamespace: private
 repositories:
   - namespace: private
-    address: git@github.com:you/your-setup.git
     profile: laptop
   - namespace: team
-    address: git@github.com:team/setup.git
     profile: laptop
 EOF
 cat > .local/share/vib/private/resources/laptop.yaml <<'EOF'
@@ -37,6 +35,7 @@ kind: Profile
 metadata:
   name: laptop
 spec:
+  push: false
   refs:
     - name: common
 ---

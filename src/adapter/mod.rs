@@ -20,8 +20,18 @@
     clippy::disallowed_macros
 )]
 
+pub mod secrets_betterleaks;
 pub mod zz_generated_edit_file;
 pub mod zz_generated_embedded_documents;
+pub mod zz_generated_file_of_the_user;
+pub mod zz_generated_git_build_commit;
+pub mod zz_generated_git_build_merge;
+pub mod zz_generated_git_fetch;
+pub mod zz_generated_git_move_branch;
+pub mod zz_generated_git_push;
+pub mod zz_generated_git_read_branch;
+pub mod zz_generated_git_read_skipped_files;
+pub mod zz_generated_git_verify_commit;
 pub mod zz_generated_json_formatter;
 pub mod zz_generated_machine_reads_system;
 pub mod zz_generated_name_formatter;
@@ -34,7 +44,11 @@ pub mod zz_generated_remove_other_managed_files;
 pub mod zz_generated_resource_reads_system;
 pub mod zz_generated_run_documents;
 pub mod zz_generated_run_files;
+pub mod zz_generated_run_git;
+pub mod zz_generated_run_git_commits;
+pub mod zz_generated_run_git_signatures;
 pub mod zz_generated_run_journal;
+pub mod zz_generated_run_listing;
 pub mod zz_generated_run_names;
 pub mod zz_generated_run_programs;
 pub mod zz_generated_run_system;
@@ -47,6 +61,24 @@ pub mod zz_generated_yaml_formatter;
 pub use zz_generated_edit_file as edit_file;
 
 pub use zz_generated_embedded_documents as embedded_documents;
+
+pub use zz_generated_file_of_the_user as file_of_the_user;
+
+pub use zz_generated_git_build_commit as git_build_commit;
+
+pub use zz_generated_git_build_merge as git_build_merge;
+
+pub use zz_generated_git_fetch as git_fetch;
+
+pub use zz_generated_git_move_branch as git_move_branch;
+
+pub use zz_generated_git_push as git_push;
+
+pub use zz_generated_git_read_branch as git_read_branch;
+
+pub use zz_generated_git_read_skipped_files as git_read_skipped_files;
+
+pub use zz_generated_git_verify_commit as git_verify_commit;
 
 pub use zz_generated_json_formatter as json_formatter;
 
@@ -72,7 +104,15 @@ pub use zz_generated_run_documents as run_documents;
 
 pub use zz_generated_run_files as run_files;
 
+pub use zz_generated_run_git as run_git;
+
+pub use zz_generated_run_git_commits as run_git_commits;
+
+pub use zz_generated_run_git_signatures as run_git_signatures;
+
 pub use zz_generated_run_journal as run_journal;
+
+pub use zz_generated_run_listing as run_listing;
 
 pub use zz_generated_run_names as run_names;
 

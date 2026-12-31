@@ -17,6 +17,8 @@
 #[derive(Debug, Clone, PartialEq)]
 pub struct Choices {
     pub default_namespace: String,
+    pub force: bool,
+    pub insecure_skip_signature_verify: bool,
     pub local_only: bool,
     pub namespace: String,
     pub profile: String,

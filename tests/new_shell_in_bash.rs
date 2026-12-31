@@ -25,12 +25,10 @@ cat > private.yaml <<'EOF'
 defaultNamespace: private
 repositories:
   - namespace: private
-    address: git@github.com:you/your-setup.git
     profile: laptop
 EOF
 cat private.yaml - > both.yaml <<'EOF'
   - namespace: team
-    address: git@github.com:team/setup.git
     profile: linux
 EOF
 cat > .local/share/vib/private/resources/laptop.yaml <<'EOF'
@@ -39,6 +37,7 @@ kind: Profile
 metadata:
   name: laptop
 spec:
+  push: false
   shellFile: .bashrc
   refs:
     - name: functions
@@ -61,6 +60,7 @@ kind: Profile
 metadata:
   name: linux
 spec:
+  push: false
   refs:
     - name: aliases
 ---
@@ -203,7 +203,7 @@ echo hello
 }
 
 #[test]
-fn a_broken_resource_stops_the_sync_and_a_new_shell_keeps_the_last_valid_code() {
+fn a_broken_repository_stops_the_sync_and_with_force_only_its_shell_code_stays_as_it_was() {
     for (name, mistake, reason) in [
         ("broken-yaml", "later: [", "functions.yaml:"),
         (
@@ -221,12 +221,23 @@ fn a_broken_resource_stops_the_sync_and_a_new_shell_keeps_the_last_valid_code() 
         let generated = home.run(GENERATED);
         home.run(&format!("echo '    - {mistake}' >> {FUNCTIONS}"));
 
-        let (code, printed) = home.vib(&["sync", "--force"]);
+        home.run("sed -i 's/hello team/good morning/' .local/share/vib/team/resources/linux.yaml");
 
-        assert_eq!(code, Some(1), "{name}: {printed}");
-        assert!(printed.contains(reason), "{name}: {printed}");
-        assert_eq!(home.run(GENERATED), generated, "{name}");
-        assert_eq!(home.new_shell(), "hello team\n", "{name}");
+        for (arguments, wanted) in [
+            (&["sync"][..], generated.clone()),
+            (
+                &["sync", "--force"][..],
+                generated.replace("hello team", "good morning"),
+            ),
+        ] {
+            let (code, printed) = home.vib(arguments);
+
+            assert_eq!(code, Some(1), "{name}: {printed}");
+            assert!(printed.contains(reason), "{name}: {printed}");
+            assert_eq!(home.run(GENERATED), wanted, "{name}: {arguments:?}");
+        }
+
+        assert_eq!(home.new_shell(), "good morning\n", "{name}");
     }
 }
 
@@ -249,9 +260,9 @@ cat >> .local/share/vib/private/resources/plain.yaml <<'EOF'
 
     let (code, printed) = with_entries("    - echo a \\\n    - if true; then echo x; fi\n");
     assert_eq!(code, Some(1), "{printed}");
-    assert_eq!(
-        printed,
-        "vib: Nothing changed: invalid file private/resources: two entries do not work together, line 2: syntax error near unexpected token `then'. Run vib render --namespace=private to see this line\n"
+    assert!(
+        printed.contains("error: invalid file private/resources: two entries do not work together, line 2: syntax error near unexpected token `then'. Run vib render --namespace=private to see this line\n"),
+        "{printed}"
     );
 
     let (code, printed) = with_entries("    - export TOKEN=abc; if\n");
@@ -268,12 +279,13 @@ cat >> .local/share/vib/private/resources/plain.yaml <<'EOF'
     let lint = || home.vib(&["lint", ".local/share/vib"]);
     let place = "private/resources/functions.yaml";
     let reason = "line 1: syntax error near unexpected token `('. A pattern such as !(a) works only after shopt -s extglob, add this command as a plain entry to an earlier set of the profile\n";
-    assert_eq!(
-        with_entries("    - echo a\n"),
-        (
-            Some(1),
-            format!("vib: Nothing changed: invalid file {place}: entry \"later\": {reason}")
-        )
+    let (code, printed) = with_entries("    - echo a\n");
+    assert_eq!(code, Some(1), "{printed}");
+    assert!(
+        printed.contains(&format!(
+            "error: invalid file {place}: entry \"later\": {reason}"
+        )),
+        "{printed}"
     );
     assert_eq!(
         lint(),
@@ -338,17 +350,7 @@ fn every_command_refuses_a_namespace_with_a_line_break() {
 mv .local/share/vib/team $'.local/share/vib/team\\necho broken'",
     );
 
-    for command in [
-        "describe hello",
-        "diff",
-        "edit functions",
-        "get all",
-        "grep hello",
-        "render",
-        "render profile laptop",
-        "setup --profile=laptop",
-        "sync --force",
-    ] {
+    let refuses = |command: &str| {
         let arguments: Vec<&str> = command.split(' ').collect();
         let (code, printed) = home.vib(&arguments);
 
@@ -357,6 +359,36 @@ mv .local/share/vib/team $'.local/share/vib/team\\necho broken'",
             printed.contains(r#"invalid namespace "team\necho broken""#),
             "{command}: {printed}"
         );
+    };
+
+    for command in [
+        "describe hello",
+        "diff",
+        "edit functions",
+        "get all",
+        "get all --all-namespaces",
+        "grep hello",
+        "render",
+        "render profile laptop",
+        "setup --profile=laptop",
+        "sync --force",
+    ] {
+        refuses(command);
+    }
+
+    home.run(
+        "sed -i /defaultNamespace/d .config/vib/config.yaml
+sed -i /shellFile/d .local/share/vib/private/resources/laptop.yaml",
+    );
+
+    for command in [
+        "diff",
+        "get all --all-namespaces",
+        "render",
+        "sync --force",
+        "sync --force --namespace=private",
+    ] {
+        refuses(command);
     }
 
     assert_eq!(home.run(GENERATED), generated);

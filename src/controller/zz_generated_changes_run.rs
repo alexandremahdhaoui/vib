@@ -63,6 +63,10 @@ impl CheckedChanges for CheckedList {
         self.0.show()
     }
 
+    fn failures(&self) -> Vec<String> {
+        self.0.failures()
+    }
+
     fn perform(self: Box<Self>) -> Result<RunReport, ChangesError> {
         Ok(self.0.perform()?)
     }

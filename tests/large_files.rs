@@ -17,7 +17,7 @@
 use std::path::Path;
 use std::process::Command;
 
-const FOREIGN: &str = "apiVersion: vib.amahdha.com/v1alpha1\nkind: Profile\nmetadata:\n  name: laptop\nspec:\n  refs:\n    - name: git\n      namespace: team\n";
+const FOREIGN: &str = "apiVersion: vib.amahdha.com/v1alpha1\nkind: Profile\nmetadata:\n  name: laptop\nspec:\n  push: false\n  refs:\n    - name: git\n      namespace: team\n";
 
 const CONFIG: &str = "repositories:\n  - namespace: private\n    address: git@github.com:you/your-setup.git\n    profile: laptop\n";
 
@@ -83,7 +83,7 @@ fn a_mistake_is_found_in_a_file_of_every_size() {
             assert_eq!(code, Some(1), "{name}: {printed}");
             assert!(
                 printed.contains(
-                    "all.yaml:8:18: cannot use namespace \"team\" here: remove \"namespace\" to use a resource of this repository"
+                    "all.yaml:9:18: cannot use namespace \"team\" here: remove \"namespace\" to use a resource of this repository"
                 ),
                 "{name}: {printed}"
             );

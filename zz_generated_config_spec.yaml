@@ -18,6 +18,22 @@ components:
   schemas:
     Spec:
       properties:
+        allNamespaces:
+          default: false
+          description: List the resources of every repository in your config file
+          type: boolean
+          x-commands:
+          - get
+          x-env: VIB_ALL_NAMESPACES
+        commit:
+          default: ""
+          description: Commit to go back to, for example a hash from git log --oneline
+          type: string
+          x-argument-of:
+          - restore
+          x-commands:
+          - restore
+          x-env: VIB_COMMIT
         configFile:
           default: '{homeDir}/.config/vib/config.yaml'
           description: Path to the config file
@@ -32,12 +48,14 @@ components:
           minLength: 1
           type: string
           x-commands:
+          - apply
           - describe
           - diff
           - edit
           - get
           - grep
           - render
+          - restore
           - setup
           - sync
           - lsp
@@ -51,12 +69,14 @@ components:
           x-commands:
           - lsp
           - lint
+          - apply
           - describe
           - diff
           - edit
           - get
           - grep
           - render
+          - restore
           - setup
           - sync
           x-env: VIB_DEFAULT_NAMESPACE
@@ -71,6 +91,28 @@ components:
           x-commands:
           - edit
           x-env: VIB_FILE
+        filename:
+          description: YAML file with one or more resources, or - to read the standard
+            input
+          minLength: 1
+          type: string
+          x-commands:
+          - apply
+          x-env: VIB_FILENAME
+        gitProgram:
+          default: git
+          description: Program that shares your repositories with your other machines
+          minLength: 1
+          type: string
+          x-commands:
+          - apply
+          - describe
+          - diff
+          - restore
+          - setup
+          - sync
+          x-env: VIB_GIT_PROGRAM
+          x-general: true
         handles:
           description: Print the type of this file instead of starting the server.
             Exits with 1 if the server does not support the file
@@ -84,12 +126,27 @@ components:
           minLength: 1
           type: string
           x-commands:
+          - apply
           - describe
           - diff
+          - restore
           - setup
           - sync
           x-env: HOME
           x-general: true
+        insecureSkipSignatureVerify:
+          default: false
+          description: Accept commits of other machines without a signature, and do
+            not sign your own commits. This is insecure, because vib then installs
+            scripts of everybody who can push to your repository
+          type: boolean
+          x-commands:
+          - apply
+          - diff
+          - restore
+          - setup
+          - sync
+          x-env: VIB_INSECURE_SKIP_SIGNATURE_VERIFY
         kind:
           default: ""
           description: Kind of the resource, for example expressionset or profile.
@@ -140,16 +197,30 @@ components:
           description: Namespace to use
           type: string
           x-commands:
+          - apply
           - describe
           - diff
           - edit
           - get
           - grep
           - render
+          - restore
           - setup
           - sync
           x-env: VIB_NAMESPACE
           x-general: true
+        paths:
+          default: []
+          description: Files or directories in the repository to bring back, or everything
+            if you give no path
+          items:
+            type: string
+          type: array
+          x-argument-of:
+          - restore
+          x-commands:
+          - restore
+          x-env: VIB_PATHS
         pattern:
           description: Regular expression to search for
           type: string
@@ -194,12 +265,14 @@ components:
           x-commands:
           - lsp
           - lint
+          - apply
           - describe
           - diff
           - edit
           - get
           - grep
           - render
+          - restore
           - setup
           - sync
           x-general: true
@@ -210,6 +283,19 @@ components:
           x-commands:
           - setup
           x-env: VIB_REPOSITORY
+        secrets:
+          default: secrets_betterleaks
+          description: Which Secrets adapter to build, one of secrets_betterleaks
+          type: string
+          x-commands:
+          - apply
+          - describe
+          - diff
+          - restore
+          - setup
+          - sync
+          x-env: VIB_SECRETS
+          x-flag: secrets
         shellProgram:
           default: sh
           description: Shell that starts your editor, lists the files of a set and
@@ -217,12 +303,14 @@ components:
           minLength: 1
           type: string
           x-commands:
+          - apply
           - describe
           - diff
           - edit
           - get
           - grep
           - render
+          - restore
           - setup
           - sync
           - lsp
@@ -236,28 +324,33 @@ components:
           minLength: 1
           type: string
           x-commands:
+          - apply
           - describe
           - diff
           - edit
           - get
           - grep
           - render
+          - restore
           - setup
           - sync
           x-env: VIB_STATE_DIR
           x-general: true
       required:
+      - filename
       - homeDir
       - pattern
       - projectDir
       type: object
       x-commands:
+      - apply
       - describe
       - diff
       - edit
       - get
       - grep
       - render
+      - restore
       - setup
       - sync
       - lsp

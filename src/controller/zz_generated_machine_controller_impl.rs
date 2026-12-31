@@ -22,20 +22,36 @@ use crate::controller::ControllerError;
 use crate::controller::MachineController;
 use crate::port::machine_reads::MachineReads;
 use crate::port::run::Run;
+use crate::port::secrets::Secrets;
 use crate::types::choices::Choices;
 use crate::types::described_name::DescribedName;
 use crate::types::machine_config::MachineConfig;
 use crate::types::machine_ports::MachineChanges;
 use crate::types::machine_ports::MachineSettings;
+use crate::types::new_resources::NewResources;
+use crate::types::restored_commit::RestoredCommit;
 use crate::types::text::Text;
 
 pub struct MachinePorts<'a> {
     pub reads: &'a dyn MachineReads,
+    pub secrets: &'a dyn Secrets,
 }
 
 pub trait MachineMethods {
+    fn apply(
+        &self,
+        ports: &MachinePorts,
+        input: NewResources,
+        changes: &mut MachineChanges,
+    ) -> Result<(), ControllerError>;
     fn describe(&self, ports: &MachinePorts, input: DescribedName)
         -> Result<Text, ControllerError>;
+    fn restore(
+        &self,
+        ports: &MachinePorts,
+        input: RestoredCommit,
+        changes: &mut MachineChanges,
+    ) -> Result<(), ControllerError>;
     fn setup(
         &self,
         ports: &MachinePorts,
@@ -54,6 +70,7 @@ pub struct MachineControllerImpl;
 
 pub struct MachineControllerPorts {
     pub reads: Arc<dyn MachineReads>,
+    pub secrets: Arc<dyn Secrets>,
 }
 
 pub struct MachineControllerWithPorts {
@@ -71,13 +88,30 @@ impl MachineControllerWithPorts {
     ) -> Result<T, ControllerError> {
         method(&MachinePorts {
             reads: &*self.ports.reads,
+            secrets: &*self.ports.secrets,
         })
     }
 }
 
 impl MachineController for MachineControllerWithPorts {
+    fn apply(
+        &self,
+        input: NewResources,
+        changes: &mut MachineChanges,
+    ) -> Result<(), ControllerError> {
+        self.call(|ports| MachineMethods::apply(&MachineControllerImpl, ports, input, changes))
+    }
+
     fn describe(&self, input: DescribedName) -> Result<Text, ControllerError> {
         self.call(|ports| MachineMethods::describe(&MachineControllerImpl, ports, input))
+    }
+
+    fn restore(
+        &self,
+        input: RestoredCommit,
+        changes: &mut MachineChanges,
+    ) -> Result<(), ControllerError> {
+        self.call(|ports| MachineMethods::restore(&MachineControllerImpl, ports, input, changes))
     }
 
     fn setup(&self, input: Choices, changes: &mut MachineChanges) -> Result<(), ControllerError> {
@@ -90,6 +124,70 @@ impl MachineController for MachineControllerWithPorts {
         changes: &mut MachineChanges,
     ) -> Result<(), ControllerError> {
         self.call(|ports| MachineMethods::sync(&MachineControllerImpl, ports, input, changes))
+    }
+}
+
+pub struct MachineApplyChangesImpl {
+    controller: Arc<dyn MachineController>,
+    run: Arc<dyn Run>,
+    settings: MachineSettings,
+}
+
+impl MachineApplyChangesImpl {
+    pub fn new(
+        controller: Arc<dyn MachineController>,
+        run: Arc<dyn Run>,
+        settings: MachineSettings,
+    ) -> Self {
+        Self {
+            controller,
+            run,
+            settings,
+        }
+    }
+}
+
+impl ChangesController<NewResources> for MachineApplyChangesImpl {
+    fn check(&self, input: &NewResources) -> Result<Box<dyn CheckedChanges>, ChangesError> {
+        let mut list = MachineChanges::new(&self.settings);
+
+        self.controller
+            .apply(input.clone(), &mut list)
+            .map_err(ChangesError::refused)?;
+
+        changes_run::check(&*self.run, list.into_list())
+    }
+}
+
+pub struct MachineRestoreChangesImpl {
+    controller: Arc<dyn MachineController>,
+    run: Arc<dyn Run>,
+    settings: MachineSettings,
+}
+
+impl MachineRestoreChangesImpl {
+    pub fn new(
+        controller: Arc<dyn MachineController>,
+        run: Arc<dyn Run>,
+        settings: MachineSettings,
+    ) -> Self {
+        Self {
+            controller,
+            run,
+            settings,
+        }
+    }
+}
+
+impl ChangesController<RestoredCommit> for MachineRestoreChangesImpl {
+    fn check(&self, input: &RestoredCommit) -> Result<Box<dyn CheckedChanges>, ChangesError> {
+        let mut list = MachineChanges::new(&self.settings);
+
+        self.controller
+            .restore(input.clone(), &mut list)
+            .map_err(ChangesError::refused)?;
+
+        changes_run::check(&*self.run, list.into_list())
     }
 }
 

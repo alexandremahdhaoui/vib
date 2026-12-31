@@ -47,6 +47,7 @@ get_prints_the_complete_resources_of_one_kind_sorted_by_name:
       metadata:
         name: laptop
       spec:
+        push: false
         refs: []
   run:
     - --namespace=private
@@ -88,6 +89,7 @@ get_shows_the_asked_names_in_a_table:
       metadata:
         name: server
       spec:
+        push: false
         refs: []
       ---
       apiVersion: vib.amahdha.com/v1alpha1
@@ -95,6 +97,7 @@ get_shows_the_asked_names_in_a_table:
       metadata:
         name: laptop
       spec:
+        push: false
         refs: []
       ---
       apiVersion: vib.amahdha.com/v1alpha1
@@ -102,6 +105,7 @@ get_shows_the_asked_names_in_a_table:
       metadata:
         name: desk
       spec:
+        push: false
         refs: []
   run:
     - --namespace=private
@@ -127,6 +131,7 @@ get_prints_one_object_without_a_list_for_one_name:
       metadata:
         name: server
       spec:
+        push: false
         refs: []
       ---
       apiVersion: vib.amahdha.com/v1alpha1
@@ -134,6 +139,7 @@ get_prints_one_object_without_a_list_for_one_name:
       metadata:
         name: desk
       spec:
+        push: false
         refs:
           - name: git
   run:
@@ -149,6 +155,7 @@ get_prints_one_object_without_a_list_for_one_name:
       metadata:
         name: desk
       spec:
+        push: false
         refs:
         - name: git
 get_prints_a_list_without_a_name_also_when_only_one_resource_exists:
@@ -164,6 +171,7 @@ get_prints_a_list_without_a_name_also_when_only_one_resource_exists:
       metadata:
         name: desk
       spec:
+        push: false
         refs: []
   run:
     - --namespace=private
@@ -177,6 +185,7 @@ get_prints_a_list_without_a_name_also_when_only_one_resource_exists:
         metadata:
           name: desk
         spec:
+          push: false
           refs: []
 get_prints_only_the_names_for_a_script:
   files:
@@ -191,6 +200,7 @@ get_prints_only_the_names_for_a_script:
       metadata:
         name: server
       spec:
+        push: false
         refs: []
       ---
       apiVersion: vib.amahdha.com/v1alpha1
@@ -198,6 +208,7 @@ get_prints_only_the_names_for_a_script:
       metadata:
         name: desk
       spec:
+        push: false
         refs: []
   run:
     - --namespace=private
@@ -221,6 +232,7 @@ get_prints_an_empty_json_list_when_the_repository_has_no_resource_of_the_kind:
       metadata:
         name: desk
       spec:
+        push: false
         refs: []
   run:
     - --namespace=private
@@ -320,6 +332,7 @@ get_refuses_a_missing_name_beside_a_known_name:
       metadata:
         name: desk
       spec:
+        push: false
         refs: []
   run:
     - --namespace=private
@@ -400,6 +413,7 @@ lint_finds_an_unknown_set_and_two_resources_with_one_name:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: git
           - name: tool
@@ -409,6 +423,7 @@ lint_finds_an_unknown_set_and_two_resources_with_one_name:
       metadata:
         name: laptop
       spec:
+        push: false
         refs: []
     dataDir/private/resources/tools.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
@@ -436,17 +451,17 @@ lint_finds_an_unknown_set_and_two_resources_with_one_name:
     exit: 1
     stdout: |
       {dataDir}/private/resources/git.yaml:7:11: cannot find resolver "mine"
-      {dataDir}/private/resources/laptop.yaml:8:13: cannot find set "tool"
-      {dataDir}/private/resources/laptop.yaml:13:9: profile "laptop" is already defined in resources/laptop.yaml
+      {dataDir}/private/resources/laptop.yaml:9:13: cannot find set "tool"
+      {dataDir}/private/resources/laptop.yaml:14:9: profile "laptop" is already defined in resources/laptop.yaml
       {dataDir}/private/resources/tools.yaml:4:9: file set "git" has the same name as the expression set in resources/git.yaml, rename one of them
 grep_searches_resources_scripts_and_notes:
   files:
     shellProgram: "#!/bin/sh\nunset VISUAL\nEDITOR='sed -i s/milk/bread/'\nexport EDITOR\nexec /bin/sh \"$@\"\n"
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
-          address: git@github.com:you/your-setup.git
           profile: laptop
     dataDir/private/resources/sets.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
@@ -480,6 +495,7 @@ grep_searches_resources_scripts_and_notes:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: common
           - name: shopping
@@ -497,6 +513,65 @@ grep_searches_resources_scripts_and_notes:
       private/docs/notes/todo.md:2:Buy milk
       private/resources/sets.yaml:15:    - buy: echo milk
       private/scripts/common/morning:2:echo "Drink milk"
+grep_also_searches_the_files_of_a_file_set:
+  after: grep_searches_resources_scripts_and_notes
+  files:
+    dataDir/private/files/vim/vimrc: "\" buy coffee\n"
+  run:
+    - grep
+    - coffee
+  expect:
+    stdout: |
+      private/files/vim/vimrc:1:" buy coffee
+grep_stops_when_one_resource_file_has_a_mistake:
+  after: grep_searches_resources_scripts_and_notes
+  files:
+    dataDir/private/resources/broken.yaml: |
+      kind: Milk
+  run:
+    - grep
+    - milk
+  expect:
+    exit: 1
+    stderr: |
+      vib: cannot use every resource file, invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet. Repair the mistake, or go on without the broken files with vib grep --force
+grep_with_force_searches_the_other_files:
+  after: grep_stops_when_one_resource_file_has_a_mistake
+  run:
+    - grep
+    - milk
+    - --force
+  expect:
+    exit: 1
+    stdout: |
+      private/docs/notes/todo.md:2:Buy milk
+      private/resources/sets.yaml:15:    - buy: echo milk
+      private/scripts/common/morning:2:echo "Drink milk"
+    stderr: |
+      vib: invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+get_stops_when_one_resource_file_has_a_mistake:
+  after: grep_stops_when_one_resource_file_has_a_mistake
+  run:
+    - get
+    - scriptset
+    - --output=name
+  expect:
+    exit: 1
+    stderr: |
+      vib: cannot use every resource file, invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet. Repair the mistake, or go on without the broken files with vib get --force
+get_with_force_lists_the_resources_of_the_other_files:
+  after: grep_stops_when_one_resource_file_has_a_mistake
+  run:
+    - get
+    - scriptset
+    - --output=name
+    - --force
+  expect:
+    exit: 1
+    stdout: |
+      common
+    stderr: |
+      vib: invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
 grep_also_searches_a_note_in_latin_1_and_reports_a_binary_file_once:
   after: grep_searches_resources_scripts_and_notes
   files:
@@ -541,6 +616,125 @@ get_refuses_a_name_with_all:
     exit: 1
     stderr: |
       vib: cannot use a name with all, use vib get KIND NAME
+get_lists_the_resources_of_every_namespace:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      insecureSkipSignatureVerify: true
+      repositories:
+        - namespace: private
+          profile: laptop
+        - namespace: team-a
+          profile: linux
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: DocSet
+      metadata:
+        name: notes
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        refs: []
+    dataDir/team-a/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: DocSet
+      metadata:
+        name: notes
+  run:
+    - get
+    - all
+    - --all-namespaces
+  expect:
+    stdout: |
+      NAMESPACE   NAME     KIND
+      private     notes    DocSet
+      private     laptop   Profile
+      team-a      notes    DocSet
+get_of_every_namespace_prints_the_namespace_in_yaml:
+  after: get_lists_the_resources_of_every_namespace
+  run:
+    - get
+    - docset
+    - --all-namespaces
+    - --output=yaml
+  expect:
+    stdout: |
+      - apiVersion: vib.amahdha.com/v1alpha1
+        kind: DocSet
+        metadata:
+          name: notes
+          namespace: private
+      - apiVersion: vib.amahdha.com/v1alpha1
+        kind: DocSet
+        metadata:
+          name: notes
+          namespace: team-a
+get_of_every_namespace_refuses_a_name:
+  after: get_lists_the_resources_of_every_namespace
+  run:
+    - get
+    - docset
+    - notes
+    - --all-namespaces
+  expect:
+    exit: 1
+    stderr: |
+      vib: cannot use a name with --all-namespaces, use --namespace
+get_of_every_namespace_stops_at_a_broken_repository:
+  after: get_lists_the_resources_of_every_namespace
+  files:
+    dataDir/team-a/resources/broken.yaml: |
+      kind: Milk
+  run:
+    - get
+    - all
+    - --all-namespaces
+  expect:
+    exit: 1
+    stderr: |
+      vib: cannot use the repository team-a, reading the repository of namespace "team-a": invalid resource files: {dataDir}/team-a/resources/broken.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet. Repair the mistake, or go on without this repository with vib get --force
+get_of_every_namespace_with_force_leaves_out_only_the_broken_file:
+  after: get_of_every_namespace_stops_at_a_broken_repository
+  run:
+    - get
+    - all
+    - --all-namespaces
+    - --force
+  expect:
+    exit: 1
+    stdout: |
+      NAMESPACE   NAME     KIND
+      private     notes    DocSet
+      private     laptop   Profile
+      team-a      notes    DocSet
+    stderr: |
+      vib: invalid resource files: team-a/resources/broken.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+get_refuses_a_namespace_in_a_file:
+  after: get_lists_the_resources_of_every_namespace
+  files:
+    dataDir/private/resources/more.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: DocSet
+      metadata:
+        name: more
+        namespace: private
+  run:
+    - get
+    - all
+    - --namespace=private
+    - --force
+  expect:
+    exit: 1
+    stdout: |
+      NAME     KIND
+      notes    DocSet
+      laptop   Profile
+    stderr: |
+      vib: invalid file private/resources/more.yaml:5:14: cannot use namespace "private" here: remove "namespace", because a resource always belongs to the repository of its file
 edit_opens_a_note_of_a_doc_set:
   after: grep_searches_resources_scripts_and_notes
   run:
@@ -587,6 +781,7 @@ sync_refuses_a_doc_set_in_a_profile:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: notes
   run:
@@ -610,6 +805,7 @@ lint_finds_each_mistake_with_a_doc_set:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: notes
       ---
@@ -633,14 +829,15 @@ lint_finds_each_mistake_with_a_doc_set:
     exit: 1
     stdout: |
       {dataDir}/private/resources/sets.yaml:4:9: cannot find any file in docs/notes
-      {dataDir}/private/resources/sets.yaml:12:13: cannot use the doc set "notes" in a profile, because vib does not install notes
-      {dataDir}/private/resources/sets.yaml:17:9: cannot use the name "profile" for a set, because it is the name of a kind
-      {dataDir}/private/resources/sets.yaml:22:9: file set "notes" has the same name as the doc set in resources/sets.yaml, rename one of them
+      {dataDir}/private/resources/sets.yaml:13:13: cannot use the doc set "notes" in a profile, because vib does not install notes
+      {dataDir}/private/resources/sets.yaml:18:9: cannot use the name "profile" for a set, because it is the name of a kind
+      {dataDir}/private/resources/sets.yaml:23:9: file set "notes" has the same name as the doc set in resources/sets.yaml, rename one of them
 lint_finds_each_set_in_every_form_of_yaml:
   files:
     shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           address: git@github.com:you/your-setup.git
@@ -653,6 +850,7 @@ lint_finds_each_set_in_every_form_of_yaml:
           name: other
         name: laptop
       spec:
+        push: false
         refs:
           - name: comment
           - name: label
@@ -735,7 +933,7 @@ lint_finds_each_set_in_every_form_of_yaml:
   expect:
     exit: 1
     stdout: |
-      {dataDir}/private/resources/profile.yaml:15:13: cannot find set "absent"
+      {dataDir}/private/resources/profile.yaml:16:13: cannot find set "absent"
 edit_finds_a_set_with_quoted_keys_and_a_label_called_name:
   after: lint_finds_each_set_in_every_form_of_yaml
   files:
@@ -804,6 +1002,7 @@ an_editor_marks_an_unknown_set_until_the_user_corrects_the_name:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: gti
   run:
@@ -811,13 +1010,14 @@ an_editor_marks_an_unknown_set_until_the_user_corrects_the_name:
   editor:
     - open: dataDir/resources/laptop.yaml
       findings:
-        - '7:13-16 unknown-name: cannot find set "gti", did you mean "git"?'
+        - '8:13-16 unknown-name: cannot find set "gti", did you mean "git"?'
     - change: |
         apiVersion: vib.amahdha.com/v1alpha1
         kind: Profile
         metadata:
           name: laptop
         spec:
+          push: false
           refs:
             - name: git
       findings: []
@@ -825,6 +1025,7 @@ an_editor_shows_the_command_for_the_source_of_an_installed_file:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           address: git@github.com:you/your-setup.git
@@ -902,6 +1103,7 @@ lint_finds_each_mistake_in_every_namespace:
         name: laptop
         namespace: team
       spec:
+        push: false
         refs:
           - name: git
           - name: git
@@ -914,11 +1116,11 @@ lint_finds_each_mistake_in_every_namespace:
     exit: 1
     stdout: |
       {dataDir}/private/resources/morning.yaml:11:7: "morning" and "tea" must be separate list items, add a dash before "tea"
-      {dataDir}/team/resources/laptop.yaml:5:3: unknown key "namespace", expected annotations, labels or name
-      {dataDir}/team/resources/laptop.yaml:8:13: cannot find set "git"
-      {dataDir}/team/resources/laptop.yaml:9:13: set "git" is listed twice
+      {dataDir}/team/resources/laptop.yaml:5:14: cannot use namespace "team" here: remove "namespace", because a resource always belongs to the repository of its file
       {dataDir}/team/resources/laptop.yaml:9:13: cannot find set "git"
-      {dataDir}/team/resources/laptop.yaml:11:18: cannot use namespace "private" here: remove "namespace" to use a resource of this repository
+      {dataDir}/team/resources/laptop.yaml:10:13: set "git" is listed twice
+      {dataDir}/team/resources/laptop.yaml:10:13: cannot find set "git"
+      {dataDir}/team/resources/laptop.yaml:12:18: cannot use namespace "private" here: remove "namespace" to use a resource of this repository
 lint_finds_each_entry_that_would_stop_the_entries_after_it:
   files:
     shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
@@ -1049,6 +1251,7 @@ get_prints_script_sets_and_file_sets:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           address: git@github.com:you/your-setup.git
@@ -1086,6 +1289,7 @@ get_prints_script_sets_and_file_sets:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: common
           - name: git
@@ -1168,6 +1372,7 @@ two_sets_of_different_kinds_with_one_name_are_refused:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           address: git@github.com:you/your-setup.git
@@ -1288,7 +1493,7 @@ lint_finds_each_missing_or_unlisted_file_of_a_set:
   expect:
     exit: 1
     stdout: |
-      {dataDir}/private/resources/sets.yaml:4:9: missing script "evening", add its name and description or delete scripts/common/evening
+      {dataDir}/private/resources/sets.yaml:4:9: missing script "evening", add its name and description or move scripts/common/evening to another directory
       {dataDir}/private/resources/sets.yaml:10:13: cannot find the script scripts/common/spc
       {dataDir}/private/resources/sets.yaml:16:9: cannot find any file in files/tools
 an_editor_marks_each_missing_or_unlisted_file_of_a_set:
@@ -1317,13 +1522,14 @@ an_editor_marks_each_missing_or_unlisted_file_of_a_set:
   editor:
     - open: dataDir/resources/sets.yaml
       findings:
-        - '4:9-15 missing-script: missing script "evening", add its name and description or delete scripts/common/evening'
+        - '4:9-15 missing-script: missing script "evening", add its name and description or move scripts/common/evening to another directory'
         - '8:13-16 missing-file: cannot find the script scripts/common/spc'
         - '14:9-14 missing-file: cannot find any file in files/tools'
 edit_opens_the_file_of_a_resource_also_when_the_file_is_invalid:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           address: git@github.com:you/your-setup.git
@@ -1385,6 +1591,7 @@ edit_opens_the_resource_of_the_given_namespace:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           address: git@github.com:you/your-setup.git
@@ -1481,6 +1688,7 @@ edit_refuses_a_name_that_two_resources_use:
       metadata:
         name: git
       spec:
+        push: false
         refs:
           - name: git
   run:
@@ -1525,6 +1733,7 @@ lint_names_the_winner_of_an_alias_that_two_profiles_define:
     shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: team-a
           address: git@github.com:team/setup.git
@@ -1538,6 +1747,7 @@ lint_names_the_winner_of_an_alias_that_two_profiles_define:
       metadata:
         name: linux
       spec:
+        push: false
         refs:
           - name: tools
           - name: shell
@@ -1592,6 +1802,7 @@ lint_names_the_winner_of_an_alias_that_two_profiles_define:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: kubectl
   run:
@@ -1599,7 +1810,7 @@ lint_names_the_winner_of_an_alias_that_two_profiles_define:
     - "{dataDir}"
   expect:
     stdout: |
-      {dataDir}/team-a/resources/git.yaml:20:7: info: alias "k" is defined again in private/resources/kubectl.yaml:10 by the profile laptop of namespace private, the last definition wins
+      {dataDir}/team-a/resources/git.yaml:21:7: info: alias "k" is defined again in private/resources/kubectl.yaml:10 by the profile laptop of namespace private, the last definition wins
 an_editor_shows_the_winner_of_an_alias_and_forgets_the_message_after_the_repair:
   files:
     shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
@@ -1628,6 +1839,7 @@ an_editor_shows_the_winner_of_an_alias_and_forgets_the_message_after_the_repair:
       metadata:
         name: linux
       spec:
+        push: false
         refs:
           - name: git
     dataDir/private/resources/all.yaml: |
@@ -1636,6 +1848,7 @@ an_editor_shows_the_winner_of_an_alias_and_forgets_the_message_after_the_repair:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: git
       ---
@@ -1654,10 +1867,10 @@ an_editor_shows_the_winner_of_an_alias_and_forgets_the_message_after_the_repair:
   editor:
     - open: dataDir/team-a/resources/git.yaml
       findings:
-        - '10:7-9 overridden-name: alias "gs" is defined again in private/resources/all.yaml:18 by the profile laptop of namespace private, the last definition wins'
+        - '10:7-9 overridden-name: alias "gs" is defined again in private/resources/all.yaml:19 by the profile laptop of namespace private, the last definition wins'
     - save: true
       findings:
-        - '10:7-9 overridden-name: alias "gs" is defined again in private/resources/all.yaml:18 by the profile laptop of namespace private, the last definition wins'
+        - '10:7-9 overridden-name: alias "gs" is defined again in private/resources/all.yaml:19 by the profile laptop of namespace private, the last definition wins'
     - change: |
         apiVersion: vib.amahdha.com/v1alpha1
         kind: ExpressionSet
@@ -1685,6 +1898,7 @@ render_refuses_two_resources_with_one_name:
       metadata:
         name: laptop
       spec:
+        push: false
         refs: []
     dataDir/private/resources/second.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
@@ -1692,6 +1906,7 @@ render_refuses_two_resources_with_one_name:
       metadata:
         name: laptop
       spec:
+        push: false
         refs: []
   run:
     - --namespace=private
@@ -1716,6 +1931,7 @@ render_without_a_name_prints_the_profile_of_each_repository_in_the_order_of_the_
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: team-a
           address: git@github.com:team/setup.git
@@ -1729,6 +1945,7 @@ render_without_a_name_prints_the_profile_of_each_repository_in_the_order_of_the_
       metadata:
         name: linux
       spec:
+        push: false
         refs:
           - name: kubectl
       ---
@@ -1749,6 +1966,7 @@ render_without_a_name_prints_the_profile_of_each_repository_in_the_order_of_the_
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: kubectl
       ---
@@ -1771,10 +1989,40 @@ render_without_a_name_prints_the_profile_of_each_repository_in_the_order_of_the_
       alias k='kubectl'
       alias kgp='kubectl get pods'
       alias k='kubectl --context=home'
+render_stops_when_one_repository_has_a_mistake:
+  after: render_without_a_name_prints_the_profile_of_each_repository_in_the_order_of_the_config
+  files:
+    dataDir/team-a/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: linux
+      spec:
+        push: false
+        refs:
+          - name: kubectl
+  run:
+    - render
+  expect:
+    exit: 1
+    stderr: |
+      vib: cannot use the repository team-a, invalid file team-a/resources/all.yaml: cannot find set "kubectl". Repair the mistake, or go on without this repository with vib render --force
+render_with_force_prints_the_other_repositories:
+  after: render_stops_when_one_repository_has_a_mistake
+  run:
+    - render
+    - --force
+  expect:
+    exit: 1
+    stdout: |
+      alias k='kubectl --context=home'
+    stderr: |
+      vib: left out team-a, invalid file team-a/resources/all.yaml: cannot find set "kubectl"
 render_with_a_namespace_prints_only_the_profile_of_this_repository:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: team-a
           address: git@github.com:team/setup.git
@@ -1788,6 +2036,7 @@ render_with_a_namespace_prints_only_the_profile_of_this_repository:
       metadata:
         name: linux
       spec:
+        push: false
         refs:
           - name: kubectl
       ---
@@ -1821,6 +2070,7 @@ get_without_a_namespace_reads_the_default_namespace:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           address: git@github.com:you/your-setup.git
@@ -1831,6 +2081,7 @@ get_without_a_namespace_reads_the_default_namespace:
       metadata:
         name: laptop
       spec:
+        push: false
         refs: []
   run:
     - get
@@ -1843,6 +2094,7 @@ grep_without_a_namespace_reads_the_default_namespace:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           address: git@github.com:you/your-setup.git
@@ -1853,6 +2105,7 @@ grep_without_a_namespace_reads_the_default_namespace:
       metadata:
         name: laptop
       spec:
+        push: false
         refs: []
   run:
     - grep
@@ -1971,6 +2224,7 @@ get_refuses_a_repository_that_does_not_exist_on_the_disk:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           address: git@github.com:you/your-setup.git
@@ -1986,6 +2240,7 @@ grep_refuses_a_repository_that_does_not_exist_on_the_disk:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           address: git@github.com:you/your-setup.git
@@ -2001,6 +2256,7 @@ grep_with_another_namespace_works_beside_a_repository_that_does_not_exist:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           address: git@github.com:you/your-setup.git
@@ -2014,6 +2270,7 @@ grep_with_another_namespace_works_beside_a_repository_that_does_not_exist:
       metadata:
         name: linux
       spec:
+        push: false
         refs: []
   run:
     - --namespace=team-a
@@ -4111,6 +4368,7 @@ render_profile_with_several_sets:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: tools
           - name: editor
@@ -4176,6 +4434,7 @@ render_profile_duplicate_ref:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: git
           - name: editor
@@ -4188,7 +4447,7 @@ render_profile_duplicate_ref:
   expect:
     exit: 1
     stderr: |
-      vib: invalid file private/resources/profile.laptop.yaml:9:13: set "git" is listed twice
+      vib: invalid file private/resources/profile.laptop.yaml:10:13: set "git" is listed twice
 render_profile_missing_ref:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -4236,6 +4495,7 @@ render_profile_missing_ref:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: git
           - name: kubernetes
@@ -4296,6 +4556,7 @@ render_profile_missing_namespace:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: git
             namespace: team-a
@@ -4307,7 +4568,7 @@ render_profile_missing_namespace:
   expect:
     exit: 1
     stderr: |
-      vib: invalid file private/resources/profile.laptop.yaml:8:18: cannot use namespace "team-a" here: remove "namespace" to use a resource of this repository
+      vib: invalid file private/resources/profile.laptop.yaml:9:18: cannot use namespace "team-a" here: remove "namespace" to use a resource of this repository
 render_profile_with_old_field_set_refs:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -4366,8 +4627,9 @@ render_profile_with_old_field_set_refs:
     exit: 1
     stderr: |
       vib: reading the repository of namespace "private": invalid resource files:
+      {dataDir}/private/resources/profile.laptop.yaml:5:1: missing required key "push"
       {dataDir}/private/resources/profile.laptop.yaml:5:1: missing required key "refs"
-      {dataDir}/private/resources/profile.laptop.yaml:6:3: unknown key "setRefs", expected refs or shellFile
+      {dataDir}/private/resources/profile.laptop.yaml:6:3: unknown key "setRefs", expected push, refs or shellFile
 render_profile_refs_as_plain_text:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -4415,6 +4677,7 @@ render_profile_refs_as_plain_text:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - git
   run:
@@ -4426,7 +4689,7 @@ render_profile_refs_as_plain_text:
     exit: 1
     stderr: |
       vib: reading the repository of namespace "private": invalid resource files:
-      {dataDir}/private/resources/profile.laptop.yaml:7:7: expected an object but found git
+      {dataDir}/private/resources/profile.laptop.yaml:8:7: expected an object but found git
 render_profile_with_broken_neighbour:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -4462,6 +4725,7 @@ render_profile_with_broken_neighbour:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: git
   run:
@@ -4472,8 +4736,22 @@ render_profile_with_broken_neighbour:
   expect:
     exit: 1
     stderr: |
-      vib: reading the repository of namespace "private": invalid resource files:
-      {dataDir}/private/resources/expressionset.draft.yaml:6:14: expected a list but found later
+      vib: cannot use every resource file, invalid resource files: private/resources/expressionset.draft.yaml:6:14: expected a list but found later. Repair the mistake, or go on without the broken files with vib render --force
+render_with_force_leaves_out_a_broken_neighbour:
+  after: render_profile_with_broken_neighbour
+  run:
+    - render
+    - profile
+    - laptop
+    - --namespace=private
+    - --force
+  expect:
+    exit: 1
+    stdout: |
+      alias gs='git status'
+      alias gd='git diff'
+    stderr: |
+      vib: invalid resource files: private/resources/expressionset.draft.yaml:6:14: expected a list but found later
 render_profile_with_backup_file_in_store:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -4510,6 +4788,7 @@ render_profile_with_backup_file_in_store:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: git
   run:
@@ -4562,6 +4841,7 @@ render_namespaces_set_without_namespace_field:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: git
             namespace: team-a
@@ -4573,7 +4853,7 @@ render_namespaces_set_without_namespace_field:
   expect:
     exit: 1
     stderr: |
-      vib: invalid file private/resources/profile.laptop.yaml:8:18: cannot use namespace "team-a" here: remove "namespace" to use a resource of this repository
+      vib: invalid file private/resources/profile.laptop.yaml:9:18: cannot use namespace "team-a" here: remove "namespace" to use a resource of this repository
 render_custom_resolver_with_s:
   files:
     homeDir/.config/vib/config.yaml: |
@@ -5130,9 +5410,9 @@ render_with_flag_after_name:
 sync_installs_the_scripts_and_files_of_the_profile:
   files:
     homeDir/.config/vib/config.yaml: |
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
-          address: git@github.com:you/your-setup.git
           profile: laptop
     dataDir/private/resources/profile.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
@@ -5140,6 +5420,7 @@ sync_installs_the_scripts_and_files_of_the_profile:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: common
           - name: claude
@@ -5217,6 +5498,20 @@ describe_shows_the_source_and_the_state_of_an_installed_file:
       Description  Print the tasks of the day
       Profile      laptop
       State        up to date
+describe_never_starts_git:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    gitProgram: "#!/bin/sh\necho git was started\nexit 1\n"
+  run:
+    - describe
+    - .tmux.conf
+  expect:
+    stdout: |
+      Source       private/files/tools/.tmux.conf
+      Installed    ~/.tmux.conf
+      Set          tools
+      Profile      laptop
+      State        up to date
 describe_finds_a_file_whose_source_changed_by_its_name:
   after: sync_installs_the_scripts_and_files_of_the_profile
   files:
@@ -5274,6 +5569,7 @@ describe_shows_the_set_of_the_given_namespace:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           address: git@github.com:you/your-setup.git
@@ -5287,6 +5583,7 @@ describe_shows_the_set_of_the_given_namespace:
       metadata:
         name: linux
       spec:
+        push: false
         refs:
           - name: common
       ---
@@ -5386,6 +5683,7 @@ sync_removes_the_files_that_left_the_profile:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: common
   run:
@@ -5418,17 +5716,35 @@ sync_refuses_to_overwrite_an_edited_copy:
     homeDir/.tmux.conf: "set -g mouse off\n"
   run:
     - sync
-    - --force
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: refusing the changes: {homeDir}/.tmux.conf was edited after vib wrote it. Save your edits in another file, delete this file and start the command again
+      vib: Nothing changed: refusing the changes: {homeDir}/.tmux.conf was edited after vib wrote it. Move your file away with mv -n {homeDir}/.tmux.conf {homeDir}/.tmux.conf.backup and start the command again, or overwrite your file with --force
+sync_with_force_overwrites_an_edited_copy:
+  after: sync_refuses_to_overwrite_an_edited_copy
+  run:
+    - sync
+    - --force
+  expect:
+    stdout: |
+      change edited managed {homeDir}/.tmux.conf
+        - set -g mouse off
+        + # Managed by vib. Source: private/files/tools/.tmux.conf
+        + set -g mouse on
+        the mode changes from 644 to 444
+      Done
+    files:
+      homeDir/.tmux.conf: |
+        # Managed by vib. Source: private/files/tools/.tmux.conf
+        set -g mouse on
+    modes:
+      homeDir/.tmux.conf: "444"
 sync_refuses_to_overwrite_a_file_that_vib_did_not_write:
   files:
     homeDir/.config/vib/config.yaml: |
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
-          address: git@github.com:you/your-setup.git
           profile: laptop
     homeDir/.tmux.conf: "my own file\n"
     dataDir/private/resources/all.yaml: |
@@ -5437,6 +5753,7 @@ sync_refuses_to_overwrite_a_file_that_vib_did_not_write:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: tools
       ---
@@ -5453,16 +5770,15 @@ sync_refuses_to_overwrite_a_file_that_vib_did_not_write:
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: refusing the changes: vib did not write {homeDir}/.tmux.conf
+      vib: Nothing changed: refusing the changes: vib did not write {homeDir}/.tmux.conf. Move your file away with mv -n {homeDir}/.tmux.conf {homeDir}/.tmux.conf.backup and start the command again
 sync_refuses_two_sets_with_the_same_file:
   files:
     homeDir/.config/vib/config.yaml: |
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
-          address: git@github.com:you/your-setup.git
           profile: laptop
         - namespace: team
-          address: git@github.com:team/setup.git
           profile: linux
     dataDir/private/resources/all.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
@@ -5470,6 +5786,7 @@ sync_refuses_two_sets_with_the_same_file:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: common
       ---
@@ -5489,6 +5806,7 @@ sync_refuses_two_sets_with_the_same_file:
       metadata:
         name: linux
       spec:
+        push: false
         refs:
           - name: shared
       ---
@@ -5510,9 +5828,9 @@ sync_refuses_two_sets_with_the_same_file:
 sync_refuses_a_script_that_hides_a_system_command:
   files:
     homeDir/.config/vib/config.yaml: |
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
-          address: git@github.com:you/your-setup.git
           profile: laptop
     dataDir/private/resources/all.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
@@ -5520,6 +5838,7 @@ sync_refuses_a_script_that_hides_a_system_command:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: common
       ---
@@ -5553,6 +5872,7 @@ sync_installs_a_script_that_replaces_a_system_command_on_purpose:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: common
       ---
@@ -5601,9 +5921,9 @@ sync_refuses_a_listed_script_without_a_file:
   files:
     shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
     homeDir/.config/vib/config.yaml: |
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
-          address: git@github.com:you/your-setup.git
           profile: laptop
     dataDir/private/resources/all.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
@@ -5611,6 +5931,7 @@ sync_refuses_a_listed_script_without_a_file:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: common
       ---
@@ -5633,9 +5954,9 @@ sync_refuses_a_listed_script_without_a_file:
 sync_refuses_a_script_that_the_set_does_not_list:
   files:
     homeDir/.config/vib/config.yaml: |
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
-          address: git@github.com:you/your-setup.git
           profile: laptop
     dataDir/private/resources/all.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
@@ -5643,6 +5964,7 @@ sync_refuses_a_script_that_the_set_does_not_list:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: common
       ---
@@ -5660,13 +5982,13 @@ sync_refuses_a_script_that_the_set_does_not_list:
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: invalid file private/resources/all.yaml: missing script "morning", add its name and description or delete private/scripts/common/morning
+      vib: Nothing changed: invalid file private/resources/all.yaml: missing script "morning", add its name and description or move private/scripts/common/morning to another directory
 sync_refuses_a_file_set_without_files:
   files:
     homeDir/.config/vib/config.yaml: |
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
-          address: git@github.com:you/your-setup.git
           profile: laptop
     dataDir/private/resources/all.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
@@ -5674,6 +5996,7 @@ sync_refuses_a_file_set_without_files:
       metadata:
         name: laptop
       spec:
+        push: false
         refs:
           - name: tools
       ---
@@ -5694,9 +6017,9 @@ sync_with_a_shorter_list_of_repositories_removes_nothing:
   after: sync_installs_the_scripts_and_files_of_the_profile
   files:
     homeDir/.config/vib/config.yaml: |
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: team
-          address: git@github.com:team/setup.git
           profile: linux
     dataDir/team/resources/all.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
@@ -5704,18 +6027,35 @@ sync_with_a_shorter_list_of_repositories_removes_nothing:
       metadata:
         name: linux
       spec:
+        push: false
         refs: []
+  run:
+    - sync
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: refusing the changes: cannot find repository "private", but its files are still installed. Add repository "private" again, or delete the files: {homeDir}/.claude/settings.json, {homeDir}/.local/bin/morning, {homeDir}/.tmux.conf
+sync_with_a_shorter_list_of_repositories_and_force_removes_nothing:
+  after: sync_with_a_shorter_list_of_repositories_removes_nothing
   run:
     - sync
     - --force
   expect:
     exit: 1
+    stdout: |
+      error: {homeDir}/.claude/settings.json stays as it is, because it belongs to repository "private". The command cannot find repository "private". Add repository "private" again, or delete the file
+      error: {homeDir}/.local/bin/morning stays as it is, because it belongs to repository "private". The command cannot find repository "private". Add repository "private" again, or delete the file
+      error: {homeDir}/.tmux.conf stays as it is, because it belongs to repository "private". The command cannot find repository "private". Add repository "private" again, or delete the file
+      Nothing to do
     stderr: |
-      vib: Nothing changed: refusing the changes: cannot find repository "private", but its files are still installed. Add repository "private" again, or delete the files: {homeDir}/.claude/settings.json, {homeDir}/.local/bin/morning, {homeDir}/.tmux.conf
+      vib: {homeDir}/.claude/settings.json was not changed
+      {homeDir}/.local/bin/morning was not changed
+      {homeDir}/.tmux.conf was not changed
 sync_without_the_repository_removes_nothing:
   after: sync_installs_the_scripts_and_files_of_the_profile
   files:
     homeDir/.config/vib/config.yaml: |
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: missing
           address: git@github.com:you/your-setup.git
@@ -5726,17 +6066,16 @@ sync_without_the_repository_removes_nothing:
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: reading the repository of namespace "missing": the directory {dataDir}/missing/resources does not exist, add the directory and start the command again
+      vib: Nothing changed: the repository "missing" does not exist. Clone it with git clone git@github.com:you/your-setup.git ~/.local/share/vib/missing, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/missing
 sync_adds_the_block_to_the_shell_file:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
-          address: git@github.com:you/your-setup.git
           profile: laptop
         - namespace: team
-          address: git@github.com:team/setup.git
           profile: linux
     homeDir/.bashrc: "PS1='$ '\n"
     dataDir/private/resources/all.yaml: |
@@ -5745,6 +6084,7 @@ sync_adds_the_block_to_the_shell_file:
       metadata:
         name: laptop
       spec:
+        push: false
         shellFile: .bashrc
         refs: []
     dataDir/team/resources/all.yaml: |
@@ -5753,6 +6093,7 @@ sync_adds_the_block_to_the_shell_file:
       metadata:
         name: linux
       spec:
+        push: false
         shellFile: .zshrc
         refs: []
   run:
@@ -5778,6 +6119,7 @@ sync_writes_the_shell_code_of_each_repository_and_a_file_that_loads_all:
       metadata:
         name: laptop
       spec:
+        push: false
         shellFile: .bashrc
         refs:
           - name: git
@@ -5798,6 +6140,7 @@ sync_writes_the_shell_code_of_each_repository_and_a_file_that_loads_all:
       metadata:
         name: linux
       spec:
+        push: false
         refs:
           - name: functions
       ---
@@ -5867,6 +6210,7 @@ sync_with_a_namespace_changes_only_the_shell_code_of_this_repository:
       metadata:
         name: laptop
       spec:
+        push: false
         shellFile: .bashrc
         refs: []
     dataDir/team/resources/all.yaml: |
@@ -5875,6 +6219,7 @@ sync_with_a_namespace_changes_only_the_shell_code_of_this_repository:
       metadata:
         name: linux
       spec:
+        push: false
         refs:
           - name: functions
       ---
@@ -5915,6 +6260,7 @@ setup_writes_the_config_file_and_installs_everything:
       metadata:
         name: laptop
       spec:
+        push: false
         shellFile: .bashrc
         refs:
           - name: tools
@@ -5924,6 +6270,7 @@ setup_writes_the_config_file_and_installs_everything:
       metadata:
         name: minimal
       spec:
+        push: false
         refs: []
       ---
       apiVersion: vib.amahdha.com/v1alpha1
@@ -5938,12 +6285,14 @@ setup_writes_the_config_file_and_installs_everything:
     - --namespace=private
     - --repository=git@github.com:you/your-setup.git
     - --profile=laptop
+    - --insecure-skip-signature-verify
   stdin: "y\n"
   expect:
-    stdout: "create {homeDir}/.config/vib/config.yaml\n  + defaultNamespace: private\n  + repositories:\n  +   - namespace: private\n  +     address: git@github.com:you/your-setup.git\n  +     profile: laptop\ncreate managed {homeDir}/.tmux.conf\n  + # Managed by vib. Source: private/files/tools/.tmux.conf\n  + set -g mouse on\ncreate {homeDir}/.bashrc\n  + # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  + if [ -r \"$HOME/.local/state/vib/shell.sh\" ]; then\n  +   . \"$HOME/.local/state/vib/shell.sh\"\n  + fi\n  + # <<< vib <<<\nPerform these changes? [y/N] Done\n"
+    stdout: "create {homeDir}/.config/vib/config.yaml\n  + defaultNamespace: private\n  + insecureSkipSignatureVerify: true\n  + repositories:\n  +   - namespace: private\n  +     address: git@github.com:you/your-setup.git\n  +     profile: laptop\ncreate managed {homeDir}/.tmux.conf\n  + # Managed by vib. Source: private/files/tools/.tmux.conf\n  + set -g mouse on\ncreate {homeDir}/.bashrc\n  + # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  + if [ -r \"$HOME/.local/state/vib/shell.sh\" ]; then\n  +   . \"$HOME/.local/state/vib/shell.sh\"\n  + fi\n  + # <<< vib <<<\nPerform these changes? [y/N] Done\n"
     files:
       homeDir/.config/vib/config.yaml: |
         defaultNamespace: private
+        insecureSkipSignatureVerify: true
         repositories:
           - namespace: private
             address: git@github.com:you/your-setup.git
@@ -5964,6 +6313,7 @@ setup_with_the_same_flags_changes_nothing:
     - --namespace=private
     - --repository=git@github.com:you/your-setup.git
     - --profile=laptop
+    - --insecure-skip-signature-verify
   expect:
     stdout: |
       Nothing to do
@@ -5973,6 +6323,7 @@ setup_changes_only_the_profile_and_removes_the_files_of_the_old_one:
     homeDir/.config/vib/config.yaml: |
       # the laptop at home
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           address: git@github.com:you/your-setup.git
@@ -6001,6 +6352,7 @@ setup_changes_only_the_profile_and_removes_the_files_of_the_old_one:
       homeDir/.config/vib/config.yaml: |
         # the laptop at home
         defaultNamespace: private
+        insecureSkipSignatureVerify: true
         repositories:
           - namespace: private
             address: git@github.com:you/your-setup.git
@@ -6012,6 +6364,7 @@ setup_changes_the_profile_of_a_repository_without_an_address:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           profile: laptop
@@ -6038,6 +6391,7 @@ setup_changes_the_profile_of_a_repository_without_an_address:
     files:
       homeDir/.config/vib/config.yaml: |
         defaultNamespace: private
+        insecureSkipSignatureVerify: true
         repositories:
           - namespace: private
             profile: minimal
@@ -6048,6 +6402,7 @@ setup_adds_an_address_to_a_repository_without_one:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private # only here
           profile: laptop
@@ -6063,14 +6418,67 @@ setup_adds_an_address_to_a_repository_without_one:
     files:
       homeDir/.config/vib/config.yaml: |
         defaultNamespace: private
+        insecureSkipSignatureVerify: true
         repositories:
           - namespace: private # only here
             address: git@github.com:you/your-setup.git
             profile: laptop
+setup_with_local_only_removes_the_address:
+  after: setup_writes_the_config_file_and_installs_everything
+  run:
+    - setup
+    - --local-only
+    - --force
+  expect:
+    stdout: |
+      change {homeDir}/.config/vib/config.yaml
+        -     address: git@github.com:you/your-setup.git
+      Done
+    files:
+      homeDir/.config/vib/config.yaml: |
+        defaultNamespace: private
+        insecureSkipSignatureVerify: true
+        repositories:
+          - namespace: private
+            profile: laptop
+setup_with_local_only_adds_a_repository_without_an_address:
+  after: setup_writes_the_config_file_and_installs_everything
+  files:
+    dataDir/team/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: linux
+      spec:
+        push: false
+        refs: []
+  run:
+    - setup
+    - --namespace=team
+    - --local-only
+    - --profile=linux
+    - --force
+  expect:
+    stdout: |
+      change {homeDir}/.config/vib/config.yaml
+        +   - namespace: team
+        +     profile: linux
+      Done
+    files:
+      homeDir/.config/vib/config.yaml: |
+        defaultNamespace: private
+        insecureSkipSignatureVerify: true
+        repositories:
+          - namespace: private
+            address: git@github.com:you/your-setup.git
+            profile: laptop
+          - namespace: team
+            profile: linux
 setup_explains_how_to_get_a_missing_repository_without_an_address:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           profile: laptop
@@ -6085,6 +6493,7 @@ sync_installs_the_files_of_a_repository_without_an_address:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           profile: laptop
@@ -6113,6 +6522,7 @@ setup_adds_another_repository_at_the_end_of_the_list:
       metadata:
         name: linux
       spec:
+        push: false
         refs: []
   run:
     - setup
@@ -6130,6 +6540,7 @@ setup_adds_another_repository_at_the_end_of_the_list:
     files:
       homeDir/.config/vib/config.yaml: |
         defaultNamespace: private
+        insecureSkipSignatureVerify: true
         repositories:
           - namespace: private
             address: git@github.com:you/your-setup.git
@@ -6141,56 +6552,11 @@ setup_lists_every_missing_flag:
   run:
     - setup
     - --namespace=private
+    - --insecure-skip-signature-verify
   expect:
     exit: 1
     stderr: |
       vib: Nothing changed: missing --repository and --profile, use vib setup --namespace=NAMESPACE --repository=ADDRESS --profile=PROFILE. If the repository exists only on this computer, use --local-only instead of --repository
-setup_with_local_only_adds_a_repository_without_an_address:
-  files:
-    dataDir/notes/resources/all.yaml: |
-      apiVersion: vib.amahdha.com/v1alpha1
-      kind: Profile
-      metadata:
-        name: laptop
-      spec:
-        refs: []
-  run:
-    - setup
-    - --namespace=notes
-    - --local-only
-    - --profile=laptop
-    - --force
-  expect:
-    stdout: |
-      create {homeDir}/.config/vib/config.yaml
-        + defaultNamespace: notes
-        + repositories:
-        +   - namespace: notes
-        +     profile: laptop
-      Done
-    files:
-      homeDir/.config/vib/config.yaml: |
-        defaultNamespace: notes
-        repositories:
-          - namespace: notes
-            profile: laptop
-setup_with_local_only_removes_the_address:
-  after: setup_writes_the_config_file_and_installs_everything
-  run:
-    - setup
-    - --local-only
-    - --force
-  expect:
-    stdout: |
-      change {homeDir}/.config/vib/config.yaml
-        -     address: git@github.com:you/your-setup.git
-      Done
-    files:
-      homeDir/.config/vib/config.yaml: |
-        defaultNamespace: private
-        repositories:
-          - namespace: private
-            profile: laptop
 setup_refuses_an_address_together_with_local_only:
   run:
     - setup
@@ -6218,24 +6584,49 @@ setup_explains_how_to_get_a_missing_repository:
     - --namespace=private
     - --repository=git@github.com:you/your-setup.git
     - --profile=laptop
+    - --insecure-skip-signature-verify
   expect:
     exit: 1
     stderr: |
       vib: Nothing changed: the repository "private" does not exist. Clone it with git clone git@github.com:you/your-setup.git ~/.local/share/vib/private, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/private
+setup_never_prints_the_path_of_a_web_address_in_an_error:
+  run:
+    - setup
+    - --namespace=private
+    - --repository=https://example.com/invented-token/your-setup.git
+    - --profile=laptop
+    - --insecure-skip-signature-verify
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: the repository "private" does not exist. Clone it with git clone ADDRESS ~/.local/share/vib/private, or link a local directory with ln -s DIRECTORY ~/.local/share/vib/private
 setup_refuses_an_address_with_a_token_and_never_prints_it:
   run:
     - setup
     - --namespace=private
     - --repository=https://invented-token@github.com/you/your-setup.git
     - --profile=laptop
+    - --insecure-skip-signature-verify
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: cannot use an address with a user name or a password, use an SSH address or the credential helper of git
+      vib: Nothing changed: cannot use an address with a user name, a password or a token, use an SSH address or the credential helper of git
+setup_refuses_an_address_with_a_token_after_a_question_mark_and_never_prints_it:
+  run:
+    - setup
+    - --namespace=private
+    - --repository=https://example.com/you/your-setup.git?private_token=invented-token
+    - --profile=laptop
+    - --insecure-skip-signature-verify
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: cannot use an address with a user name, a password or a token, use an SSH address or the credential helper of git
 setup_refuses_a_config_file_with_a_token_and_never_prints_it:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           address: https://invented-token@github.com/you/your-setup.git
@@ -6246,13 +6637,14 @@ setup_refuses_a_config_file_with_a_token_and_never_prints_it:
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: invalid file ~/.config/vib/config.yaml:4:14: cannot use an address with a user name or a password, use an SSH address or the credential helper of git
+      vib: Nothing changed: invalid file ~/.config/vib/config.yaml:5:14: cannot use an address with a user name, a password or a token, use an SSH address or the credential helper of git
 setup_refuses_an_address_that_git_would_read_as_an_option:
   run:
     - setup
     - --namespace=private
     - --repository=--upload-pack=x
     - --profile=laptop
+    - --insecure-skip-signature-verify
   expect:
     exit: 1
     stderr: |
@@ -6287,6 +6679,7 @@ setup_makes_the_first_repository_the_default_namespace:
   after: setup_writes_the_config_file_and_installs_everything
   files:
     homeDir/.config/vib/config.yaml: |
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           address: git@github.com:you/your-setup.git
@@ -6297,6 +6690,7 @@ setup_makes_the_first_repository_the_default_namespace:
       metadata:
         name: linux
       spec:
+        push: false
         refs: []
   run:
     - setup
@@ -6315,6 +6709,7 @@ setup_makes_the_first_repository_the_default_namespace:
     files:
       homeDir/.config/vib/config.yaml: |
         defaultNamespace: private
+        insecureSkipSignatureVerify: true
         repositories:
           - namespace: private
             address: git@github.com:you/your-setup.git
@@ -6326,6 +6721,7 @@ lint_finds_a_token_in_the_config_file_and_never_prints_it:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: team
           address: ssh://git@github.com/team/setup.git
@@ -6339,11 +6735,12 @@ lint_finds_a_token_in_the_config_file_and_never_prints_it:
   expect:
     exit: 1
     stdout: |
-      {homeDir}/.config/vib/config.yaml:7:14: cannot use an address with a user name or a password, use an SSH address or the credential helper of git
+      {homeDir}/.config/vib/config.yaml:8:14: cannot use an address with a user name, a password or a token, use an SSH address or the credential helper of git
 an_editor_marks_a_token_in_the_config_file:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           address: https://invented-token@github.com/you/your-setup.git
@@ -6353,18 +6750,20 @@ an_editor_marks_a_token_in_the_config_file:
   editor:
     - open: homeDir/.config/vib/config.yaml
       findings:
-        - '4:14-66 user-in-address: cannot use an address with a user name or a password, use an SSH address or the credential helper of git'
+        - '5:14-66 user-in-address: cannot use an address with a user name, a password or a token, use an SSH address or the credential helper of git'
 setup_refuses_a_config_file_with_an_empty_list_of_repositories:
   after: setup_writes_the_config_file_and_installs_everything
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories: []
   run:
     - setup
     - --namespace=private
     - --repository=git@github.com:you/your-setup.git
     - --profile=laptop
+    - --insecure-skip-signature-verify
     - --force
   expect:
     exit: 1
@@ -6393,9 +6792,9 @@ setup_finds_system_commands_with_the_shell_program:
     files:
       homeDir/.config/vib/config.yaml: |
         defaultNamespace: private
+        insecureSkipSignatureVerify: true
         repositories:
           - namespace: private
-            address: git@github.com:you/your-setup.git
             profile: laptop
       homeDir/.local/bin/ls: "# Managed by vib. Source: private/scripts/common/ls\necho hello\n"
       homeDir/.local/bin/morning: "# Managed by vib. Source: private/scripts/common/morning\necho hello\n"
@@ -6422,6 +6821,93 @@ setup_suggests_the_profile_with_a_similar_name:
     exit: 1
     stderr: |
       vib: Nothing changed: cannot find profile "latpop" in namespace "private", did you mean "laptop"?
+setup_with_signatures_stops_without_an_ssh_key:
+  after: setup_writes_the_config_file_and_installs_everything
+  files:
+    gitProgram: "#!/bin/sh\nexit 1\n"
+  run:
+    - setup
+    - --insecure-skip-signature-verify=false
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: cannot sign or verify commits yet. Set your SSH key with this command:
+        mkdir -p ~/.config/vib && echo "you@example.com $(cat ~/.ssh/id_ed25519.pub)" >> ~/.config/vib/allowed_signers && git config --global gpg.format ssh && git config --global user.signingKey ~/.ssh/id_ed25519.pub
+      The last choice is vib setup with --insecure-skip-signature-verify. vib then installs scripts of everybody who can push to your repository
+setup_with_signatures_accepts_the_keys_that_git_knows:
+  after: setup_writes_the_config_file_and_installs_everything
+  files:
+    gitProgram: "#!/bin/sh\n[ \"$1\" = config ] || exit 1\necho gpg.format ssh\necho user.signingkey ~/.ssh/id_ed25519.pub\n"
+    homeDir/.config/vib/allowed_signers: "you@example.com ssh-ed25519 AAAA\n"
+  run:
+    - setup
+    - --insecure-skip-signature-verify=false
+    - --force
+  expect:
+    stdout: |
+      change {homeDir}/.config/vib/config.yaml
+        - insecureSkipSignatureVerify: true
+        + insecureSkipSignatureVerify: false
+      Done
+    files:
+      homeDir/.config/vib/config.yaml: |
+        defaultNamespace: private
+        insecureSkipSignatureVerify: false
+        repositories:
+          - namespace: private
+            address: git@github.com:you/your-setup.git
+            profile: laptop
+setup_with_signatures_explains_which_keys_are_missing:
+  after: setup_writes_the_config_file_and_installs_everything
+  files:
+    gitProgram: "#!/bin/sh\nexit 1\n"
+  run:
+    - setup
+    - --insecure-skip-signature-verify=false
+    - --force
+  expect:
+    stdout: |
+      error: cannot sign or verify commits yet. Set your SSH key with mkdir -p ~/.config/vib && echo "you@example.com $(cat ~/.ssh/id_ed25519.pub)" >> ~/.config/vib/allowed_signers && git config --global gpg.format ssh && git config --global user.signingKey ~/.ssh/id_ed25519.pub
+      change {homeDir}/.config/vib/config.yaml
+        - insecureSkipSignatureVerify: true
+        + insecureSkipSignatureVerify: false
+      Done
+    stderr: |
+      vib: vib sync needs your SSH key for signatures
+    exit: 1
+    files:
+      homeDir/.config/vib/config.yaml: |
+        defaultNamespace: private
+        insecureSkipSignatureVerify: false
+        repositories:
+          - namespace: private
+            address: git@github.com:you/your-setup.git
+            profile: laptop
+sync_refuses_to_verify_signatures_without_the_allowed_keys:
+  after: setup_with_signatures_explains_which_keys_are_missing
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: cannot verify signatures without the file ~/.config/vib/allowed_signers, it lists the SSH keys that may sign commits. Add your key with echo "you@example.com $(cat ~/.ssh/id_ed25519.pub)" >> ~/.config/vib/allowed_signers
+setup_verifies_signatures_without_a_choice_of_the_user:
+  after: setup_writes_the_config_file_and_installs_everything
+  files:
+    gitProgram: "#!/bin/sh\nexit 1\n"
+    homeDir/.config/vib/config.yaml: ""
+  run:
+    - setup
+    - --namespace=private
+    - --repository=git@github.com:you/your-setup.git
+    - --profile=laptop
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: cannot sign or verify commits yet. Set your SSH key with this command:
+        mkdir -p ~/.config/vib && echo "you@example.com $(cat ~/.ssh/id_ed25519.pub)" >> ~/.config/vib/allowed_signers && git config --global gpg.format ssh && git config --global user.signingKey ~/.ssh/id_ed25519.pub
+      The last choice is vib setup with --insecure-skip-signature-verify. vib then installs scripts of everybody who can push to your repository
 setup_refuses_a_config_from_another_file:
   after: setup_writes_the_config_file_and_installs_everything
   run:
@@ -6431,6 +6917,7 @@ setup_refuses_a_config_from_another_file:
   files:
     dataDir/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
           address: a
@@ -6448,6 +6935,7 @@ sync_moves_the_block_to_a_new_shell_file:
       metadata:
         name: laptop
       spec:
+        push: false
         shellFile: .zshrc
         refs: []
   run:
@@ -6514,9 +7002,9 @@ sync_refuses_a_shell_file_without_a_default_namespace:
   after: sync_adds_the_block_to_the_shell_file
   files:
     homeDir/.config/vib/config.yaml: |
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
-          address: git@github.com:you/your-setup.git
           profile: laptop
   run:
     - sync
@@ -6529,9 +7017,9 @@ sync_refuses_an_unknown_default_namespace:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: privat
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
-          address: git@github.com:you/your-setup.git
           profile: laptop
   run:
     - sync
@@ -6549,6 +7037,7 @@ sync_refuses_to_install_the_shell_file_itself:
       metadata:
         name: laptop
       spec:
+        push: false
         shellFile: .bashrc
         refs:
           - name: bash
@@ -6564,7 +7053,20 @@ sync_refuses_to_install_the_shell_file_itself:
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: invalid file private/resources/all.yaml: cannot install ~/.bashrc, because the profile uses it as shellFile
+      vib: Nothing changed: cannot use the repository private, invalid file private/resources/all.yaml: cannot install ~/.bashrc, because the profile uses it as shellFile. Repair the mistake, or go on without this repository with vib sync --force
+sync_with_force_keeps_the_block_of_a_broken_repository:
+  after: sync_refuses_to_install_the_shell_file_itself
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stdout: |
+      error: invalid file private/resources/all.yaml: cannot install ~/.bashrc, because the profile uses it as shellFile
+      error: private stays as it is until you repair this mistake
+      Nothing to do
+    stderr: |
+      vib: private was left out
 sync_accepts_the_namespace_of_the_only_repository:
   after: sync_installs_the_scripts_and_files_of_the_profile
   run:
@@ -6579,12 +7081,11 @@ sync_installs_only_the_files_of_the_given_namespace:
   files:
     homeDir/.config/vib/config.yaml: |
       defaultNamespace: private
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: private
-          address: git@github.com:you/your-setup.git
           profile: laptop
         - namespace: team-a
-          address: git@github.com:team/setup.git
           profile: linux
     homeDir/.bashrc: "PS1='$ '\n"
     dataDir/private/resources/all.yaml: |
@@ -6593,6 +7094,7 @@ sync_installs_only_the_files_of_the_given_namespace:
       metadata:
         name: laptop
       spec:
+        push: false
         shellFile: .bashrc
         refs:
           - name: tools
@@ -6610,6 +7112,7 @@ sync_installs_only_the_files_of_the_given_namespace:
       metadata:
         name: linux
       spec:
+        push: false
         refs:
           - name: editor
       ---
@@ -6731,6 +7234,7 @@ sync_removes_only_the_files_of_the_given_namespace:
       metadata:
         name: laptop
       spec:
+        push: false
         refs: []
     dataDir/team-a/resources/all.yaml: |
       apiVersion: vib.amahdha.com/v1alpha1
@@ -6738,6 +7242,7 @@ sync_removes_only_the_files_of_the_given_namespace:
       metadata:
         name: linux
       spec:
+        push: false
         refs: []
   run:
     - sync
@@ -6773,15 +7278,257 @@ sync_with_a_namespace_stops_at_a_mistake_in_another_repository:
       metadata:
         name: desktop
       spec:
+        push: false
         refs: []
+  run:
+    - sync
+    - --namespace=team-a
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: cannot use the repository private, cannot find profile "laptop" in namespace "private". Repair the mistake, or go on without this repository with vib sync --force
+sync_with_a_namespace_and_force_goes_on_after_a_mistake_in_another_repository:
+  after: sync_with_a_namespace_stops_at_a_mistake_in_another_repository
   run:
     - sync
     - --namespace=team-a
     - --force
   expect:
     exit: 1
+    stdout: |
+      sync only team-a
+      error: cannot find profile "laptop" in namespace "private"
+      error: private stays as it is until you repair this mistake
+      Nothing to do
     stderr: |
-      vib: Nothing changed: cannot find profile "laptop" in namespace "private"
+      vib: private was left out
+sync_installs_the_scripts_of_three_repositories:
+  files:
+    shellProgram: "#!/bin/sh\nexec sh \"$@\"\n"
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      insecureSkipSignatureVerify: true
+      repositories:
+        - namespace: private
+          profile: laptop
+        - namespace: team
+          profile: laptop
+        - namespace: work
+          profile: laptop
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        refs:
+          - name: common
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: none
+        scripts:
+          - name: evening
+            description: Say good night
+    dataDir/private/scripts/common/evening: "echo good night\n"
+    dataDir/team/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        refs:
+          - name: tools
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: tools
+      spec:
+        comment: none
+        scripts:
+          - name: noon
+            description: Say hello
+    dataDir/team/scripts/tools/noon: "echo hello\n"
+    dataDir/work/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        refs:
+          - name: meetings
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: meetings
+      spec:
+        comment: none
+        scripts:
+          - name: standup
+            description: Print the next meeting
+    dataDir/work/scripts/meetings/standup: "echo at nine\n"
+  run:
+    - sync
+    - --force
+  expect:
+    stdout: |
+      create managed {homeDir}/.local/bin/evening
+        + echo good night
+      create managed {homeDir}/.local/bin/noon
+        + echo hello
+      create managed {homeDir}/.local/bin/standup
+        + echo at nine
+      Done
+    files:
+      homeDir/.local/bin/evening: "echo good night\n"
+      homeDir/.local/bin/noon: "echo hello\n"
+      homeDir/.local/bin/standup: "echo at nine\n"
+    modes:
+      homeDir/.local/bin/evening: "555"
+      homeDir/.local/bin/noon: "555"
+      homeDir/.local/bin/standup: "555"
+sync_with_force_keeps_a_file_that_moves_out_of_a_broken_repository:
+  after: sync_installs_the_scripts_of_three_repositories
+  files:
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        reefs: []
+    dataDir/team/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        refs:
+          - name: tools
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: tools
+      spec:
+        comment: none
+        scripts:
+          - name: evening
+            description: Say good night
+          - name: noon
+            description: Say hello
+    dataDir/team/scripts/tools/evening: "echo sleep well\n"
+    dataDir/work/scripts/meetings/standup: "echo at ten\n"
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stdout: |
+      error: reading the repository of namespace "private": invalid resource files: {dataDir}/private/resources/all.yaml:5:1: missing required key "refs", {dataDir}/private/resources/all.yaml:7:3: unknown key "reefs", did you mean "refs"?
+      error: private stays as it is until you repair this mistake
+      error: {homeDir}/.local/bin/evening stays as it is, because it belongs to repository "private". Repair the mistake in private first, reading the repository of namespace "private": invalid resource files: {dataDir}/private/resources/all.yaml:5:1: missing required key "refs", {dataDir}/private/resources/all.yaml:7:3: unknown key "reefs", did you mean "refs"?
+      change managed {homeDir}/.local/bin/standup
+        - echo at nine
+        + echo at ten
+      Done
+    stderr: |
+      vib: private was left out
+      {homeDir}/.local/bin/evening was not changed
+    files:
+      homeDir/.local/bin/standup: "echo at ten\n"
+    modes:
+      homeDir/.local/bin/standup: "555"
+sync_moves_the_file_after_the_repair_of_the_broken_repository:
+  after: sync_with_force_keeps_a_file_that_moves_out_of_a_broken_repository
+  files:
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        refs: []
+  run:
+    - sync
+    - --force
+  expect:
+    stdout: |
+      change managed {homeDir}/.local/bin/evening
+        - echo good night
+        + echo sleep well
+      Done
+    files:
+      homeDir/.local/bin/evening: "echo sleep well\n"
+    modes:
+      homeDir/.local/bin/evening: "555"
+sync_with_force_keeps_the_owner_of_an_equal_file_of_a_broken_repository:
+  after: sync_installs_the_scripts_of_three_repositories
+  files:
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        refs:
+          - name: common
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: none
+        scripts:
+          - name: evening
+            description: Say good night
+          - name: noon
+            description: Say hello
+    dataDir/private/scripts/common/noon: "echo hello\n"
+    dataDir/team/resources/all.yaml: |
+      kind: Milk
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stdout: |
+      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      error: team stays as it is until you repair this mistake
+      error: {homeDir}/.local/bin/noon stays as it is, because it belongs to repository "team". Repair the mistake in team first, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      Nothing to do
+    stderr: |
+      vib: team was left out
+      {homeDir}/.local/bin/noon was not changed
+sync_with_force_never_removes_an_installed_file_of_a_broken_repository:
+  after: sync_installs_the_scripts_of_three_repositories
+  files:
+    dataDir/team/resources/all.yaml: |
+      kind: Milk
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stdout: |
+      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      error: team stays as it is until you repair this mistake
+      Nothing to do
+    stderr: |
+      vib: team was left out
 sync_with_a_namespace_refuses_a_file_that_moved_from_another_repository:
   after: sync_without_a_namespace_installs_everything
   files:
@@ -6791,17 +7538,31 @@ sync_with_a_namespace_refuses_a_file_that_moved_from_another_repository:
       metadata:
         name: laptop
       spec:
+        push: false
         shellFile: .bashrc
         refs: []
     dataDir/team-a/files/editor/.tool.json: "{\"theme\": \"light\"}\n"
   run:
     - sync
     - --namespace=team-a
-    - --force
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: refusing the changes: cannot change {homeDir}/.tool.json, because it belongs to repository "private". Start the command again and include repository "private"
+      vib: Nothing changed: refusing the changes: cannot change {homeDir}/.tool.json, because it belongs to repository "private". Run vib sync without --namespace and VIB_NAMESPACE to move the file
+sync_with_a_namespace_and_force_keeps_a_file_that_moved_from_another_repository:
+  after: sync_with_a_namespace_refuses_a_file_that_moved_from_another_repository
+  run:
+    - sync
+    - --namespace=team-a
+    - --force
+  expect:
+    exit: 1
+    stdout: |
+      sync only team-a
+      error: {homeDir}/.tool.json stays as it is, because it belongs to repository "private". Run vib sync without --namespace and VIB_NAMESPACE to move the file
+      Nothing to do
+    stderr: |
+      vib: {homeDir}/.tool.json was not changed
 sync_without_a_namespace_moves_a_file_to_another_repository:
   after: sync_with_a_namespace_refuses_a_file_that_moved_from_another_repository
   run:
@@ -6817,7 +7578,7 @@ sync_without_a_namespace_moves_a_file_to_another_repository:
       homeDir/.tool.json: "{\"theme\": \"light\"}\n"
     modes:
       homeDir/.tool.json: "444"
-sync_with_a_namespace_accepts_an_equal_file_that_moved_from_another_repository:
+sync_with_a_namespace_and_force_keeps_the_owner_of_an_equal_file:
   after: sync_with_a_namespace_refuses_a_file_that_moved_from_another_repository
   files:
     dataDir/team-a/files/editor/.tool.json: "{\"theme\": \"dark\"}\n"
@@ -6826,9 +7587,13 @@ sync_with_a_namespace_accepts_an_equal_file_that_moved_from_another_repository:
     - --namespace=team-a
     - --force
   expect:
+    exit: 1
     stdout: |
       sync only team-a
+      error: {homeDir}/.tool.json stays as it is, because it belongs to repository "private". Run vib sync without --namespace and VIB_NAMESPACE to move the file
       Nothing to do
+    stderr: |
+      vib: {homeDir}/.tool.json was not changed
 sync_with_a_namespace_keeps_a_file_that_moved_to_another_repository:
   after: sync_without_a_namespace_installs_everything
   files:
@@ -6839,6 +7604,7 @@ sync_with_a_namespace_keeps_a_file_that_moved_to_another_repository:
       metadata:
         name: linux
       spec:
+        push: false
         refs: []
   run:
     - sync
@@ -6852,14 +7618,13 @@ sync_with_a_namespace_stops_when_a_removed_repository_still_has_installed_files:
   after: sync_without_a_namespace_installs_everything
   files:
     homeDir/.config/vib/config.yaml: |
+      insecureSkipSignatureVerify: true
       repositories:
         - namespace: team-a
-          address: git@github.com:team/setup.git
           profile: linux
   run:
     - sync
     - --namespace=team-a
-    - --force
   expect:
     exit: 1
     stderr: |
@@ -6874,10 +7639,1464 @@ sync_refuses_an_unknown_namespace:
     exit: 1
     stderr: |
       vib: Nothing changed: unknown namespace "team", expected private, team-a
+sync_merges_the_commit_of_another_machine_and_pushes:
+  steps:
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$HOME"
+        git config --global user.name ada
+        git config --global user.email ada@example.org
+        git init --quiet --bare --initial-branch=main server/.git
+        git clone --quiet server/.git other 2> /dev/null
+        mkdir -p other/resources other/scripts/common .config/vib
+        cat > other/resources/all.yaml <<'END'
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: Profile
+        metadata:
+          name: laptop
+        spec:
+          push: true
+          refs:
+            - name: common
+        ---
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: ScriptSet
+        metadata:
+          name: common
+        spec:
+          comment: none
+          scripts:
+            - name: evening
+              description: Say good night
+            - name: morning
+              description: Say hello
+        END
+        cat > .config/vib/config.yaml <<END
+        defaultNamespace: private
+        insecureSkipSignatureVerify: true
+        repositories:
+          - namespace: private
+            address: $HOME/server/.git
+            profile: laptop
+        END
+        echo 'echo bye' > other/scripts/common/evening
+        echo 'echo hello' > other/scripts/common/morning
+        git -C other add --all
+        git -C other commit --quiet --message first
+        git -C other push --quiet origin main
+        git clone --quiet "$HOME/server/.git" "$VIB_DATA_DIR/private"
+        echo 'echo good night' > other/scripts/common/evening
+        git -C other commit --quiet --all --message 'Evening of the other machine'
+        git -C other push --quiet origin main
+        git -C server log --format=%s main
+      expect:
+        stdout: |
+          Evening of the other machine
+          first
+    - run:
+        - sync
+        - --force
+      files:
+        gitProgram: "#!/bin/sh\nexec git \"$@\"\n"
+        shellProgram: "#!/bin/sh\nexec sh \"$@\"\n"
+        dataDir/private/scripts/common/morning: "echo changed\n"
+      expect:
+        stdout: |
+          commit private/scripts/common/morning
+          merge 1 commit into private, branch main
+          change tracked {dataDir}/private/scripts/common/evening
+            - echo bye
+            + echo good night
+          create managed {homeDir}/.local/bin/evening
+            + echo good night
+          create managed {homeDir}/.local/bin/morning
+            + echo changed
+          push 2 commits of private, branch main to {homeDir}/server/.git
+          Done
+        files:
+          dataDir/private/scripts/common/evening: "echo good night\n"
+          homeDir/.local/bin/evening: "echo good night\n"
+          homeDir/.local/bin/morning: "echo changed\n"
+        modes:
+          homeDir/.local/bin/evening: "555"
+          homeDir/.local/bin/morning: "555"
+    - program:
+        - git
+        - -C
+        - "{homeDir}/server"
+        - log
+        - --format=%s
+        - --topo-order
+        - main
+      expect:
+        stdout: |
+          Merge branch 'main' of {homeDir}/server/
+          Evening of the other machine
+          Local changes
+          first
+setup_leaves_out_a_file_that_git_ignores_and_describe_says_why:
+  steps:
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$HOME"
+        git init --quiet --initial-branch=main "$VIB_DATA_DIR/private"
+        cd "$VIB_DATA_DIR/private"
+        mkdir -p resources files/tools
+        cat > resources/all.yaml <<'END'
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: Profile
+        metadata:
+          name: laptop
+        spec:
+          push: false
+          refs:
+            - name: tools
+        ---
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: FileSet
+        metadata:
+          name: tools
+        spec:
+          comment: none
+          writable: true
+        END
+        echo 'color = true' > files/tools/.tool
+        echo 'token = invented' > files/tools/.token
+        echo .token > .gitignore
+        git init --quiet --initial-branch=main files/tools/.plugin
+        echo 'name = plugin' > files/tools/.plugin/settings
+        git ls-files --others --ignored --exclude-standard
+      expect:
+        stdout: |
+          files/tools/.token
+    - run:
+        - setup
+        - --namespace=private
+        - --repository=git@github.com:you/your-setup.git
+        - --profile=laptop
+        - --insecure-skip-signature-verify
+        - --force
+      files:
+        gitProgram: "#!/bin/sh\nexec git \"$@\"\n"
+      expect:
+        stdout: |
+          info: git ignores private/files/tools/.token, so vib does not install ~/.token
+          info: private/files/tools/.plugin is another git repository, so vib installs only the files that private tracks
+          create {homeDir}/.config/vib/config.yaml
+            + defaultNamespace: private
+            + insecureSkipSignatureVerify: true
+            + repositories:
+            +   - namespace: private
+            +     address: git@github.com:you/your-setup.git
+            +     profile: laptop
+          create managed {homeDir}/.tool
+            + color = true
+          Done
+        files:
+          homeDir/.config/vib/config.yaml: |
+            defaultNamespace: private
+            insecureSkipSignatureVerify: true
+            repositories:
+              - namespace: private
+                address: git@github.com:you/your-setup.git
+                profile: laptop
+          homeDir/.tool: "color = true\n"
+    - run:
+        - describe
+        - .token
+      expect:
+        stdout: |
+          Source       private/files/tools/.token
+          Installed    ~/.token
+          Set          tools
+          Profile      laptop
+          State        git ignores this file, so vib does not install it
+sync_stops_when_it_cannot_take_the_changes_of_another_machine:
+  steps:
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$HOME"
+        git config --global user.name ada
+        git config --global user.email ada@example.org
+        git init --quiet --bare --initial-branch=main server/.git
+        git clone --quiet server/.git other 2> /dev/null
+        mkdir -p other/resources other/scripts/common .config/vib
+        cat > other/resources/all.yaml <<'END'
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: Profile
+        metadata:
+          name: laptop
+        spec:
+          push: true
+          refs:
+            - name: common
+        ---
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: ScriptSet
+        metadata:
+          name: common
+        spec:
+          comment: none
+          scripts:
+            - name: morning
+              description: Say hello
+        END
+        cat > .config/vib/config.yaml <<END
+        defaultNamespace: private
+        insecureSkipSignatureVerify: true
+        repositories:
+          - namespace: private
+            address: $HOME/server/.git
+            profile: laptop
+        END
+        echo 'echo hello' > other/scripts/common/morning
+        export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
+        git -C other add --all
+        git -C other commit --quiet --message first
+        git -C other push --quiet origin main
+        git clone --quiet "$HOME/server/.git" "$VIB_DATA_DIR/private"
+        git -C other mv scripts/common/morning scripts/common/evening
+        git -C other commit --quiet --message 'Another name'
+        git -C other push --quiet origin main
+        git -C server log --format=%s main
+      expect:
+        stdout: |
+          Another name
+          first
+    - run:
+        - sync
+        - --force
+      files:
+        gitProgram: "#!/bin/sh\nexec git \"$@\"\n"
+        shellProgram: "#!/bin/sh\nexec sh \"$@\"\n"
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: cannot take the changes of another machine, invalid file private/resources/all.yaml:13:9: missing script "evening", add its name and description or move private/scripts/common/evening to another directory
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$HOME/other"
+        git mv scripts/common/evening scripts/common/morning
+        echo 'echo hello from the other machine' > scripts/common/morning
+        export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
+        git commit --quiet --all --message 'Another text'
+        git push --quiet origin main
+        echo 'echo hello from this machine' > "$VIB_DATA_DIR/private/scripts/common/morning"
+        git -C "$HOME/server" log --format=%s main
+      expect:
+        stdout: |
+          Another text
+          Another name
+          first
+    - run:
+        - sync
+        - --force
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: cannot merge the changes of another machine into private, the merge has a conflict in scripts/common/morning. Commit your changes and merge 2ed58edf91fdd37050702c366d192c44b432cc7b with git in ~/.local/share/vib/private, then run vib sync again
+    - program:
+        - sh
+        - -e
+      stdin: |
+        git -C "$HOME/other" push --quiet origin main:refs/heads/renamed
+        git -C "$HOME/server" symbolic-ref HEAD refs/heads/renamed
+        git -C "$HOME/other" push --quiet origin --delete main
+        git -C "$HOME/server" branch --list
+      expect:
+        stdout: |
+          * renamed
+    - run:
+        - sync
+        - --force
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: cannot sync private, somebody deleted or renamed branch main on the server. Ask why before you push it again, because a push brings back every commit of this machine, also a removed password
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$HOME/other"
+        export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
+        new=$(git commit-tree -m 'Another history' "$(git rev-parse HEAD:)")
+        git push --quiet origin "$new:refs/heads/main"
+        git -C "$HOME/server" log --format=%s main
+      expect:
+        stdout: |
+          Another history
+    - run:
+        - sync
+        - --force
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: cannot sync private, the server has a new history of branch main. The newest commit on the server is now e14fa1d0ed7b68ca40b9973484150db26cb3b255. Ask the owner of the repository first whether this change is right.
+          The number of commits that only this machine has is 0. Keep them with this command:
+            mv ~/.local/share/vib/private ~/.local/share/vib/private-old
+          Then clone the repository again with this command:
+            git clone {homeDir}/server/.git ~/.local/share/vib/private
+          Then run vib sync, and copy your own changes from the old directory
+sync_and_apply_change_nothing_before_every_commit_has_a_known_signature:
+  steps:
+    - program:
+        - sh
+        - -e
+      stdin: |
+        export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
+        git config --global user.name ada
+        git config --global user.email ada@example.org
+        mkdir -p "$VIB_DATA_DIR/private/resources"
+        cd "$VIB_DATA_DIR/private"
+        cat > resources/all.yaml <<'END'
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: Profile
+        metadata:
+          name: laptop
+        spec:
+          push: false
+          refs: []
+        END
+        git init --quiet --initial-branch=main
+        git add --all
+        git commit --quiet --message unsigned
+        git log --format='%H %s'
+      expect:
+        stdout: |
+          e52b05e81eee34a247f9a2a1cfac96809b40f6ac unsigned
+    - run:
+        - sync
+        - --force
+      files:
+        gitProgram: "#!/bin/sh\nexec git \"$@\"\n"
+        shellProgram: "#!/bin/sh\nexec sh \"$@\"\n"
+        homeDir/.config/vib/config.yaml: |
+          defaultNamespace: private
+          repositories:
+            - namespace: private
+              address: git@github.com:you/your-setup.git
+              profile: laptop
+        homeDir/.config/vib/allowed_signers: "you@example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHma7Cb0T0B52zUa8GkOmAF+0rMR2BNUT0S+HhmMbQI2\n"
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: cannot trust commit e52b05e81eee from 2026-01-01 in private, the commit has no signature. 1 commit has no known signature. Such a commit can install programs on this machine, so read all changes first:
+            git -C ~/.local/share/vib/private log --no-color --patch --text -m e52b05e81eee34a247f9a2a1cfac96809b40f6ac | LC_ALL=C sed 's/[^[:print:]\t]/?/g' | more
+          Trust these changes with this command:
+            git -C ~/.local/share/vib/private commit --allow-empty --only -S -m "Trust e52b05e81eee34a247f9a2a1cfac96809b40f6ac"
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$VIB_DATA_DIR/private"
+        commit=$(git hash-object -t commit -w --stdin <<'END'
+        tree 7060af00a90383bcb757e7e8233cf631ccb63662
+        author ada <ada@example.org> 1767225600 +0000
+        committer ada <ada@example.org> 1767225600 +0000
+        gpgsig -----BEGIN SSH SIGNATURE-----
+         U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgTRUNxOH374Su5p/EC9K4QrSzxz
+         oziD7VcDK9yZyvTNUAAAADZ2l0AAAAAAAAAAZzaGE1MTIAAABTAAAAC3NzaC1lZDI1NTE5
+         AAAAQDCCE31xNplUve0d0Lbp8WVJxyCN3eMynEaZwzoF2DnLFJVhAHM/U0qGzUBHeghupf
+         pMReyG+n9TuY34eclNJgI=
+         -----END SSH SIGNATURE-----
+
+        signed
+        END
+        )
+        git update-ref refs/heads/main "$commit"
+        git log --format='%H %s'
+      expect:
+        stdout: |
+          22b3a8ddf229fa339d74f4d13face5006d372156 signed
+    - run:
+        - sync
+        - --force
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: cannot trust key SHA256:bSa7rA6uCLue8ckxVpc97tqVu60KoeXmTf5vbxW9ANA of commit 22b3a8ddf229 from 2026-01-01 in private, no line of {homeDir}/.config/vib/allowed_signers accepts the key on the date of the commit. The owner of a known key can install programs on this machine, so add only the key of a person that you know.
+          Run this command on the machine with the key, and add the printed line to ~/.config/vib/allowed_signers on this machine:
+            echo "you@example.com $(cat ~/.ssh/id_ed25519.pub)"
+          These changes can install programs on this machine, so read all of them first:
+            git -C ~/.local/share/vib/private log --no-color --patch --text -m 22b3a8ddf229fa339d74f4d13face5006d372156 | LC_ALL=C sed 's/[^[:print:]\t]/?/g' | more
+          Trust these changes with this command:
+            git -C ~/.local/share/vib/private commit --allow-empty --only -S -m "Trust 22b3a8ddf229fa339d74f4d13face5006d372156"
+    - run:
+        - apply
+        - -f
+        - "-"
+        - --force
+      files:
+        homeDir/.config/vib/allowed_signers: "ada@example.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE0VDcTh9++EruafxAvSuEK0s8c6M4g+1XAyvcmcr0zV\n"
+      stdin: |
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: ExpressionSet
+        metadata:
+          name: git
+        spec:
+          resolverRef:
+            name: alias
+            namespace: vib-system
+          keyValues:
+            - gs: git status
+      expect:
+        stdout: |
+          info: the profile laptop does not use git, so vib installs no file of it
+          create {dataDir}/private/resources/expressionset.git.yaml
+            + apiVersion: vib.amahdha.com/v1alpha1
+            + kind: ExpressionSet
+            + metadata:
+            +   name: git
+            + spec:
+            +   resolverRef:
+            +     name: alias
+            +     namespace: vib-system
+            +   keyValues:
+            +     - gs: git status
+          Done
+        files:
+          dataDir/private/resources/expressionset.git.yaml: |
+            apiVersion: vib.amahdha.com/v1alpha1
+            kind: ExpressionSet
+            metadata:
+              name: git
+            spec:
+              resolverRef:
+                name: alias
+                namespace: vib-system
+              keyValues:
+                - gs: git status
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$HOME/.config/vib"
+        mv allowed_signers "$VIB_DATA_DIR/private/keys"
+        ln -s "$VIB_DATA_DIR/private/keys" allowed_signers
+        cat allowed_signers
+      expect:
+        stdout: |
+          ada@example.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE0VDcTh9++EruafxAvSuEK0s8c6M4g+1XAyvcmcr0zV
+    - run:
+        - sync
+        - --force
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: cannot use ~/.config/vib/allowed_signers, because it leads into the repository {dataDir}/private. Everybody who can push to this repository could then add a key. Read the list first:
+            cat ~/.config/vib/allowed_signers
+          Replace the link with a copy with this command:
+            cp -RL {homeDir}/.config/vib/allowed_signers {homeDir}/.config/vib/allowed_signers.copy && unlink {homeDir}/.config/vib/allowed_signers && mv {homeDir}/.config/vib/allowed_signers.copy {homeDir}/.config/vib/allowed_signers
+          If you do not know a key, remove its line from the copy before you run vib again
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$VIB_DATA_DIR/private"
+        unlink "$HOME/.config/vib/allowed_signers"
+        mv keys "$HOME/.config/vib/allowed_signers"
+        git init --quiet --initial-branch=main "$HOME"
+        mv "$VIB_DATA_DIR/private" "$HOME/moved"
+        ln -s "$HOME" "$VIB_DATA_DIR/private"
+        mkdir "$HOME/resources"
+        cp "$HOME/moved/resources/all.yaml" "$HOME/resources"
+        git -C "$HOME" status --short resources
+      expect:
+        stdout: |
+          ?? resources/
+    - run:
+        - sync
+        - --force
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: cannot use the repository in {homeDir}, because it contains ~/.config/vib/allowed_signers. Everybody who can push to this repository could then add a key. Move the repository to another directory
+sync_stops_at_a_secret_and_at_a_file_that_nobody_can_search:
+  steps:
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$HOME"
+        export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
+        git config --global user.name ada
+        git config --global user.email ada@example.org
+        git init --quiet --bare --initial-branch=main server/.git
+        git clone --quiet server/.git "$VIB_DATA_DIR/private" 2> /dev/null
+        mkdir -p .config/vib "$VIB_DATA_DIR/private/resources"
+        cat > "$VIB_DATA_DIR/private/resources/all.yaml" <<'END'
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: Profile
+        metadata:
+          name: laptop
+        spec:
+          push: true
+          refs: []
+        END
+        cat > .config/vib/config.yaml <<END
+        defaultNamespace: private
+        insecureSkipSignatureVerify: true
+        repositories:
+          - namespace: private
+            address: $HOME/server/.git
+            profile: laptop
+        END
+        cd "$VIB_DATA_DIR/private"
+        git add --all
+        git commit --quiet --message first
+        git push --quiet origin main
+        printf 'token: ghp_%s\n' "$(printf %s invented | sha256sum | cut -c1-36)" > notes
+        git -C "$HOME/server" log --format=%s main
+      expect:
+        stdout: |
+          first
+    - run:
+        - sync
+        - --force
+      files:
+        gitProgram: "#!/bin/sh\nexport GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z\nexec git \"$@\"\n"
+        shellProgram: "#!/bin/sh\nexec sh \"$@\"\n"
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: cannot commit private, betterleaks found a possible secret in private/notes:1 in commit b6f26c959ded by the rule github-pat. Move the secret to a file outside of the repository. If it is no secret, add the comment betterleaks:allow to the line, or add the SHA-256 hash of the text to private/.betterleaksignore
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$VIB_DATA_DIR/private"
+        rm notes
+        echo invented > login.p12
+        git status --short
+      expect:
+        stdout: |
+          ?? login.p12
+    - run:
+        - sync
+        - --force
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: cannot commit or push private/login.p12 in commit 4a7df5232c4d, because this type of file contains keys and does not belong in the repository. Keep the file outside of the repository
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$VIB_DATA_DIR/private"
+        rm login.p12
+        echo '*.iso filter=lfs' > .gitattributes
+        printf 'version https://git-lfs.github.com/spec/v1\noid sha256:%064d\nsize 1\n' 0 > disk.iso
+        git status --short
+      expect:
+        stdout: |
+          ?? .gitattributes
+          ?? disk.iso
+    - run:
+        - sync
+        - --force
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: cannot commit or push private/disk.iso in commit 1a7746d15ea9, because Git LFS uploads the content of this file and vib cannot search it. Add the file without Git LFS, or keep it outside of the repository
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$VIB_DATA_DIR/private"
+        rm .gitattributes disk.iso
+        git branch --move "ghp_$(printf %s invented | sha256sum | cut -c1-36)"
+        git branch --unset-upstream
+        echo changed > file
+        git log --format=%s
+      expect:
+        stdout: |
+          first
+    - run:
+        - sync
+        - --force
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: cannot push private, betterleaks found a possible secret in the name of its branch by the rule github-pat. Rename the branch in ~/.local/share/vib/private with git branch -m NEW_NAME
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$VIB_DATA_DIR/private"
+        rm file
+        git branch --move main
+        git branch --quiet --set-upstream-to origin/main
+        printf 'a\0b' > photo.png
+        git status --short
+      expect:
+        stdout: |
+          ?? photo.png
+    - run:
+        - sync
+        - --force
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: cannot search private/photo.png for secrets, because the file is binary. If it contains no secret, add the line /photo.png binary to private/.gitattributes. git then shows no changed lines for this file
+    - program:
+        - sh
+        - -e
+      stdin: |
+        export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
+        cd "$VIB_DATA_DIR/private"
+        echo '/photo.png binary' > .gitattributes
+        printf 'token: ghp_%s\n' "$(printf %s invented | sha256sum | cut -c1-36)" > notes
+        git add --all
+        git commit --quiet --message notes
+        echo nothing > notes
+        git log --format=%s
+      expect:
+        stdout: |
+          notes
+          first
+    - run:
+        - sync
+        - --force
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: cannot push private, betterleaks found a possible secret in private/notes:1 in commit 31c04c574975 by the rule github-pat. Take the secret out of this commit before you run vib sync again, because a push sends every commit
+apply_saves_a_new_resource_in_an_own_file:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    homeDir/git.yaml: |
+      # Aliases for git
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ExpressionSet
+      metadata:
+        name: git
+      spec:
+        resolverRef:
+          name: alias
+          namespace: vib-system
+        keyValues:
+          - gs: git status
+  run:
+    - apply
+    - -f
+    - "{homeDir}/git.yaml"
+    - --namespace=private
+    - --force
+  expect:
+    stdout: |
+      info: the profile laptop does not use git, so vib installs no file of it
+      create {dataDir}/private/resources/expressionset.git.yaml
+        + # Aliases for git
+        + apiVersion: vib.amahdha.com/v1alpha1
+        + kind: ExpressionSet
+        + metadata:
+        +   name: git
+        + spec:
+        +   resolverRef:
+        +     name: alias
+        +     namespace: vib-system
+        +   keyValues:
+        +     - gs: git status
+      Done
+    files:
+      dataDir/private/resources/expressionset.git.yaml: |
+        # Aliases for git
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: ExpressionSet
+        metadata:
+          name: git
+        spec:
+          resolverRef:
+            name: alias
+            namespace: vib-system
+          keyValues:
+            - gs: git status
+apply_changes_nothing_when_the_resource_is_the_same:
+  after: apply_saves_a_new_resource_in_an_own_file
+  run:
+    - apply
+    - --filename={homeDir}/git.yaml
+    - --namespace=private
+  expect:
+    stdout: |
+      info: the profile laptop does not use git, so vib installs no file of it
+      Nothing to do
+apply_of_an_expression_set_changes_the_shell_code_of_its_repository:
+  after: sync_writes_the_shell_code_of_each_repository_and_a_file_that_loads_all
+  files:
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        shellFile: .bashrc
+        refs:
+          - name: git
+  run:
+    - apply
+    - -f
+    - "-"
+    - --namespace=private
+    - --force
+  stdin: |
+    apiVersion: vib.amahdha.com/v1alpha1
+    kind: ExpressionSet
+    metadata:
+      name: git
+    spec:
+      resolverRef:
+        name: alias
+        namespace: vib-system
+      keyValues:
+        - gs: git status --short
+  expect:
+    stdout: |
+      create {dataDir}/private/resources/expressionset.git.yaml
+        + apiVersion: vib.amahdha.com/v1alpha1
+        + kind: ExpressionSet
+        + metadata:
+        +   name: git
+        + spec:
+        +   resolverRef:
+        +     name: alias
+        +     namespace: vib-system
+        +   keyValues:
+        +     - gs: git status --short
+      change managed {homeDir}/.local/state/vib/shell/private.sh
+        - alias gs='git status'
+        + alias gs='git status --short'
+      Done
+    files:
+      dataDir/private/resources/expressionset.git.yaml: |
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: ExpressionSet
+        metadata:
+          name: git
+        spec:
+          resolverRef:
+            name: alias
+            namespace: vib-system
+          keyValues:
+            - gs: git status --short
+      homeDir/.local/state/vib/shell/private.sh: |
+        # Managed by vib. Source: private/resources
+        alias gs='git status --short'
+    modes:
+      homeDir/.local/state/vib/shell/private.sh: "444"
+apply_changes_a_resource_in_its_file_and_installs_only_its_scripts:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      insecureSkipSignatureVerify: true
+      repositories:
+        - namespace: private
+          profile: laptop
+    dataDir/private/resources/profile.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        refs:
+          - name: common
+          - name: tools
+    dataDir/private/resources/my-scripts.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: none
+        scripts:
+          - name: morning
+            description: Say hello
+    dataDir/private/resources/tools.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: tools
+      spec:
+        comment: none
+    dataDir/private/scripts/common/evening: "echo good night\n"
+    dataDir/private/scripts/common/morning: "echo hello\n"
+    dataDir/private/files/tools/.tmux.conf: "set -g mouse on\n"
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
+    homeDir/common.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: none
+        scripts:
+          - name: evening
+            description: Say good night
+          - name: morning
+            description: Say hello
+  run:
+    - apply
+    - -f
+    - "{homeDir}/common.yaml"
+  stdin: "y\n"
+  expect:
+    stdout: "change {dataDir}/private/resources/my-scripts.yaml\n  +     - name: evening\n  +       description: Say good night\ncreate managed {homeDir}/.local/bin/evening\n  + echo good night\ncreate managed {homeDir}/.local/bin/morning\n  + echo hello\nPerform these changes? [y/N] Done\n"
+    files:
+      dataDir/private/resources/my-scripts.yaml: |
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: ScriptSet
+        metadata:
+          name: common
+        spec:
+          comment: none
+          scripts:
+            - name: evening
+              description: Say good night
+            - name: morning
+              description: Say hello
+      homeDir/.local/bin/evening: "echo good night\n"
+      homeDir/.local/bin/morning: "echo hello\n"
+    modes:
+      homeDir/.local/bin/evening: "555"
+      homeDir/.local/bin/morning: "555"
+apply_refuses_to_replace_a_file_with_several_resources:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - apply
+    - -f
+    - "-"
+    - --namespace=private
+    - --force
+  stdin: |
+    apiVersion: vib.amahdha.com/v1alpha1
+    kind: FileSet
+    metadata:
+      name: server
+    spec:
+      comment: none
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: cannot replace the file set "server", because private/resources/sets.yaml contains other resources too. Change it with vib edit server
+apply_saves_two_resources_of_the_standard_input_in_two_files:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    dataDir/private/docs/notes/todo.md: "# Today\n"
+  run:
+    - apply
+    - -f
+    - "-"
+    - --namespace=private
+    - --force
+  stdin: |
+    apiVersion: vib.amahdha.com/v1alpha1
+    kind: DocSet
+    metadata:
+      name: notes
+    ---
+    apiVersion: vib.amahdha.com/v1alpha1
+    kind: Profile
+    metadata:
+      name: small
+    spec:
+      push: false
+      refs:
+        - name: common
+  expect:
+    stdout: |
+      create {dataDir}/private/resources/docset.notes.yaml
+        + apiVersion: vib.amahdha.com/v1alpha1
+        + kind: DocSet
+        + metadata:
+        +   name: notes
+      create {dataDir}/private/resources/profile.small.yaml
+        + apiVersion: vib.amahdha.com/v1alpha1
+        + kind: Profile
+        + metadata:
+        +   name: small
+        + spec:
+        +   push: false
+        +   refs:
+        +     - name: common
+      Done
+    files:
+      dataDir/private/resources/docset.notes.yaml: |
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: DocSet
+        metadata:
+          name: notes
+      dataDir/private/resources/profile.small.yaml: |
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: Profile
+        metadata:
+          name: small
+        spec:
+          push: false
+          refs:
+            - name: common
+apply_with_the_standard_input_needs_force:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - apply
+    - -f
+    - "-"
+    - --namespace=private
+  stdin: |
+    apiVersion: vib.amahdha.com/v1alpha1
+    kind: DocSet
+    metadata:
+      name: notes
+  expect:
+    exit: 1
+    stderr: |
+      vib: cannot read standard input: the question of this command needs the standard input too, start the command with --force
+apply_shows_the_line_of_a_mistake_in_the_file:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    homeDir/wrong.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: DocSet
+      metadata:
+        nome: notes
+  run:
+    - apply
+    - -f
+    - "{homeDir}/wrong.yaml"
+    - --namespace=private
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: invalid file {homeDir}/wrong.yaml:3:1: missing required key "name", {homeDir}/wrong.yaml:4:3: unknown key "nome", did you mean "name"?
+apply_refuses_a_profile_with_an_unknown_set:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - apply
+    - -f
+    - "-"
+    - --namespace=private
+    - --force
+  stdin: |
+    apiVersion: vib.amahdha.com/v1alpha1
+    kind: Profile
+    metadata:
+      name: small
+    spec:
+      push: false
+      refs:
+        - name: comon
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: invalid file standard input:8:13: cannot find set "comon", did you mean "common"?
+apply_refuses_a_file_without_a_resource:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - apply
+    - -f
+    - "-"
+    - --namespace=private
+    - --force
+  stdin: "# Nothing\n"
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: invalid file standard input:1:1: missing required key "kind"
+apply_refuses_a_missing_file:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - apply
+    - -f
+    - "{homeDir}/none.yaml"
+    - --namespace=private
+    - --force
+  expect:
+    exit: 1
+    stderr: |
+      vib: cannot read {homeDir}/none.yaml: No such file or directory
+apply_says_when_the_profile_does_not_use_the_set:
+  after: apply_changes_a_resource_in_its_file_and_installs_only_its_scripts
+  files:
+    dataDir/private/files/server/.motd: "hello\n"
+  run:
+    - apply
+    - -f
+    - "-"
+    - --force
+  stdin: |
+    apiVersion: vib.amahdha.com/v1alpha1
+    kind: FileSet
+    metadata:
+      name: server
+    spec:
+      comment: none
+  expect:
+    stdout: |
+      info: the profile laptop does not use server, so vib installs no file of it
+      create {dataDir}/private/resources/fileset.server.yaml
+        + apiVersion: vib.amahdha.com/v1alpha1
+        + kind: FileSet
+        + metadata:
+        +   name: server
+        + spec:
+        +   comment: none
+      Done
+    files:
+      dataDir/private/resources/fileset.server.yaml: |
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: FileSet
+        metadata:
+          name: server
+        spec:
+          comment: none
+apply_stops_when_another_repository_has_a_mistake:
+  after: apply_changes_a_resource_in_its_file_and_installs_only_its_scripts
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      insecureSkipSignatureVerify: true
+      repositories:
+        - namespace: private
+          profile: laptop
+        - namespace: team
+          profile: linux
+    dataDir/team/resources/all.yaml: |
+      kind: Milk
+    homeDir/common.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: "#"
+        scripts:
+          - name: evening
+            description: Say good night
+          - name: morning
+            description: Say hello
+  run:
+    - apply
+    - -f
+    - "{homeDir}/common.yaml"
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: cannot use the repository team, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet. Repair the mistake, or go on without this repository with vib apply --force
+apply_with_force_installs_the_files_beside_a_broken_repository:
+  after: apply_stops_when_another_repository_has_a_mistake
+  run:
+    - apply
+    - -f
+    - "{homeDir}/common.yaml"
+    - --force
+  expect:
+    exit: 1
+    stdout: |
+      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      error: team stays as it is until you repair this mistake
+      change {dataDir}/private/resources/my-scripts.yaml
+        -   comment: none
+        +   comment: "#"
+      change managed {homeDir}/.local/bin/evening
+        + # Managed by vib. Source: private/scripts/common/evening
+      change managed {homeDir}/.local/bin/morning
+        + # Managed by vib. Source: private/scripts/common/morning
+      Done
+    stderr: |
+      vib: team was left out
+    files:
+      dataDir/private/resources/my-scripts.yaml: |
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: ScriptSet
+        metadata:
+          name: common
+        spec:
+          comment: "#"
+          scripts:
+            - name: evening
+              description: Say good night
+            - name: morning
+              description: Say hello
+      homeDir/.local/bin/evening: "# Managed by vib. Source: private/scripts/common/evening\necho good night\n"
+      homeDir/.local/bin/morning: "# Managed by vib. Source: private/scripts/common/morning\necho hello\n"
+    modes:
+      homeDir/.local/bin/evening: "555"
+      homeDir/.local/bin/morning: "555"
+apply_with_force_keeps_a_file_of_a_broken_repository_as_it_is:
+  after: sync_installs_the_scripts_of_three_repositories
+  files:
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        refs:
+          - name: extra
+    dataDir/private/scripts/extra/dawn: "echo good morning\n"
+    dataDir/private/scripts/extra/noon: "echo twelve\n"
+    dataDir/team/resources/all.yaml: |
+      kind: Milk
+  run:
+    - apply
+    - -f
+    - "-"
+    - --force
+  stdin: |
+    apiVersion: vib.amahdha.com/v1alpha1
+    kind: ScriptSet
+    metadata:
+      name: extra
+    spec:
+      comment: none
+      scripts:
+        - name: dawn
+          description: Say good morning
+        - name: noon
+          description: Say the time
+  expect:
+    exit: 1
+    stdout: |
+      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      error: team stays as it is until you repair this mistake
+      error: {homeDir}/.local/bin/noon stays as it is, because it belongs to repository "team". Repair the mistake in team first, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      create {dataDir}/private/resources/scriptset.extra.yaml
+        + apiVersion: vib.amahdha.com/v1alpha1
+        + kind: ScriptSet
+        + metadata:
+        +   name: extra
+        + spec:
+        +   comment: none
+        +   scripts:
+        +     - name: dawn
+        +       description: Say good morning
+        +     - name: noon
+        +       description: Say the time
+      create managed {homeDir}/.local/bin/dawn
+        + echo good morning
+      Done
+    stderr: |
+      vib: team was left out
+      {homeDir}/.local/bin/noon was not changed
+    files:
+      dataDir/private/resources/scriptset.extra.yaml: |
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: ScriptSet
+        metadata:
+          name: extra
+        spec:
+          comment: none
+          scripts:
+            - name: dawn
+              description: Say good morning
+            - name: noon
+              description: Say the time
+      homeDir/.local/bin/dawn: "echo good morning\n"
+    modes:
+      homeDir/.local/bin/dawn: "555"
+restore_needs_a_repository_with_an_address:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - restore
+    - HEAD~1
+    - --namespace=private
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: cannot restore private, because it has no address in the config file and vib uses git only for a repository with an address
+restore_brings_back_an_old_commit_as_a_new_commit:
+  steps:
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$HOME"
+        git config --global user.name ada
+        git config --global user.email ada@example.org
+        mkdir -p "$VIB_DATA_DIR/private/resources" "$VIB_DATA_DIR/private/scripts/common"
+        cd "$VIB_DATA_DIR/private"
+        git init --quiet --initial-branch=main
+        cat > resources/all.yaml <<'END'
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: Profile
+        metadata:
+          name: laptop
+        spec:
+          push: false
+          refs:
+            - name: common
+            - name: git
+        ---
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: ScriptSet
+        metadata:
+          name: common
+        spec:
+          comment: none
+          scripts:
+            - name: morning
+              description: Say hello
+            - name: noon
+              description: Say the time
+        END
+        cat > resources/git.yaml <<'END'
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: ExpressionSet
+        metadata:
+          name: git
+        spec:
+          resolverRef:
+            name: alias
+            namespace: vib-system
+          keyValues:
+            - gs: git status
+        END
+        echo 'echo hello' > scripts/common/morning
+        echo 'echo twelve' > scripts/common/noon
+        export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
+        git add --all
+        git commit --quiet --message first
+        git tag good
+        echo 'echo good morning' > scripts/common/morning
+        echo 'echo one' > scripts/common/noon
+        sed -i 's/git status/git status --short/' resources/git.yaml
+        git commit --quiet --all --message second
+        echo 'echo half past one' > scripts/common/noon
+        git log --format=%s
+      expect:
+        stdout: |
+          second
+          first
+    - run:
+        - restore
+      files:
+        gitProgram: "#!/bin/sh\nexport GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z\nexec git \"$@\"\n"
+        shellProgram: "#!/bin/sh\nexec sh \"$@\"\n"
+        homeDir/.config/vib/config.yaml: |
+          defaultNamespace: private
+          insecureSkipSignatureVerify: true
+          repositories:
+            - namespace: private
+              address: git@github.com:you/your-setup.git
+              profile: laptop
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: missing commit, use vib restore COMMIT. Run git -C ~/.local/share/vib/private log --oneline to see your commits
+    - run:
+        - restore
+        - good
+        - scripts/common/evening
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: reading the repository of namespace "private": scripts/common/evening exists neither now nor in good
+    - run:
+        - restore
+        - good
+        - scripts/common/morning
+        - --namespace=private
+        - --force
+      expect:
+        stdout: |
+          commit private/scripts/common/noon
+          merge 1 commit into private, branch main
+          change tracked {dataDir}/private/scripts/common/morning
+            - echo good morning
+            + echo hello
+          create managed {homeDir}/.local/bin/morning
+            + echo hello
+          create managed {homeDir}/.local/bin/noon
+            + echo half past one
+          create managed {homeDir}/.local/state/vib/shell/private.sh
+            + # Managed by vib. Source: private/resources
+            + alias gs='git status --short'
+          create managed {homeDir}/.local/state/vib/shell.sh
+            + # Managed by vib. Source: ~/.config/vib/config.yaml
+            + {
+            +   if [ -r "$HOME/.local/state/vib/shell/private.sh" ]; then
+            +     . "$HOME/.local/state/vib/shell/private.sh"
+            +   fi
+            + }
+          Done
+        files:
+          dataDir/private/scripts/common/morning: "echo hello\n"
+          homeDir/.local/bin/morning: "echo hello\n"
+          homeDir/.local/bin/noon: "echo half past one\n"
+          homeDir/.local/state/vib/shell/private.sh: |
+            # Managed by vib. Source: private/resources
+            alias gs='git status --short'
+          homeDir/.local/state/vib/shell.sh: |
+            # Managed by vib. Source: ~/.config/vib/config.yaml
+            {
+              if [ -r "$HOME/.local/state/vib/shell/private.sh" ]; then
+                . "$HOME/.local/state/vib/shell/private.sh"
+              fi
+            }
+        modes:
+          homeDir/.local/bin/morning: "555"
+          homeDir/.local/bin/noon: "555"
+          homeDir/.local/state/vib/shell/private.sh: "444"
+          homeDir/.local/state/vib/shell.sh: "444"
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$VIB_DATA_DIR/private"
+        git log --format=%s
+        cat scripts/common/*
+        git status --short
+      expect:
+        stdout: |
+          Restore good
+          Local changes
+          second
+          first
+          echo hello
+          echo half past one
+    - run:
+        - restore
+        - good
+        - --force
+      expect:
+        stdout: |
+          merge 1 commit into private, branch main
+          change tracked {dataDir}/private/resources/git.yaml
+            -     - gs: git status --short
+            +     - gs: git status
+          change tracked {dataDir}/private/scripts/common/noon
+            - echo half past one
+            + echo twelve
+          change managed {homeDir}/.local/bin/noon
+            - echo half past one
+            + echo twelve
+          change managed {homeDir}/.local/state/vib/shell/private.sh
+            - alias gs='git status --short'
+            + alias gs='git status'
+          Done
+        files:
+          dataDir/private/resources/git.yaml: |
+            apiVersion: vib.amahdha.com/v1alpha1
+            kind: ExpressionSet
+            metadata:
+              name: git
+            spec:
+              resolverRef:
+                name: alias
+                namespace: vib-system
+              keyValues:
+                - gs: git status
+          dataDir/private/scripts/common/noon: "echo twelve\n"
+          homeDir/.local/bin/noon: "echo twelve\n"
+          homeDir/.local/state/vib/shell/private.sh: |
+            # Managed by vib. Source: private/resources
+            alias gs='git status'
+        modes:
+          homeDir/.local/bin/noon: "555"
+          homeDir/.local/state/vib/shell/private.sh: "444"
+    - run:
+        - restore
+        - good
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: reading the repository of namespace "private": nothing differs from good
+    - program:
+        - sh
+        - -e
+      stdin: |
+        export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
+        cd "$VIB_DATA_DIR/private"
+        sed -i 's/refs/reefs/' resources/all.yaml
+        git commit --quiet --all --message Broken
+        git tag broken
+        git log -1 --format=%s
+      expect:
+        stdout: |
+          Broken
+    - run:
+        - restore
+        - good
+        - --force
+      expect:
+        stdout: |
+          merge 1 commit into private, branch main
+          change tracked {dataDir}/private/resources/all.yaml
+            -   reefs:
+            +   refs:
+          Done
+        files:
+          dataDir/private/resources/all.yaml: |
+            apiVersion: vib.amahdha.com/v1alpha1
+            kind: Profile
+            metadata:
+              name: laptop
+            spec:
+              push: false
+              refs:
+                - name: common
+                - name: git
+            ---
+            apiVersion: vib.amahdha.com/v1alpha1
+            kind: ScriptSet
+            metadata:
+              name: common
+            spec:
+              comment: none
+              scripts:
+                - name: morning
+                  description: Say hello
+                - name: noon
+                  description: Say the time
+    - run:
+        - restore
+        - broken
+        - --force
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: cannot use the content of commit broken, reading the repository of namespace "private": invalid resource files: private/resources/all.yaml:5:1: missing required key "refs", private/resources/all.yaml:7:3: unknown key "reefs", did you mean "refs"?
+    - program:
+        - sh
+        - -e
+      stdin: |
+        export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
+        cd "$VIB_DATA_DIR/private"
+        printf 'token: ghp_%s\n' "$(printf %s invented | sha256sum | cut -c1-36)" > notes
+        git add notes
+        git commit --quiet --message 'Add notes'
+        git tag notes
+        rm notes
+        git commit --quiet --all --message 'Remove notes'
+        git log -2 --format=%s
+      expect:
+        stdout: |
+          Remove notes
+          Add notes
+    - run:
+        - restore
+        - notes
+        - --force
+      expect:
+        exit: 1
+        stderr: |
+          vib: Nothing changed: cannot restore notes, betterleaks found a possible secret in private/notes:1 in commit 626943f6218b by the rule github-pat. Restore only the files without it, for example with vib restore COMMIT PATH
 sync_without_repositories_removes_nothing:
   after: sync_installs_the_scripts_and_files_of_the_profile
   files:
     homeDir/.config/vib/config.yaml: |
+      insecureSkipSignatureVerify: true
       repositories: []
   run:
     - sync

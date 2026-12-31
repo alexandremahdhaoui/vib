@@ -24,24 +24,21 @@ publish = false
 name = "vib"
 path = "src/bin/zz_generated_vib.rs"
 
-[[example]]
-name = "cases"
-path = "e2e/zz_generated_cases.rs"
-
 [features]
 default = ["layer-main"]
 layer-types = []
 layer-port = ["layer-types"]
 layer-controller-port = ["layer-types"]
 layer-controller = ["layer-port", "layer-controller-port"]
-layer-adapter = ["layer-port", "dep:rustix", "dep:sha2"]
+layer-adapter = ["layer-port", "dep:rust-betterleaks", "dep:rustix", "dep:sha2"]
 layer-driver = ["layer-controller-port", "dep:clap", "rust-lsp-common/server"]
-layer-main = ["layer-adapter", "layer-controller", "layer-driver", "dep:anyhow"]
+layer-main = ["layer-adapter", "layer-controller", "layer-driver", "dep:anyhow", "dep:tokio"]
 
 [dependencies]
 anyhow = { workspace = true, optional = true }
 clap = { workspace = true, optional = true }
 regex = { workspace = true }
+rust-betterleaks = { git = "https://github.com/alexandremahdhaoui/rust-betterleaks", rev = "0e9663781224a3dd301da5d5c4191523aef26487", optional = true }
 rust-lsp-common = { git = "https://github.com/alexandremahdhaoui/rust-lsp-common", rev = "db01993" }
 rustix = { workspace = true, features = ["fs", "process"], optional = true }
 serde = { workspace = true }
@@ -49,6 +46,7 @@ serde-saphyr = { workspace = true }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 sha2 = { workspace = true, optional = true }
 thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "sync"], optional = true }
 
 [dev-dependencies]
 mockall = { workspace = true }

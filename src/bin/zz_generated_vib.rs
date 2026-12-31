@@ -34,6 +34,7 @@ use vib::controller::{
 };
 use vib::driver::cli as tool;
 use vib::driver::cli::program::{Argument, Command, Flag, Program};
+use vib::port::secrets::Secrets;
 use vib::types::machine_ports::MachineSettings;
 use vib::types::resource_ports::ResourceSettings;
 use vib::types::validation_ports::ValidationSettings;
@@ -45,6 +46,7 @@ static PROGRAM: Program = Program {
     flags: &[
         Flag {
             name: "config-file",
+            short: None,
             value: "FILE",
             switch: false,
             secret: false,
@@ -52,6 +54,7 @@ static PROGRAM: Program = Program {
         },
         Flag {
             name: "data-dir",
+            short: None,
             value: "DIRECTORY",
             switch: false,
             secret: false,
@@ -59,13 +62,23 @@ static PROGRAM: Program = Program {
         },
         Flag {
             name: "default-namespace",
+            short: None,
             value: "TEXT",
             switch: false,
             secret: false,
             help: "Namespace to use if you do not set --namespace [env: VIB_DEFAULT_NAMESPACE]",
         },
         Flag {
+            name: "git-program",
+            short: None,
+            value: "PROGRAM",
+            switch: false,
+            secret: false,
+            help: "Program that shares your repositories with your other machines [env: VIB_GIT_PROGRAM] [default: git]",
+        },
+        Flag {
             name: "home-dir",
+            short: None,
             value: "DIRECTORY",
             switch: false,
             secret: false,
@@ -73,6 +86,7 @@ static PROGRAM: Program = Program {
         },
         Flag {
             name: "namespace",
+            short: None,
             value: "TEXT",
             switch: false,
             secret: false,
@@ -80,6 +94,7 @@ static PROGRAM: Program = Program {
         },
         Flag {
             name: "shell-program",
+            short: None,
             value: "PROGRAM",
             switch: false,
             secret: false,
@@ -87,6 +102,7 @@ static PROGRAM: Program = Program {
         },
         Flag {
             name: "state-dir",
+            short: None,
             value: "DIRECTORY",
             switch: false,
             secret: false,
@@ -94,6 +110,41 @@ static PROGRAM: Program = Program {
         },
     ],
     commands: &[
+        Command {
+            name: "apply",
+            about: "Save the resources of one YAML file in your repository and install their files",
+            arguments: &[
+            ],
+            flags: &[
+        Flag {
+            name: "filename",
+            short: Some('f'),
+            value: "FILE",
+            switch: false,
+            secret: false,
+            help: "YAML file with one or more resources, or - to read the standard input [env: VIB_FILENAME] [required]",
+        },
+        Flag {
+            name: "insecure-skip-signature-verify",
+            short: None,
+            value: "true|false",
+            switch: true,
+            secret: false,
+            help: "Accept commits of other machines without a signature, and do not sign your own commits. This is insecure, because vib then installs scripts of everybody who can push to your repository [env: VIB_INSECURE_SKIP_SIGNATURE_VERIFY] [default: false]",
+        },
+        Flag {
+            name: "secrets",
+            short: None,
+            value: "TEXT",
+            switch: false,
+            secret: false,
+            help: "Which Secrets adapter to build, one of secrets_betterleaks [env: VIB_SECRETS] [default: secrets_betterleaks]",
+        },
+            ],
+            force: Some("Perform the changes without the question. Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited"),
+            formats: &[],
+            format: "",
+        },
         Command {
             name: "describe",
             about: "Show the source, the profile and the state of an installed file, or the source of a resource",
@@ -108,8 +159,16 @@ static PROGRAM: Program = Program {
                 },
             ],
             flags: &[
+        Flag {
+            name: "secrets",
+            short: None,
+            value: "TEXT",
+            switch: false,
+            secret: false,
+            help: "Which Secrets adapter to build, one of secrets_betterleaks [env: VIB_SECRETS] [default: secrets_betterleaks]",
+        },
             ],
-            asks: false,
+            force: None,
             formats: &[],
             format: "",
         },
@@ -119,8 +178,24 @@ static PROGRAM: Program = Program {
             arguments: &[
             ],
             flags: &[
+        Flag {
+            name: "insecure-skip-signature-verify",
+            short: None,
+            value: "true|false",
+            switch: true,
+            secret: false,
+            help: "Accept commits of other machines without a signature, and do not sign your own commits. This is insecure, because vib then installs scripts of everybody who can push to your repository [env: VIB_INSECURE_SKIP_SIGNATURE_VERIFY] [default: false]",
+        },
+        Flag {
+            name: "secrets",
+            short: None,
+            value: "TEXT",
+            switch: false,
+            secret: false,
+            help: "Which Secrets adapter to build, one of secrets_betterleaks [env: VIB_SECRETS] [default: secrets_betterleaks]",
+        },
             ],
-            asks: false,
+            force: Some("Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited"),
             formats: &[],
             format: "",
         },
@@ -147,7 +222,7 @@ static PROGRAM: Program = Program {
             ],
             flags: &[
             ],
-            asks: false,
+            force: None,
             formats: &[],
             format: "",
         },
@@ -173,8 +248,16 @@ static PROGRAM: Program = Program {
                 },
             ],
             flags: &[
+        Flag {
+            name: "all-namespaces",
+            short: None,
+            value: "true|false",
+            switch: true,
+            secret: false,
+            help: "List the resources of every repository in your config file [env: VIB_ALL_NAMESPACES] [default: false]",
+        },
             ],
-            asks: false,
+            force: Some("Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited"),
             formats: &["json", "name", "table", "yaml"],
             format: "table",
         },
@@ -193,7 +276,7 @@ static PROGRAM: Program = Program {
             ],
             flags: &[
             ],
-            asks: false,
+            force: Some("Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited"),
             formats: &[],
             format: "",
         },
@@ -220,7 +303,50 @@ static PROGRAM: Program = Program {
             ],
             flags: &[
             ],
-            asks: false,
+            force: Some("Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited"),
+            formats: &[],
+            format: "",
+        },
+        Command {
+            name: "restore",
+            about: "Bring back the content of an old commit as a new commit and install the files",
+            arguments: &[
+                Argument {
+                    name: "commit",
+                    value: "COMMIT",
+                    required: false,
+                    repeats: false,
+                    secret: false,
+                    help: "Commit to go back to, for example a hash from git log --oneline [env: VIB_COMMIT]",
+                },
+                Argument {
+                    name: "paths",
+                    value: "PATHS",
+                    required: false,
+                    repeats: true,
+                    secret: false,
+                    help: "Files or directories in the repository to bring back, or everything if you give no path [env: VIB_PATHS]",
+                },
+            ],
+            flags: &[
+        Flag {
+            name: "insecure-skip-signature-verify",
+            short: None,
+            value: "true|false",
+            switch: true,
+            secret: false,
+            help: "Accept commits of other machines without a signature, and do not sign your own commits. This is insecure, because vib then installs scripts of everybody who can push to your repository [env: VIB_INSECURE_SKIP_SIGNATURE_VERIFY] [default: false]",
+        },
+        Flag {
+            name: "secrets",
+            short: None,
+            value: "TEXT",
+            switch: false,
+            secret: false,
+            help: "Which Secrets adapter to build, one of secrets_betterleaks [env: VIB_SECRETS] [default: secrets_betterleaks]",
+        },
+            ],
+            force: Some("Perform the changes without the question. Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited"),
             formats: &[],
             format: "",
         },
@@ -231,7 +357,16 @@ static PROGRAM: Program = Program {
             ],
             flags: &[
         Flag {
+            name: "insecure-skip-signature-verify",
+            short: None,
+            value: "true|false",
+            switch: true,
+            secret: false,
+            help: "Accept commits of other machines without a signature, and do not sign your own commits. This is insecure, because vib then installs scripts of everybody who can push to your repository [env: VIB_INSECURE_SKIP_SIGNATURE_VERIFY] [default: false]",
+        },
+        Flag {
             name: "local-only",
+            short: None,
             value: "true|false",
             switch: true,
             secret: false,
@@ -239,6 +374,7 @@ static PROGRAM: Program = Program {
         },
         Flag {
             name: "profile",
+            short: None,
             value: "TEXT",
             switch: false,
             secret: false,
@@ -246,24 +382,49 @@ static PROGRAM: Program = Program {
         },
         Flag {
             name: "repository",
+            short: None,
             value: "TEXT",
             switch: false,
             secret: false,
             help: "Address of the Git repository, for example git@github.com:you/your-setup.git [env: VIB_REPOSITORY]",
         },
+        Flag {
+            name: "secrets",
+            short: None,
+            value: "TEXT",
+            switch: false,
+            secret: false,
+            help: "Which Secrets adapter to build, one of secrets_betterleaks [env: VIB_SECRETS] [default: secrets_betterleaks]",
+        },
             ],
-            asks: true,
+            force: Some("Perform the changes without the question. Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited"),
             formats: &[],
             format: "",
         },
         Command {
             name: "sync",
-            about: "Install the scripts and files of your profiles and load them in your shell",
+            about: "Share your repositories with your other machines, install the scripts and files of your profiles and load them in your shell",
             arguments: &[
             ],
             flags: &[
+        Flag {
+            name: "insecure-skip-signature-verify",
+            short: None,
+            value: "true|false",
+            switch: true,
+            secret: false,
+            help: "Accept commits of other machines without a signature, and do not sign your own commits. This is insecure, because vib then installs scripts of everybody who can push to your repository [env: VIB_INSECURE_SKIP_SIGNATURE_VERIFY] [default: false]",
+        },
+        Flag {
+            name: "secrets",
+            short: None,
+            value: "TEXT",
+            switch: false,
+            secret: false,
+            help: "Which Secrets adapter to build, one of secrets_betterleaks [env: VIB_SECRETS] [default: secrets_betterleaks]",
+        },
             ],
-            asks: true,
+            force: Some("Perform the changes without the question. Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited"),
             formats: &[],
             format: "",
         },
@@ -275,13 +436,14 @@ static PROGRAM: Program = Program {
             flags: &[
         Flag {
             name: "handles",
+            short: None,
             value: "TEXT",
             switch: false,
             secret: false,
             help: "Print the type of this file instead of starting the server. Exits with 1 if the server does not support the file [env: VIB_HANDLES]",
         },
             ],
-            asks: false,
+            force: None,
             formats: &[],
             format: "",
         },
@@ -300,7 +462,7 @@ static PROGRAM: Program = Program {
             ],
             flags: &[
             ],
-            asks: false,
+            force: None,
             formats: &[],
             format: "",
         },
@@ -308,6 +470,21 @@ static PROGRAM: Program = Program {
 };
 
 fn main() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .max_blocking_threads(tokio::sync::Semaphore::MAX_PERMITS)
+        .build();
+
+    match runtime {
+        Ok(runtime) => runtime.block_on(run_program()),
+        Err(error) => {
+            eprintln!("vib: starting the async runtime: {error}");
+            std::process::exit(1);
+        }
+    }
+}
+
+async fn run_program() {
     let called = match tool::command_line::read(&PROGRAM, std::env::args_os().skip(1).collect()) {
         Ok(called) => called,
         Err(code) => std::process::exit(code),
@@ -320,7 +497,10 @@ fn main() {
         &called.format,
     );
     let code = ended.unwrap_or_else(|error| {
-        eprintln!("vib: {}", error_chain(&*error));
+        eprintln!(
+            "{}",
+            vib::types::logs::error_of_the_program("vib", &error_chain(&*error))
+        );
         1
     });
 
@@ -345,12 +525,14 @@ fn directory(parameter: &str, path: &str) -> anyhow::Result<std::path::PathBuf> 
 
 fn run(command: &str, arguments: &[String], force: bool, format: &str) -> anyhow::Result<i32> {
     match command {
+        "apply" => run_apply(arguments, force),
         "describe" => run_describe(arguments),
-        "diff" => run_diff(arguments),
+        "diff" => run_diff(arguments, force),
         "edit" => run_edit(arguments),
-        "get" => run_get(arguments, format),
-        "grep" => run_grep(arguments),
-        "render" => run_render(arguments),
+        "get" => run_get(arguments, force, format),
+        "grep" => run_grep(arguments, force),
+        "render" => run_render(arguments, force),
+        "restore" => run_restore(arguments, force),
         "setup" => run_setup(arguments, force),
         "sync" => run_sync(arguments, force),
         "lsp" => run_lsp(arguments),
@@ -359,18 +541,102 @@ fn run(command: &str, arguments: &[String], force: bool, format: &str) -> anyhow
     }
 }
 
+fn run_apply(arguments: &[String], force: bool) -> anyhow::Result<i32> {
+    let config =
+        vib::config::VibApplyConfig::load(arguments).context("loading the configuration")?;
+
+    let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
+        "secrets_betterleaks" => Arc::new(
+            vib::adapter::secrets_betterleaks::new(
+                vib::adapter::secrets_betterleaks::SecretsBetterleaksConfig {
+                    directory: std::path::absolute(&config.data_dir)
+                        .context("reading the parameter data_dir")?,
+                },
+            )
+            .context("building the secrets_betterleaks adapter of vib")?,
+        ),
+        other => bail!("building Secrets: unknown adapter {other:?}, expected secrets_betterleaks"),
+    };
+
+    let machine_settings = MachineSettings {
+        data_dir: directory("dataDir", &config.data_dir)?,
+        git_program: config.git_program.clone().into(),
+        home_dir: directory("homeDir", &config.home_dir)?,
+        shell_program: config.shell_program.clone().into(),
+    };
+    let machine_controller: Arc<dyn MachineController + Send + Sync> =
+        Arc::new(MachineControllerWithPorts::new(MachineControllerPorts {
+            reads: Arc::new(MachineReadsSystem::new(machine_settings.clone())),
+            secrets: secrets.clone(),
+        }));
+
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
+        run.clone(),
+    ));
+
+    let screen = tool::screen::Screen::new(None);
+    let refusal = vib::adapter::file_of_the_user::refusal_of_the_standard_input(false, !force);
+    let input = vib::types::new_resources::NewResources {
+        default_namespace: config.default_namespace.clone(),
+        filename: vib::adapter::file_of_the_user::read(&config.filename, refusal)
+            .map(|(path, content)| vib::types::input_file::InputFile { path, content })?,
+        force,
+        insecure_skip_signature_verify: config.insecure_skip_signature_verify,
+        namespace: config.namespace.clone(),
+        repositories: config
+            .repositories
+            .iter()
+            .map(|entry| vib::types::repository::Repository {
+                address: entry.address.clone(),
+                namespace: entry.namespace.clone(),
+                profile: entry.profile.clone(),
+            })
+            .collect(),
+    };
+
+    let changes = Arc::new(vib::controller::MachineApplyChangesImpl::new(
+        machine_controller,
+        run,
+        machine_settings,
+    ));
+    let driver = tool::changes::ChangesDriver::new(changes, state, screen);
+
+    driver.perform(&input, force)?;
+
+    Ok(0)
+}
+
 fn run_describe(arguments: &[String]) -> anyhow::Result<i32> {
     let config =
         vib::config::VibDescribeConfig::load(arguments).context("loading the configuration")?;
 
+    let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
+        "secrets_betterleaks" => Arc::new(
+            vib::adapter::secrets_betterleaks::new(
+                vib::adapter::secrets_betterleaks::SecretsBetterleaksConfig {
+                    directory: std::path::absolute(&config.data_dir)
+                        .context("reading the parameter data_dir")?,
+                },
+            )
+            .context("building the secrets_betterleaks adapter of vib")?,
+        ),
+        other => bail!("building Secrets: unknown adapter {other:?}, expected secrets_betterleaks"),
+    };
+
     let machine_settings = MachineSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
+        git_program: config.git_program.clone().into(),
         home_dir: directory("homeDir", &config.home_dir)?,
         shell_program: config.shell_program.clone().into(),
     };
     let machine_controller: Arc<dyn MachineController + Send + Sync> =
         Arc::new(MachineControllerWithPorts::new(MachineControllerPorts {
             reads: Arc::new(MachineReadsSystem::new(machine_settings)),
+            secrets: secrets.clone(),
         }));
 
     let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
@@ -400,18 +666,33 @@ fn run_describe(arguments: &[String]) -> anyhow::Result<i32> {
     Ok(driver.run(input)?)
 }
 
-fn run_diff(arguments: &[String]) -> anyhow::Result<i32> {
+fn run_diff(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let config =
         vib::config::VibDiffConfig::load(arguments).context("loading the configuration")?;
 
+    let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
+        "secrets_betterleaks" => Arc::new(
+            vib::adapter::secrets_betterleaks::new(
+                vib::adapter::secrets_betterleaks::SecretsBetterleaksConfig {
+                    directory: std::path::absolute(&config.data_dir)
+                        .context("reading the parameter data_dir")?,
+                },
+            )
+            .context("building the secrets_betterleaks adapter of vib")?,
+        ),
+        other => bail!("building Secrets: unknown adapter {other:?}, expected secrets_betterleaks"),
+    };
+
     let machine_settings = MachineSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
+        git_program: config.git_program.clone().into(),
         home_dir: directory("homeDir", &config.home_dir)?,
         shell_program: config.shell_program.clone().into(),
     };
     let machine_controller: Arc<dyn MachineController + Send + Sync> =
         Arc::new(MachineControllerWithPorts::new(MachineControllerPorts {
             reads: Arc::new(MachineReadsSystem::new(machine_settings.clone())),
+            secrets: secrets.clone(),
         }));
 
     let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
@@ -425,6 +706,8 @@ fn run_diff(arguments: &[String]) -> anyhow::Result<i32> {
     let screen = tool::screen::Screen::new(None);
     let input = vib::types::machine_config::MachineConfig {
         default_namespace: config.default_namespace.clone(),
+        force,
+        insecure_skip_signature_verify: config.insecure_skip_signature_verify,
         namespace: config.namespace.clone(),
         repositories: config
             .repositories
@@ -490,7 +773,7 @@ fn run_edit(arguments: &[String]) -> anyhow::Result<i32> {
     Ok(driver.run(input)?)
 }
 
-fn run_get(arguments: &[String], format: &str) -> anyhow::Result<i32> {
+fn run_get(arguments: &[String], force: bool, format: &str) -> anyhow::Result<i32> {
     let config = vib::config::VibGetConfig::load(arguments).context("loading the configuration")?;
 
     let resource_settings = ResourceSettings {
@@ -510,7 +793,9 @@ fn run_get(arguments: &[String], format: &str) -> anyhow::Result<i32> {
 
     let screen = tool::screen::Screen::new(None);
     let input = vib::types::query::Query {
+        all_namespaces: config.all_namespaces,
         default_namespace: config.default_namespace.clone(),
+        force,
         kind: config.kind.clone(),
         names: config.names.clone(),
         namespace: config.namespace.clone(),
@@ -531,16 +816,27 @@ fn run_get(arguments: &[String], format: &str) -> anyhow::Result<i32> {
             name: Arc::new(vib::adapter::name_formatter::NameFormatter::new(&[
                 "metadata", "name",
             ])),
-            table: Arc::new(vib::adapter::table_formatter::TableFormatter::new(vec![
-                vib::adapter::table_formatter::Column {
-                    title: "NAME",
-                    place: &["metadata", "name"],
-                },
-                vib::adapter::table_formatter::Column {
-                    title: "KIND",
-                    place: &["kind"],
-                },
-            ])),
+            table: Arc::new(vib::adapter::table_formatter::TableFormatter::new(
+                [
+                    config
+                        .all_namespaces
+                        .then_some(vib::adapter::table_formatter::Column {
+                            title: "NAMESPACE",
+                            place: &["metadata", "namespace"],
+                        }),
+                    Some(vib::adapter::table_formatter::Column {
+                        title: "NAME",
+                        place: &["metadata", "name"],
+                    }),
+                    Some(vib::adapter::table_formatter::Column {
+                        title: "KIND",
+                        place: &["kind"],
+                    }),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
+            )),
             yaml: Arc::new(vib::adapter::yaml_formatter::YamlFormatter),
         },
     ));
@@ -554,7 +850,7 @@ fn run_get(arguments: &[String], format: &str) -> anyhow::Result<i32> {
     Ok(driver.run(input, format)?)
 }
 
-fn run_grep(arguments: &[String]) -> anyhow::Result<i32> {
+fn run_grep(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let config =
         vib::config::VibGrepConfig::load(arguments).context("loading the configuration")?;
 
@@ -576,6 +872,7 @@ fn run_grep(arguments: &[String]) -> anyhow::Result<i32> {
     let screen = tool::screen::Screen::new(None);
     let input = vib::types::search::Search {
         default_namespace: config.default_namespace.clone(),
+        force,
         namespace: config.namespace.clone(),
         pattern: config.pattern.clone(),
         repositories: config
@@ -594,7 +891,7 @@ fn run_grep(arguments: &[String]) -> anyhow::Result<i32> {
     Ok(driver.run(input)?)
 }
 
-fn run_render(arguments: &[String]) -> anyhow::Result<i32> {
+fn run_render(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let config =
         vib::config::VibRenderConfig::load(arguments).context("loading the configuration")?;
 
@@ -616,6 +913,7 @@ fn run_render(arguments: &[String]) -> anyhow::Result<i32> {
     let screen = tool::screen::Screen::new(None);
     let input = vib::types::selection::Selection {
         default_namespace: config.default_namespace.clone(),
+        force,
         kind: config.kind.clone(),
         name: config.name.clone(),
         namespace: config.namespace.clone(),
@@ -635,18 +933,101 @@ fn run_render(arguments: &[String]) -> anyhow::Result<i32> {
     Ok(driver.run(input)?)
 }
 
-fn run_setup(arguments: &[String], force: bool) -> anyhow::Result<i32> {
+fn run_restore(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let config =
-        vib::config::VibSetupConfig::load(arguments).context("loading the configuration")?;
+        vib::config::VibRestoreConfig::load(arguments).context("loading the configuration")?;
+
+    let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
+        "secrets_betterleaks" => Arc::new(
+            vib::adapter::secrets_betterleaks::new(
+                vib::adapter::secrets_betterleaks::SecretsBetterleaksConfig {
+                    directory: std::path::absolute(&config.data_dir)
+                        .context("reading the parameter data_dir")?,
+                },
+            )
+            .context("building the secrets_betterleaks adapter of vib")?,
+        ),
+        other => bail!("building Secrets: unknown adapter {other:?}, expected secrets_betterleaks"),
+    };
 
     let machine_settings = MachineSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
+        git_program: config.git_program.clone().into(),
         home_dir: directory("homeDir", &config.home_dir)?,
         shell_program: config.shell_program.clone().into(),
     };
     let machine_controller: Arc<dyn MachineController + Send + Sync> =
         Arc::new(MachineControllerWithPorts::new(MachineControllerPorts {
             reads: Arc::new(MachineReadsSystem::new(machine_settings.clone())),
+            secrets: secrets.clone(),
+        }));
+
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
+        run.clone(),
+    ));
+
+    let screen = tool::screen::Screen::new(None);
+    let input = vib::types::restored_commit::RestoredCommit {
+        commit: config.commit.clone(),
+        default_namespace: config.default_namespace.clone(),
+        force,
+        insecure_skip_signature_verify: config.insecure_skip_signature_verify,
+        namespace: config.namespace.clone(),
+        paths: config.paths.clone(),
+        repositories: config
+            .repositories
+            .iter()
+            .map(|entry| vib::types::repository::Repository {
+                address: entry.address.clone(),
+                namespace: entry.namespace.clone(),
+                profile: entry.profile.clone(),
+            })
+            .collect(),
+    };
+
+    let changes = Arc::new(vib::controller::MachineRestoreChangesImpl::new(
+        machine_controller,
+        run,
+        machine_settings,
+    ));
+    let driver = tool::changes::ChangesDriver::new(changes, state, screen);
+
+    driver.perform(&input, force)?;
+
+    Ok(0)
+}
+
+fn run_setup(arguments: &[String], force: bool) -> anyhow::Result<i32> {
+    let config =
+        vib::config::VibSetupConfig::load(arguments).context("loading the configuration")?;
+
+    let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
+        "secrets_betterleaks" => Arc::new(
+            vib::adapter::secrets_betterleaks::new(
+                vib::adapter::secrets_betterleaks::SecretsBetterleaksConfig {
+                    directory: std::path::absolute(&config.data_dir)
+                        .context("reading the parameter data_dir")?,
+                },
+            )
+            .context("building the secrets_betterleaks adapter of vib")?,
+        ),
+        other => bail!("building Secrets: unknown adapter {other:?}, expected secrets_betterleaks"),
+    };
+
+    let machine_settings = MachineSettings {
+        data_dir: directory("dataDir", &config.data_dir)?,
+        git_program: config.git_program.clone().into(),
+        home_dir: directory("homeDir", &config.home_dir)?,
+        shell_program: config.shell_program.clone().into(),
+    };
+    let machine_controller: Arc<dyn MachineController + Send + Sync> =
+        Arc::new(MachineControllerWithPorts::new(MachineControllerPorts {
+            reads: Arc::new(MachineReadsSystem::new(machine_settings.clone())),
+            secrets: secrets.clone(),
         }));
 
     let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
@@ -660,6 +1041,8 @@ fn run_setup(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let screen = tool::screen::Screen::new(None);
     let input = vib::types::choices::Choices {
         default_namespace: config.default_namespace.clone(),
+        force,
+        insecure_skip_signature_verify: config.insecure_skip_signature_verify,
         local_only: config.local_only,
         namespace: config.namespace.clone(),
         profile: config.profile.clone(),
@@ -691,14 +1074,29 @@ fn run_sync(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let config =
         vib::config::VibSyncConfig::load(arguments).context("loading the configuration")?;
 
+    let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
+        "secrets_betterleaks" => Arc::new(
+            vib::adapter::secrets_betterleaks::new(
+                vib::adapter::secrets_betterleaks::SecretsBetterleaksConfig {
+                    directory: std::path::absolute(&config.data_dir)
+                        .context("reading the parameter data_dir")?,
+                },
+            )
+            .context("building the secrets_betterleaks adapter of vib")?,
+        ),
+        other => bail!("building Secrets: unknown adapter {other:?}, expected secrets_betterleaks"),
+    };
+
     let machine_settings = MachineSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
+        git_program: config.git_program.clone().into(),
         home_dir: directory("homeDir", &config.home_dir)?,
         shell_program: config.shell_program.clone().into(),
     };
     let machine_controller: Arc<dyn MachineController + Send + Sync> =
         Arc::new(MachineControllerWithPorts::new(MachineControllerPorts {
             reads: Arc::new(MachineReadsSystem::new(machine_settings.clone())),
+            secrets: secrets.clone(),
         }));
 
     let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
@@ -712,6 +1110,8 @@ fn run_sync(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let screen = tool::screen::Screen::new(None);
     let input = vib::types::machine_config::MachineConfig {
         default_namespace: config.default_namespace.clone(),
+        force,
+        insecure_skip_signature_verify: config.insecure_skip_signature_verify,
         namespace: config.namespace.clone(),
         repositories: config
             .repositories

@@ -13,6 +13,14 @@
 # limitations under the License.
 
 parameters:
+  allNamespaces:
+    type: boolean
+    default: false
+    description: List the resources of every repository in your config file
+  commit:
+    type: string
+    default: ""
+    description: Commit to go back to, for example a hash from git log --oneline
   defaultNamespace:
     type: string
     default: ""
@@ -21,6 +29,19 @@ parameters:
     type: string
     default: ""
     description: File of the script set or file set, or the YAML file of the resource if you give no file
+  filename:
+    type: string
+    format: file
+    shortFlag: f
+    description: YAML file with one or more resources, or - to read the standard input
+  force:
+    type: boolean
+    default: false
+    description: Go on without a repository or resource file that has a mistake, and print the mistake. setup and sync also overwrite installed files that you edited
+  insecureSkipSignatureVerify:
+    type: boolean
+    default: false
+    description: Accept commits of other machines without a signature, and do not sign your own commits. This is insecure, because vib then installs scripts of everybody who can push to your repository
   kind:
     type: string
     default: ""
@@ -43,6 +64,12 @@ parameters:
     type: string
     default: ""
     description: Namespace to use
+  paths:
+    type: array
+    items:
+      type: string
+    default: []
+    description: Files or directories in the repository to bring back, or everything if you give no path
   pattern:
     type: string
     description: Regular expression to search for
@@ -71,6 +98,13 @@ parameters:
     default: []
     description: Repositories that vib reads, with the profile to use from each one
 commands:
+  apply:
+    description: Save the resources of one YAML file in your repository and install their files
+    parameters:
+      - filename
+      - force
+      - insecureSkipSignatureVerify
+    calls: Machine.apply
   describe:
     description: Show the source, the profile and the state of an installed file, or the source of a resource
     arguments:
@@ -92,6 +126,9 @@ commands:
     arguments:
       - kind
       - names
+    parameters:
+      - allNamespaces
+      - force
     calls: Resource.get
     formatting:
       default: table
@@ -102,6 +139,9 @@ commands:
         - table
         - yaml
       columns:
+        - name: NAMESPACE
+          value: metadata.namespace
+          shownWith: allNamespaces
         - name: NAME
           value: metadata.name
         - name: KIND
@@ -110,6 +150,8 @@ commands:
     description: Search resource files, scripts, config files and notes with a regular expression
     arguments:
       - pattern
+    parameters:
+      - force
     calls: Resource.grep
     print: "{path}:{line}:{text}"
   render:
@@ -117,15 +159,31 @@ commands:
     arguments:
       - kind
       - name
+    parameters:
+      - force
     calls: Resource.render
     print: "{text}"
+  restore:
+    description: Bring back the content of an old commit as a new commit and install the files
+    arguments:
+      - commit
+      - paths
+    parameters:
+      - force
+      - insecureSkipSignatureVerify
+    calls: Machine.restore
   setup:
     description: Choose the repository and the profile of this machine and install everything
     parameters:
+      - force
+      - insecureSkipSignatureVerify
       - localOnly
       - profile
       - repository
     calls: Machine.setup
   sync:
-    description: Install the scripts and files of your profiles and load them in your shell
+    description: Share your repositories with your other machines, install the scripts and files of your profiles and load them in your shell
+    parameters:
+      - force
+      - insecureSkipSignatureVerify
     calls: Machine.sync

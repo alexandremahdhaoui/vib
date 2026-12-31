@@ -20,7 +20,9 @@ use crate::adapter::read_program_output;
 use crate::adapter::read_typed_documents;
 use crate::port::failure::Cause;
 use crate::port::validation_reads::ValidationReads;
-use crate::types::run::{ProgramOutput, ReadProgramOutput, ReadTypedDocuments, TypedDocument};
+use crate::types::run::{
+    NamedFile, ProgramOutput, ReadProgramOutput, ReadTypedDocuments, TypedDocument,
+};
 use crate::types::validation_ports::ValidationSettings;
 
 type Kept<Request, Answer> = Mutex<Vec<(Request, Result<Answer, Cause>)>>;
@@ -88,5 +90,12 @@ impl ValidationReads for ValidationReadsSystem {
             request,
             |request| read_typed_documents::read(&self.settings.data_dir, "Resource", request),
         )
+    }
+
+    fn read_typed_documents_of(
+        &self,
+        files: Vec<NamedFile>,
+    ) -> Result<Vec<TypedDocument<crate::types::resource::Resource>>, Cause> {
+        read_typed_documents::read_files("Resource", files)
     }
 }

@@ -31,6 +31,7 @@ pub enum ConfigError {
     UnknownFlag(String),
     Parse(String),
     File(String),
+    Several(Vec<ConfigError>),
 }
 
 impl std::fmt::Display for ConfigError {
@@ -40,6 +41,11 @@ impl std::fmt::Display for ConfigError {
             ConfigError::UnknownFlag(k) => format!("checking flag {k:?}"),
             ConfigError::Parse(m) => m.clone(),
             ConfigError::File(m) => format!("reading config file {m}"),
+            ConfigError::Several(all) => all
+                .iter()
+                .map(Self::to_string)
+                .collect::<Vec<_>>()
+                .join("\n"),
         };
 
         f.write_str(&without_logins(&text))
@@ -75,6 +81,24 @@ fn without_logins(text: &str) -> String {
     }
 
     shown + rest
+}
+
+fn gather<T>(
+    refused: &mut Vec<ConfigError>,
+    read: impl FnOnce() -> Result<Option<T>, ConfigError>,
+) -> Option<T> {
+    read().unwrap_or_else(|error| {
+        refused.push(error);
+
+        None
+    })
+}
+
+fn together(refused: Vec<ConfigError>) -> ConfigError {
+    match <[ConfigError; 1]>::try_from(refused) {
+        Ok([only]) => only,
+        Err(all) => ConfigError::Several(all),
+    }
 }
 
 type Flags = HashMap<String, Vec<String>>;
@@ -311,14 +335,24 @@ impl RepositoriesEntry {
 #[derive(Default, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct VibFile {
+    #[serde(rename = "allNamespaces", deserialize_with = "present")]
+    all_namespaces: Option<String>,
+    #[serde(rename = "commit", deserialize_with = "present")]
+    commit: Option<String>,
     #[serde(rename = "dataDir", deserialize_with = "present")]
     data_dir: Option<String>,
     #[serde(rename = "defaultNamespace", deserialize_with = "present")]
     default_namespace: Option<String>,
     #[serde(rename = "file", deserialize_with = "present")]
     file: Option<String>,
+    #[serde(rename = "filename", deserialize_with = "present")]
+    filename: Option<String>,
+    #[serde(rename = "gitProgram", deserialize_with = "present")]
+    git_program: Option<String>,
     #[serde(rename = "handles", deserialize_with = "present")]
     handles: Option<String>,
+    #[serde(rename = "insecureSkipSignatureVerify", deserialize_with = "present")]
+    insecure_skip_signature_verify: Option<String>,
     #[serde(rename = "kind", deserialize_with = "present")]
     kind: Option<String>,
     #[serde(rename = "localOnly", deserialize_with = "present")]
@@ -329,6 +363,8 @@ struct VibFile {
     names: Option<Vec<String>>,
     #[serde(rename = "namespace", deserialize_with = "present")]
     namespace: Option<String>,
+    #[serde(rename = "paths", deserialize_with = "present")]
+    paths: Option<Vec<String>>,
     #[serde(rename = "pattern", deserialize_with = "present")]
     pattern: Option<String>,
     #[serde(rename = "profile", deserialize_with = "present")]
@@ -339,6 +375,8 @@ struct VibFile {
     repositories: Option<Vec<RepositoriesEntry>>,
     #[serde(rename = "repository", deserialize_with = "present")]
     repository: Option<String>,
+    #[serde(rename = "secrets", deserialize_with = "present")]
+    secrets: Option<String>,
     #[serde(rename = "shellProgram", deserialize_with = "present")]
     shell_program: Option<String>,
     #[serde(rename = "stateDir", deserialize_with = "present")]
@@ -348,12 +386,18 @@ struct VibFile {
 #[derive(Default, serde::Deserialize)]
 #[serde(default)]
 struct VibFileStrings {
+    #[serde(rename = "commit", deserialize_with = "present")]
+    commit: Option<String>,
     #[serde(rename = "dataDir", deserialize_with = "present")]
     data_dir: Option<String>,
     #[serde(rename = "defaultNamespace", deserialize_with = "present")]
     default_namespace: Option<String>,
     #[serde(rename = "file", deserialize_with = "present")]
     file: Option<String>,
+    #[serde(rename = "filename", deserialize_with = "present")]
+    filename: Option<String>,
+    #[serde(rename = "gitProgram", deserialize_with = "present")]
+    git_program: Option<String>,
     #[serde(rename = "handles", deserialize_with = "present")]
     handles: Option<String>,
     #[serde(rename = "kind", deserialize_with = "present")]
@@ -364,6 +408,8 @@ struct VibFileStrings {
     names: Option<Vec<String>>,
     #[serde(rename = "namespace", deserialize_with = "present")]
     namespace: Option<String>,
+    #[serde(rename = "paths", deserialize_with = "present")]
+    paths: Option<Vec<String>>,
     #[serde(rename = "pattern", deserialize_with = "present")]
     pattern: Option<String>,
     #[serde(rename = "profile", deserialize_with = "present")]
@@ -374,6 +420,8 @@ struct VibFileStrings {
     repositories: Option<Vec<RepositoriesEntry>>,
     #[serde(rename = "repository", deserialize_with = "present")]
     repository: Option<String>,
+    #[serde(rename = "secrets", deserialize_with = "present")]
+    secrets: Option<String>,
     #[serde(rename = "shellProgram", deserialize_with = "present")]
     shell_program: Option<String>,
     #[serde(rename = "stateDir", deserialize_with = "present")]
@@ -439,12 +487,32 @@ impl VibFile {
         let _: VibFileStrings =
             serde_saphyr::from_str_with_options(&text, options).map_err(refuse_text)?;
 
+        if let Some(raw) = &file.all_namespaces {
+            parse_bool(raw).map_err(|error| refuse(format!("entry \"allNamespaces\": {error}")))?;
+        }
+
         if file.data_dir.as_ref().is_some_and(String::is_empty) {
             return Err(refuse("entry \"dataDir\": the value is empty".to_string()));
         }
 
+        if file.filename.as_ref().is_some_and(String::is_empty) {
+            return Err(refuse("entry \"filename\": the value is empty".to_string()));
+        }
+
+        if file.git_program.as_ref().is_some_and(String::is_empty) {
+            return Err(refuse(
+                "entry \"gitProgram\": the value is empty".to_string(),
+            ));
+        }
+
         if file.handles.as_ref().is_some_and(String::is_empty) {
             return Err(refuse("entry \"handles\": the value is empty".to_string()));
+        }
+
+        if let Some(raw) = &file.insecure_skip_signature_verify {
+            parse_bool(raw).map_err(|error| {
+                refuse(format!("entry \"insecureSkipSignatureVerify\": {error}"))
+            })?;
         }
 
         if let Some(raw) = &file.local_only {
@@ -471,6 +539,365 @@ impl VibFile {
     }
 }
 
+/// Config for the command apply of vib.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VibApplyConfig {
+    /// Directory where the repositories are stored
+    pub data_dir: String,
+    /// Namespace to use if you do not set --namespace
+    pub default_namespace: String,
+    /// YAML file with one or more resources, or - to read the standard input
+    pub filename: String,
+    /// Program that shares your repositories with your other machines
+    pub git_program: String,
+    /// Home directory of the user
+    pub home_dir: String,
+    /// Accept commits of other machines without a signature, and do not sign your own commits. This is insecure, because vib then installs scripts of everybody who can push to your repository
+    pub insecure_skip_signature_verify: bool,
+    /// Namespace to use
+    pub namespace: String,
+    /// Repositories that vib reads, with the profile to use from each one
+    pub repositories: Vec<RepositoriesEntry>,
+    /// Which Secrets adapter to build, one of secrets_betterleaks
+    pub secrets: String,
+    /// Shell that starts your editor, lists the files of a set and finds system commands
+    pub shell_program: String,
+    /// Directory that holds the lock, the log and the list of written files
+    pub state_dir: String,
+}
+
+impl VibApplyConfig {
+    /// Resolve config from flags then env then the config file then defaults.
+    pub fn load(args: &[String]) -> Result<Self, ConfigError> {
+        let mut known: HashMap<&str, bool> = HashMap::new();
+        known.insert("config-file", false);
+        known.insert("data-dir", false);
+        known.insert("default-namespace", false);
+        known.insert("filename", false);
+        known.insert("git-program", false);
+        known.insert("home-dir", false);
+        known.insert("insecure-skip-signature-verify", true);
+        known.insert("namespace", false);
+        known.insert("secrets", false);
+        known.insert("shell-program", false);
+        known.insert("state-dir", false);
+
+        let flags = parse_flags(args, &known)?;
+        let mut refused = Vec::new();
+
+        let value_home_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "homeDir",
+                flag: "home-dir",
+                variable: "HOME",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?;
+            let raw = match raw {
+                Some(v) => v,
+                None => {
+                    return Err(ConfigError::MissingRequired(
+                        "homeDir: set it with --home-dir or HOME".to_string(),
+                    ))
+                }
+            };
+
+            Ok(Some(raw))
+        });
+        let value_config_file = gather(&mut refused, || {
+            let from = Source {
+                key: "configFile",
+                flag: "config-file",
+                variable: "VIB_CONFIG_FILE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?;
+            let named = raw.is_some();
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => {
+                    if value_home_dir.as_deref().unwrap_or_default().is_empty() {
+                        String::new()
+                    } else {
+                        [
+                            value_home_dir.as_deref().unwrap_or_default(),
+                            "/.config/vib/config.yaml",
+                        ]
+                        .concat()
+                    }
+                }
+            };
+
+            Ok(Some((raw, named)))
+        });
+
+        let Some((path, named)) = value_config_file else {
+            return Err(together(refused));
+        };
+
+        let Some(file) = gather(&mut refused, || VibFile::read(&path, named).map(Some)) else {
+            return Err(together(refused));
+        };
+
+        let value_data_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "dataDir",
+                flag: "data-dir",
+                variable: "VIB_DATA_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.data_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => [
+                    value_home_dir.as_deref().unwrap_or_default(),
+                    "/.local/share/vib",
+                ]
+                .concat(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_default_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "defaultNamespace",
+                flag: "default-namespace",
+                variable: "VIB_DEFAULT_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read(&flags)?
+                .or_else(|| file.default_namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_filename = gather(&mut refused, || {
+            let from = Source {
+                key: "filename",
+                flag: "filename",
+                variable: "VIB_FILENAME",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.filename.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => {
+                    return Err(ConfigError::MissingRequired(
+                        "filename: set it with --filename, VIB_FILENAME or the config file"
+                            .to_string(),
+                    ))
+                }
+            };
+
+            Ok(Some(raw))
+        });
+        let value_git_program = gather(&mut refused, || {
+            let from = Source {
+                key: "gitProgram",
+                flag: "git-program",
+                variable: "VIB_GIT_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.git_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "git".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_insecure_skip_signature_verify = gather(&mut refused, || {
+            let from = Source {
+                key: "insecureSkipSignatureVerify",
+                flag: "insecure-skip-signature-verify",
+                variable: "VIB_INSECURE_SKIP_SIGNATURE_VERIFY",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read(&flags)?
+                .or_else(|| file.insecure_skip_signature_verify.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "false".to_string(),
+            };
+
+            parse_bool(&raw)
+                .map(Some)
+                .map_err(|error| from.refuse(&flags, error))
+        });
+        let value_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "namespace",
+                flag: "namespace",
+                variable: "VIB_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_repositories = Some(file.repositories.clone().unwrap_or_default());
+        let value_secrets = gather(&mut refused, || {
+            let from = Source {
+                key: "secrets",
+                flag: "secrets",
+                variable: "VIB_SECRETS",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.secrets.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "secrets_betterleaks".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_shell_program = gather(&mut refused, || {
+            let from = Source {
+                key: "shellProgram",
+                flag: "shell-program",
+                variable: "VIB_SHELL_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.shell_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "sh".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_state_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "stateDir",
+                flag: "state-dir",
+                variable: "VIB_STATE_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.state_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => [
+                    value_home_dir.as_deref().unwrap_or_default(),
+                    "/.local/state/vib",
+                ]
+                .concat(),
+            };
+
+            Ok(Some(raw))
+        });
+
+        let (
+            true,
+            Some(data_dir),
+            Some(default_namespace),
+            Some(filename),
+            Some(git_program),
+            Some(home_dir),
+            Some(insecure_skip_signature_verify),
+            Some(namespace),
+            Some(repositories),
+            Some(secrets),
+            Some(shell_program),
+            Some(state_dir),
+        ) = (
+            refused.is_empty(),
+            value_data_dir,
+            value_default_namespace,
+            value_filename,
+            value_git_program,
+            value_home_dir,
+            value_insecure_skip_signature_verify,
+            value_namespace,
+            value_repositories,
+            value_secrets,
+            value_shell_program,
+            value_state_dir,
+        )
+        else {
+            return Err(together(refused));
+        };
+
+        Ok(Self {
+            data_dir,
+            default_namespace,
+            filename,
+            git_program,
+            home_dir,
+            insecure_skip_signature_verify,
+            namespace,
+            repositories,
+            secrets,
+            shell_program,
+            state_dir,
+        })
+    }
+
+    /// Render the resolved config in the canonical cross language form.
+    pub fn json(&self) -> String {
+        let mut pairs: [String; 11] = [
+            format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
+            format!(
+                "{}:\"{}\"",
+                "\"defaultNamespace\"",
+                json_escape(&self.default_namespace)
+            ),
+            format!("{}:\"{}\"", "\"filename\"", json_escape(&self.filename)),
+            format!(
+                "{}:\"{}\"",
+                "\"gitProgram\"",
+                json_escape(&self.git_program)
+            ),
+            format!("{}:\"{}\"", "\"homeDir\"", json_escape(&self.home_dir)),
+            format!(
+                "{}:{}",
+                "\"insecureSkipSignatureVerify\"", self.insecure_skip_signature_verify
+            ),
+            format!("{}:\"{}\"", "\"namespace\"", json_escape(&self.namespace)),
+            format!(
+                "{}:[{}]",
+                "\"repositories\"",
+                self.repositories
+                    .iter()
+                    .map(RepositoriesEntry::json)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
+            format!("{}:\"{}\"", "\"secrets\"", json_escape(&self.secrets)),
+            format!(
+                "{}:\"{}\"",
+                "\"shellProgram\"",
+                json_escape(&self.shell_program)
+            ),
+            format!("{}:\"{}\"", "\"stateDir\"", json_escape(&self.state_dir)),
+        ];
+        pairs.sort();
+
+        // Built by hand rather than with format! so the generator never has to
+        // escape braces through a Go template.
+        let mut out = String::from("{");
+        out.push_str(&pairs.join(","));
+        out.push('}');
+
+        out
+    }
+}
+
 /// Config for the command describe of vib.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VibDescribeConfig {
@@ -478,6 +905,8 @@ pub struct VibDescribeConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
+    /// Program that shares your repositories with your other machines
+    pub git_program: String,
     /// Home directory of the user
     pub home_dir: String,
     /// Name of the resource. vib describe also accepts the name or path of an installed file
@@ -486,6 +915,8 @@ pub struct VibDescribeConfig {
     pub namespace: String,
     /// Repositories that vib reads, with the profile to use from each one
     pub repositories: Vec<RepositoriesEntry>,
+    /// Which Secrets adapter to build, one of secrets_betterleaks
+    pub secrets: String,
     /// Shell that starts your editor, lists the files of a set and finds system commands
     pub shell_program: String,
     /// Directory that holds the lock, the log and the list of written files
@@ -499,143 +930,266 @@ impl VibDescribeConfig {
         known.insert("config-file", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("name", false);
         known.insert("namespace", false);
+        known.insert("secrets", false);
         known.insert("shell-program", false);
         known.insert("state-dir", false);
 
         let flags = parse_flags(args, &known)?;
+        let mut refused = Vec::new();
 
-        let from_home_dir = Source {
-            key: "homeDir",
-            flag: "home-dir",
-            variable: "HOME",
-            argument: false,
-        };
-        let raw_home_dir: Option<String> = from_home_dir.read_filled(&flags)?;
-        let raw_home_dir = match raw_home_dir {
-            Some(v) => v,
-            None => {
-                return Err(ConfigError::MissingRequired(
-                    "homeDir: set it with --home-dir or HOME".to_string(),
-                ))
-            }
-        };
-        let from_config_file = Source {
-            key: "configFile",
-            flag: "config-file",
-            variable: "VIB_CONFIG_FILE",
-            argument: false,
-        };
-        let raw_config_file: Option<String> = from_config_file.read_filled(&flags)?;
-        let named = raw_config_file.is_some();
-        let raw_config_file = raw_config_file.unwrap_or_else(|| {
-            if raw_home_dir.is_empty() {
-                String::new()
-            } else {
-                [raw_home_dir.as_str(), "/.config/vib/config.yaml"].concat()
-            }
+        let value_home_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "homeDir",
+                flag: "home-dir",
+                variable: "HOME",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?;
+            let raw = match raw {
+                Some(v) => v,
+                None => {
+                    return Err(ConfigError::MissingRequired(
+                        "homeDir: set it with --home-dir or HOME".to_string(),
+                    ))
+                }
+            };
+
+            Ok(Some(raw))
         });
-        let file = VibFile::read(&raw_config_file, named)?;
-        let from_data_dir = Source {
-            key: "dataDir",
-            flag: "data-dir",
-            variable: "VIB_DATA_DIR",
-            argument: false,
+        let value_config_file = gather(&mut refused, || {
+            let from = Source {
+                key: "configFile",
+                flag: "config-file",
+                variable: "VIB_CONFIG_FILE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?;
+            let named = raw.is_some();
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => {
+                    if value_home_dir.as_deref().unwrap_or_default().is_empty() {
+                        String::new()
+                    } else {
+                        [
+                            value_home_dir.as_deref().unwrap_or_default(),
+                            "/.config/vib/config.yaml",
+                        ]
+                        .concat()
+                    }
+                }
+            };
+
+            Ok(Some((raw, named)))
+        });
+
+        let Some((path, named)) = value_config_file else {
+            return Err(together(refused));
         };
-        let raw_data_dir: Option<String> = from_data_dir
-            .read_filled(&flags)?
-            .or_else(|| file.data_dir.clone());
-        let raw_data_dir = match raw_data_dir {
-            Some(v) => v,
-            None => [raw_home_dir.as_str(), "/.local/share/vib"].concat(),
+
+        let Some(file) = gather(&mut refused, || VibFile::read(&path, named).map(Some)) else {
+            return Err(together(refused));
         };
-        let from_default_namespace = Source {
-            key: "defaultNamespace",
-            flag: "default-namespace",
-            variable: "VIB_DEFAULT_NAMESPACE",
-            argument: false,
-        };
-        let raw_default_namespace: Option<String> = from_default_namespace
-            .read(&flags)?
-            .or_else(|| file.default_namespace.clone());
-        let raw_default_namespace = match raw_default_namespace {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_name = Source {
-            key: "name",
-            flag: "name",
-            variable: "VIB_NAME",
-            argument: true,
-        };
-        let raw_name: Option<String> = from_name.read(&flags)?.or_else(|| file.name.clone());
-        let raw_name = match raw_name {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_namespace = Source {
-            key: "namespace",
-            flag: "namespace",
-            variable: "VIB_NAMESPACE",
-            argument: false,
-        };
-        let raw_namespace: Option<String> = from_namespace
-            .read(&flags)?
-            .or_else(|| file.namespace.clone());
-        let raw_namespace = match raw_namespace {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let raw_repositories = file.repositories.clone().unwrap_or_default();
-        let from_shell_program = Source {
-            key: "shellProgram",
-            flag: "shell-program",
-            variable: "VIB_SHELL_PROGRAM",
-            argument: false,
-        };
-        let raw_shell_program: Option<String> = from_shell_program
-            .read_filled(&flags)?
-            .or_else(|| file.shell_program.clone());
-        let raw_shell_program = match raw_shell_program {
-            Some(v) => v,
-            None => "sh".to_string(),
-        };
-        let from_state_dir = Source {
-            key: "stateDir",
-            flag: "state-dir",
-            variable: "VIB_STATE_DIR",
-            argument: false,
-        };
-        let raw_state_dir: Option<String> = from_state_dir
-            .read_filled(&flags)?
-            .or_else(|| file.state_dir.clone());
-        let raw_state_dir = match raw_state_dir {
-            Some(v) => v,
-            None => [raw_home_dir.as_str(), "/.local/state/vib"].concat(),
+
+        let value_data_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "dataDir",
+                flag: "data-dir",
+                variable: "VIB_DATA_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.data_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => [
+                    value_home_dir.as_deref().unwrap_or_default(),
+                    "/.local/share/vib",
+                ]
+                .concat(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_default_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "defaultNamespace",
+                flag: "default-namespace",
+                variable: "VIB_DEFAULT_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read(&flags)?
+                .or_else(|| file.default_namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_git_program = gather(&mut refused, || {
+            let from = Source {
+                key: "gitProgram",
+                flag: "git-program",
+                variable: "VIB_GIT_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.git_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "git".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_name = gather(&mut refused, || {
+            let from = Source {
+                key: "name",
+                flag: "name",
+                variable: "VIB_NAME",
+                argument: true,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.name.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "namespace",
+                flag: "namespace",
+                variable: "VIB_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_repositories = Some(file.repositories.clone().unwrap_or_default());
+        let value_secrets = gather(&mut refused, || {
+            let from = Source {
+                key: "secrets",
+                flag: "secrets",
+                variable: "VIB_SECRETS",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.secrets.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "secrets_betterleaks".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_shell_program = gather(&mut refused, || {
+            let from = Source {
+                key: "shellProgram",
+                flag: "shell-program",
+                variable: "VIB_SHELL_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.shell_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "sh".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_state_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "stateDir",
+                flag: "state-dir",
+                variable: "VIB_STATE_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.state_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => [
+                    value_home_dir.as_deref().unwrap_or_default(),
+                    "/.local/state/vib",
+                ]
+                .concat(),
+            };
+
+            Ok(Some(raw))
+        });
+
+        let (
+            true,
+            Some(data_dir),
+            Some(default_namespace),
+            Some(git_program),
+            Some(home_dir),
+            Some(name),
+            Some(namespace),
+            Some(repositories),
+            Some(secrets),
+            Some(shell_program),
+            Some(state_dir),
+        ) = (
+            refused.is_empty(),
+            value_data_dir,
+            value_default_namespace,
+            value_git_program,
+            value_home_dir,
+            value_name,
+            value_namespace,
+            value_repositories,
+            value_secrets,
+            value_shell_program,
+            value_state_dir,
+        )
+        else {
+            return Err(together(refused));
         };
 
         Ok(Self {
-            data_dir: raw_data_dir,
-            default_namespace: raw_default_namespace,
-            home_dir: raw_home_dir,
-            name: raw_name,
-            namespace: raw_namespace,
-            repositories: raw_repositories,
-            shell_program: raw_shell_program,
-            state_dir: raw_state_dir,
+            data_dir,
+            default_namespace,
+            git_program,
+            home_dir,
+            name,
+            namespace,
+            repositories,
+            secrets,
+            shell_program,
+            state_dir,
         })
     }
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 8] = [
+        let mut pairs: [String; 10] = [
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
             format!(
                 "{}:\"{}\"",
                 "\"defaultNamespace\"",
                 json_escape(&self.default_namespace)
+            ),
+            format!(
+                "{}:\"{}\"",
+                "\"gitProgram\"",
+                json_escape(&self.git_program)
             ),
             format!("{}:\"{}\"", "\"homeDir\"", json_escape(&self.home_dir)),
             format!("{}:\"{}\"", "\"name\"", json_escape(&self.name)),
@@ -649,6 +1203,7 @@ impl VibDescribeConfig {
                     .collect::<Vec<_>>()
                     .join(",")
             ),
+            format!("{}:\"{}\"", "\"secrets\"", json_escape(&self.secrets)),
             format!(
                 "{}:\"{}\"",
                 "\"shellProgram\"",
@@ -675,12 +1230,18 @@ pub struct VibDiffConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
+    /// Program that shares your repositories with your other machines
+    pub git_program: String,
     /// Home directory of the user
     pub home_dir: String,
+    /// Accept commits of other machines without a signature, and do not sign your own commits. This is insecure, because vib then installs scripts of everybody who can push to your repository
+    pub insecure_skip_signature_verify: bool,
     /// Namespace to use
     pub namespace: String,
     /// Repositories that vib reads, with the profile to use from each one
     pub repositories: Vec<RepositoriesEntry>,
+    /// Which Secrets adapter to build, one of secrets_betterleaks
+    pub secrets: String,
     /// Shell that starts your editor, lists the files of a set and finds system commands
     pub shell_program: String,
     /// Directory that holds the lock, the log and the list of written files
@@ -694,132 +1255,276 @@ impl VibDiffConfig {
         known.insert("config-file", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("git-program", false);
         known.insert("home-dir", false);
+        known.insert("insecure-skip-signature-verify", true);
         known.insert("namespace", false);
+        known.insert("secrets", false);
         known.insert("shell-program", false);
         known.insert("state-dir", false);
 
         let flags = parse_flags(args, &known)?;
+        let mut refused = Vec::new();
 
-        let from_home_dir = Source {
-            key: "homeDir",
-            flag: "home-dir",
-            variable: "HOME",
-            argument: false,
-        };
-        let raw_home_dir: Option<String> = from_home_dir.read_filled(&flags)?;
-        let raw_home_dir = match raw_home_dir {
-            Some(v) => v,
-            None => {
-                return Err(ConfigError::MissingRequired(
-                    "homeDir: set it with --home-dir or HOME".to_string(),
-                ))
-            }
-        };
-        let from_config_file = Source {
-            key: "configFile",
-            flag: "config-file",
-            variable: "VIB_CONFIG_FILE",
-            argument: false,
-        };
-        let raw_config_file: Option<String> = from_config_file.read_filled(&flags)?;
-        let named = raw_config_file.is_some();
-        let raw_config_file = raw_config_file.unwrap_or_else(|| {
-            if raw_home_dir.is_empty() {
-                String::new()
-            } else {
-                [raw_home_dir.as_str(), "/.config/vib/config.yaml"].concat()
-            }
+        let value_home_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "homeDir",
+                flag: "home-dir",
+                variable: "HOME",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?;
+            let raw = match raw {
+                Some(v) => v,
+                None => {
+                    return Err(ConfigError::MissingRequired(
+                        "homeDir: set it with --home-dir or HOME".to_string(),
+                    ))
+                }
+            };
+
+            Ok(Some(raw))
         });
-        let file = VibFile::read(&raw_config_file, named)?;
-        let from_data_dir = Source {
-            key: "dataDir",
-            flag: "data-dir",
-            variable: "VIB_DATA_DIR",
-            argument: false,
+        let value_config_file = gather(&mut refused, || {
+            let from = Source {
+                key: "configFile",
+                flag: "config-file",
+                variable: "VIB_CONFIG_FILE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?;
+            let named = raw.is_some();
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => {
+                    if value_home_dir.as_deref().unwrap_or_default().is_empty() {
+                        String::new()
+                    } else {
+                        [
+                            value_home_dir.as_deref().unwrap_or_default(),
+                            "/.config/vib/config.yaml",
+                        ]
+                        .concat()
+                    }
+                }
+            };
+
+            Ok(Some((raw, named)))
+        });
+
+        let Some((path, named)) = value_config_file else {
+            return Err(together(refused));
         };
-        let raw_data_dir: Option<String> = from_data_dir
-            .read_filled(&flags)?
-            .or_else(|| file.data_dir.clone());
-        let raw_data_dir = match raw_data_dir {
-            Some(v) => v,
-            None => [raw_home_dir.as_str(), "/.local/share/vib"].concat(),
+
+        let Some(file) = gather(&mut refused, || VibFile::read(&path, named).map(Some)) else {
+            return Err(together(refused));
         };
-        let from_default_namespace = Source {
-            key: "defaultNamespace",
-            flag: "default-namespace",
-            variable: "VIB_DEFAULT_NAMESPACE",
-            argument: false,
-        };
-        let raw_default_namespace: Option<String> = from_default_namespace
-            .read(&flags)?
-            .or_else(|| file.default_namespace.clone());
-        let raw_default_namespace = match raw_default_namespace {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_namespace = Source {
-            key: "namespace",
-            flag: "namespace",
-            variable: "VIB_NAMESPACE",
-            argument: false,
-        };
-        let raw_namespace: Option<String> = from_namespace
-            .read(&flags)?
-            .or_else(|| file.namespace.clone());
-        let raw_namespace = match raw_namespace {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let raw_repositories = file.repositories.clone().unwrap_or_default();
-        let from_shell_program = Source {
-            key: "shellProgram",
-            flag: "shell-program",
-            variable: "VIB_SHELL_PROGRAM",
-            argument: false,
-        };
-        let raw_shell_program: Option<String> = from_shell_program
-            .read_filled(&flags)?
-            .or_else(|| file.shell_program.clone());
-        let raw_shell_program = match raw_shell_program {
-            Some(v) => v,
-            None => "sh".to_string(),
-        };
-        let from_state_dir = Source {
-            key: "stateDir",
-            flag: "state-dir",
-            variable: "VIB_STATE_DIR",
-            argument: false,
-        };
-        let raw_state_dir: Option<String> = from_state_dir
-            .read_filled(&flags)?
-            .or_else(|| file.state_dir.clone());
-        let raw_state_dir = match raw_state_dir {
-            Some(v) => v,
-            None => [raw_home_dir.as_str(), "/.local/state/vib"].concat(),
+
+        let value_data_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "dataDir",
+                flag: "data-dir",
+                variable: "VIB_DATA_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.data_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => [
+                    value_home_dir.as_deref().unwrap_or_default(),
+                    "/.local/share/vib",
+                ]
+                .concat(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_default_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "defaultNamespace",
+                flag: "default-namespace",
+                variable: "VIB_DEFAULT_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read(&flags)?
+                .or_else(|| file.default_namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_git_program = gather(&mut refused, || {
+            let from = Source {
+                key: "gitProgram",
+                flag: "git-program",
+                variable: "VIB_GIT_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.git_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "git".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_insecure_skip_signature_verify = gather(&mut refused, || {
+            let from = Source {
+                key: "insecureSkipSignatureVerify",
+                flag: "insecure-skip-signature-verify",
+                variable: "VIB_INSECURE_SKIP_SIGNATURE_VERIFY",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read(&flags)?
+                .or_else(|| file.insecure_skip_signature_verify.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "false".to_string(),
+            };
+
+            parse_bool(&raw)
+                .map(Some)
+                .map_err(|error| from.refuse(&flags, error))
+        });
+        let value_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "namespace",
+                flag: "namespace",
+                variable: "VIB_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_repositories = Some(file.repositories.clone().unwrap_or_default());
+        let value_secrets = gather(&mut refused, || {
+            let from = Source {
+                key: "secrets",
+                flag: "secrets",
+                variable: "VIB_SECRETS",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.secrets.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "secrets_betterleaks".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_shell_program = gather(&mut refused, || {
+            let from = Source {
+                key: "shellProgram",
+                flag: "shell-program",
+                variable: "VIB_SHELL_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.shell_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "sh".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_state_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "stateDir",
+                flag: "state-dir",
+                variable: "VIB_STATE_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.state_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => [
+                    value_home_dir.as_deref().unwrap_or_default(),
+                    "/.local/state/vib",
+                ]
+                .concat(),
+            };
+
+            Ok(Some(raw))
+        });
+
+        let (
+            true,
+            Some(data_dir),
+            Some(default_namespace),
+            Some(git_program),
+            Some(home_dir),
+            Some(insecure_skip_signature_verify),
+            Some(namespace),
+            Some(repositories),
+            Some(secrets),
+            Some(shell_program),
+            Some(state_dir),
+        ) = (
+            refused.is_empty(),
+            value_data_dir,
+            value_default_namespace,
+            value_git_program,
+            value_home_dir,
+            value_insecure_skip_signature_verify,
+            value_namespace,
+            value_repositories,
+            value_secrets,
+            value_shell_program,
+            value_state_dir,
+        )
+        else {
+            return Err(together(refused));
         };
 
         Ok(Self {
-            data_dir: raw_data_dir,
-            default_namespace: raw_default_namespace,
-            home_dir: raw_home_dir,
-            namespace: raw_namespace,
-            repositories: raw_repositories,
-            shell_program: raw_shell_program,
-            state_dir: raw_state_dir,
+            data_dir,
+            default_namespace,
+            git_program,
+            home_dir,
+            insecure_skip_signature_verify,
+            namespace,
+            repositories,
+            secrets,
+            shell_program,
+            state_dir,
         })
     }
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 7] = [
+        let mut pairs: [String; 10] = [
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
             format!(
                 "{}:\"{}\"",
                 "\"defaultNamespace\"",
                 json_escape(&self.default_namespace)
             ),
+            format!(
+                "{}:\"{}\"",
+                "\"gitProgram\"",
+                json_escape(&self.git_program)
+            ),
             format!("{}:\"{}\"", "\"homeDir\"", json_escape(&self.home_dir)),
+            format!(
+                "{}:{}",
+                "\"insecureSkipSignatureVerify\"", self.insecure_skip_signature_verify
+            ),
             format!("{}:\"{}\"", "\"namespace\"", json_escape(&self.namespace)),
             format!(
                 "{}:[{}]",
@@ -830,6 +1535,7 @@ impl VibDiffConfig {
                     .collect::<Vec<_>>()
                     .join(",")
             ),
+            format!("{}:\"{}\"", "\"secrets\"", json_escape(&self.secrets)),
             format!(
                 "{}:\"{}\"",
                 "\"shellProgram\"",
@@ -878,6 +1584,7 @@ impl VibEditConfig {
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
         known.insert("file", false);
+        known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("name", false);
         known.insert("namespace", false);
@@ -885,131 +1592,216 @@ impl VibEditConfig {
         known.insert("state-dir", false);
 
         let flags = parse_flags(args, &known)?;
+        let mut refused = Vec::new();
 
-        let from_home_dir = Source {
-            key: "homeDir",
-            flag: "home-dir",
-            variable: "HOME",
-            argument: false,
-        };
-        let raw_home_dir: Option<String> = from_home_dir.read(&flags)?;
-        let raw_home_dir = raw_home_dir.unwrap_or_default();
-        let from_config_file = Source {
-            key: "configFile",
-            flag: "config-file",
-            variable: "VIB_CONFIG_FILE",
-            argument: false,
-        };
-        let raw_config_file: Option<String> = from_config_file.read_filled(&flags)?;
-        let named = raw_config_file.is_some();
-        let raw_config_file = raw_config_file.unwrap_or_else(|| {
-            if raw_home_dir.is_empty() {
-                String::new()
-            } else {
-                [raw_home_dir.as_str(), "/.config/vib/config.yaml"].concat()
-            }
+        let value_home_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "homeDir",
+                flag: "home-dir",
+                variable: "HOME",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?;
+            let raw = raw.unwrap_or_default();
+
+            Ok(Some(raw))
         });
-        let file = VibFile::read(&raw_config_file, named)?;
-        let from_data_dir = Source {
-            key: "dataDir",
-            flag: "data-dir",
-            variable: "VIB_DATA_DIR",
-            argument: false,
+        let value_config_file = gather(&mut refused, || {
+            let from = Source {
+                key: "configFile",
+                flag: "config-file",
+                variable: "VIB_CONFIG_FILE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?;
+            let named = raw.is_some();
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => {
+                    if value_home_dir.as_deref().unwrap_or_default().is_empty() {
+                        String::new()
+                    } else {
+                        [
+                            value_home_dir.as_deref().unwrap_or_default(),
+                            "/.config/vib/config.yaml",
+                        ]
+                        .concat()
+                    }
+                }
+            };
+
+            Ok(Some((raw, named)))
+        });
+
+        let Some((path, named)) = value_config_file else {
+            return Err(together(refused));
         };
-        let raw_data_dir: Option<String> = from_data_dir
-            .read_filled(&flags)?
-            .or_else(|| file.data_dir.clone());
-        let raw_data_dir = match raw_data_dir {
-            Some(v) => v,
-            None if raw_home_dir.is_empty() => return Err(ConfigError::MissingRequired("dataDir: its default needs homeDir, set dataDir with --data-dir, VIB_DATA_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
-            None => [raw_home_dir.as_str(), "/.local/share/vib"].concat(),
+
+        let Some(file) = gather(&mut refused, || VibFile::read(&path, named).map(Some)) else {
+            return Err(together(refused));
         };
-        let from_default_namespace = Source {
-            key: "defaultNamespace",
-            flag: "default-namespace",
-            variable: "VIB_DEFAULT_NAMESPACE",
-            argument: false,
-        };
-        let raw_default_namespace: Option<String> = from_default_namespace
-            .read(&flags)?
-            .or_else(|| file.default_namespace.clone());
-        let raw_default_namespace = match raw_default_namespace {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_file = Source {
-            key: "file",
-            flag: "file",
-            variable: "VIB_FILE",
-            argument: true,
-        };
-        let raw_file: Option<String> = from_file.read(&flags)?.or_else(|| file.file.clone());
-        let raw_file = match raw_file {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_name = Source {
-            key: "name",
-            flag: "name",
-            variable: "VIB_NAME",
-            argument: true,
-        };
-        let raw_name: Option<String> = from_name.read(&flags)?.or_else(|| file.name.clone());
-        let raw_name = match raw_name {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_namespace = Source {
-            key: "namespace",
-            flag: "namespace",
-            variable: "VIB_NAMESPACE",
-            argument: false,
-        };
-        let raw_namespace: Option<String> = from_namespace
-            .read(&flags)?
-            .or_else(|| file.namespace.clone());
-        let raw_namespace = match raw_namespace {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let raw_repositories = file.repositories.clone().unwrap_or_default();
-        let from_shell_program = Source {
-            key: "shellProgram",
-            flag: "shell-program",
-            variable: "VIB_SHELL_PROGRAM",
-            argument: false,
-        };
-        let raw_shell_program: Option<String> = from_shell_program
-            .read_filled(&flags)?
-            .or_else(|| file.shell_program.clone());
-        let raw_shell_program = match raw_shell_program {
-            Some(v) => v,
-            None => "sh".to_string(),
-        };
-        let from_state_dir = Source {
-            key: "stateDir",
-            flag: "state-dir",
-            variable: "VIB_STATE_DIR",
-            argument: false,
-        };
-        let raw_state_dir: Option<String> = from_state_dir
-            .read_filled(&flags)?
-            .or_else(|| file.state_dir.clone());
-        let raw_state_dir = match raw_state_dir {
-            Some(v) => v,
-            None if raw_home_dir.is_empty() => return Err(ConfigError::MissingRequired("stateDir: its default needs homeDir, set stateDir with --state-dir, VIB_STATE_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
-            None => [raw_home_dir.as_str(), "/.local/state/vib"].concat(),
+
+        let value_data_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "dataDir",
+                flag: "data-dir",
+                variable: "VIB_DATA_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.data_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None if value_home_dir.as_deref().unwrap_or_default().is_empty() => return Err(ConfigError::MissingRequired("dataDir: its default needs homeDir, set dataDir with --data-dir, VIB_DATA_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
+                None => [value_home_dir.as_deref().unwrap_or_default(), "/.local/share/vib"].concat(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_default_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "defaultNamespace",
+                flag: "default-namespace",
+                variable: "VIB_DEFAULT_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read(&flags)?
+                .or_else(|| file.default_namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_file = gather(&mut refused, || {
+            let from = Source {
+                key: "file",
+                flag: "file",
+                variable: "VIB_FILE",
+                argument: true,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.file.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        gather(&mut refused, || {
+            let from = Source {
+                key: "gitProgram",
+                flag: "git-program",
+                variable: "VIB_GIT_PROGRAM",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
+        });
+        let value_name = gather(&mut refused, || {
+            let from = Source {
+                key: "name",
+                flag: "name",
+                variable: "VIB_NAME",
+                argument: true,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.name.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "namespace",
+                flag: "namespace",
+                variable: "VIB_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_repositories = Some(file.repositories.clone().unwrap_or_default());
+        let value_shell_program = gather(&mut refused, || {
+            let from = Source {
+                key: "shellProgram",
+                flag: "shell-program",
+                variable: "VIB_SHELL_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.shell_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "sh".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_state_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "stateDir",
+                flag: "state-dir",
+                variable: "VIB_STATE_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.state_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None if value_home_dir.as_deref().unwrap_or_default().is_empty() => return Err(ConfigError::MissingRequired("stateDir: its default needs homeDir, set stateDir with --state-dir, VIB_STATE_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
+                None => [value_home_dir.as_deref().unwrap_or_default(), "/.local/state/vib"].concat(),
+            };
+
+            Ok(Some(raw))
+        });
+
+        let (
+            true,
+            Some(data_dir),
+            Some(default_namespace),
+            Some(file),
+            Some(name),
+            Some(namespace),
+            Some(repositories),
+            Some(shell_program),
+            Some(state_dir),
+        ) = (
+            refused.is_empty(),
+            value_data_dir,
+            value_default_namespace,
+            value_file,
+            value_name,
+            value_namespace,
+            value_repositories,
+            value_shell_program,
+            value_state_dir,
+        )
+        else {
+            return Err(together(refused));
         };
 
         Ok(Self {
-            data_dir: raw_data_dir,
-            default_namespace: raw_default_namespace,
-            file: raw_file,
-            name: raw_name,
-            namespace: raw_namespace,
-            repositories: raw_repositories,
-            shell_program: raw_shell_program,
-            state_dir: raw_state_dir,
+            data_dir,
+            default_namespace,
+            file,
+            name,
+            namespace,
+            repositories,
+            shell_program,
+            state_dir,
         })
     }
 
@@ -1056,6 +1848,8 @@ impl VibEditConfig {
 /// Config for the command get of vib.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VibGetConfig {
+    /// List the resources of every repository in your config file
+    pub all_namespaces: bool,
     /// Directory where the repositories are stored
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
@@ -1078,9 +1872,11 @@ impl VibGetConfig {
     /// Resolve config from flags then env then the config file then defaults.
     pub fn load(args: &[String]) -> Result<Self, ConfigError> {
         let mut known: HashMap<&str, bool> = HashMap::new();
+        known.insert("all-namespaces", true);
         known.insert("config-file", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("kind", false);
         known.insert("names", false);
@@ -1089,136 +1885,240 @@ impl VibGetConfig {
         known.insert("state-dir", false);
 
         let flags = parse_flags(args, &known)?;
+        let mut refused = Vec::new();
 
-        let from_home_dir = Source {
-            key: "homeDir",
-            flag: "home-dir",
-            variable: "HOME",
-            argument: false,
-        };
-        let raw_home_dir: Option<String> = from_home_dir.read(&flags)?;
-        let raw_home_dir = raw_home_dir.unwrap_or_default();
-        let from_config_file = Source {
-            key: "configFile",
-            flag: "config-file",
-            variable: "VIB_CONFIG_FILE",
-            argument: false,
-        };
-        let raw_config_file: Option<String> = from_config_file.read_filled(&flags)?;
-        let named = raw_config_file.is_some();
-        let raw_config_file = raw_config_file.unwrap_or_else(|| {
-            if raw_home_dir.is_empty() {
-                String::new()
-            } else {
-                [raw_home_dir.as_str(), "/.config/vib/config.yaml"].concat()
-            }
+        let value_home_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "homeDir",
+                flag: "home-dir",
+                variable: "HOME",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?;
+            let raw = raw.unwrap_or_default();
+
+            Ok(Some(raw))
         });
-        let file = VibFile::read(&raw_config_file, named)?;
-        let from_data_dir = Source {
-            key: "dataDir",
-            flag: "data-dir",
-            variable: "VIB_DATA_DIR",
-            argument: false,
+        let value_config_file = gather(&mut refused, || {
+            let from = Source {
+                key: "configFile",
+                flag: "config-file",
+                variable: "VIB_CONFIG_FILE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?;
+            let named = raw.is_some();
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => {
+                    if value_home_dir.as_deref().unwrap_or_default().is_empty() {
+                        String::new()
+                    } else {
+                        [
+                            value_home_dir.as_deref().unwrap_or_default(),
+                            "/.config/vib/config.yaml",
+                        ]
+                        .concat()
+                    }
+                }
+            };
+
+            Ok(Some((raw, named)))
+        });
+
+        let Some((path, named)) = value_config_file else {
+            return Err(together(refused));
         };
-        let raw_data_dir: Option<String> = from_data_dir
-            .read_filled(&flags)?
-            .or_else(|| file.data_dir.clone());
-        let raw_data_dir = match raw_data_dir {
-            Some(v) => v,
-            None if raw_home_dir.is_empty() => return Err(ConfigError::MissingRequired("dataDir: its default needs homeDir, set dataDir with --data-dir, VIB_DATA_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
-            None => [raw_home_dir.as_str(), "/.local/share/vib"].concat(),
+
+        let Some(file) = gather(&mut refused, || VibFile::read(&path, named).map(Some)) else {
+            return Err(together(refused));
         };
-        let from_default_namespace = Source {
-            key: "defaultNamespace",
-            flag: "default-namespace",
-            variable: "VIB_DEFAULT_NAMESPACE",
-            argument: false,
-        };
-        let raw_default_namespace: Option<String> = from_default_namespace
-            .read(&flags)?
-            .or_else(|| file.default_namespace.clone());
-        let raw_default_namespace = match raw_default_namespace {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_kind = Source {
-            key: "kind",
-            flag: "kind",
-            variable: "VIB_KIND",
-            argument: true,
-        };
-        let raw_kind: Option<String> = from_kind.read(&flags)?.or_else(|| file.kind.clone());
-        let raw_kind = match raw_kind {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_names = Source {
-            key: "names",
-            flag: "names",
-            variable: "VIB_NAMES",
-            argument: true,
-        };
-        let raw_names = from_names
-            .read_entries(&flags)?
-            .or_else(|| file.names.clone());
-        let raw_names = raw_names.unwrap_or_default();
-        let from_namespace = Source {
-            key: "namespace",
-            flag: "namespace",
-            variable: "VIB_NAMESPACE",
-            argument: false,
-        };
-        let raw_namespace: Option<String> = from_namespace
-            .read(&flags)?
-            .or_else(|| file.namespace.clone());
-        let raw_namespace = match raw_namespace {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let raw_repositories = file.repositories.clone().unwrap_or_default();
-        let from_shell_program = Source {
-            key: "shellProgram",
-            flag: "shell-program",
-            variable: "VIB_SHELL_PROGRAM",
-            argument: false,
-        };
-        let raw_shell_program: Option<String> = from_shell_program
-            .read_filled(&flags)?
-            .or_else(|| file.shell_program.clone());
-        let raw_shell_program = match raw_shell_program {
-            Some(v) => v,
-            None => "sh".to_string(),
-        };
-        let from_state_dir = Source {
-            key: "stateDir",
-            flag: "state-dir",
-            variable: "VIB_STATE_DIR",
-            argument: false,
-        };
-        let raw_state_dir: Option<String> = from_state_dir
-            .read_filled(&flags)?
-            .or_else(|| file.state_dir.clone());
-        let raw_state_dir = match raw_state_dir {
-            Some(v) => v,
-            None if raw_home_dir.is_empty() => return Err(ConfigError::MissingRequired("stateDir: its default needs homeDir, set stateDir with --state-dir, VIB_STATE_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
-            None => [raw_home_dir.as_str(), "/.local/state/vib"].concat(),
+
+        let value_all_namespaces = gather(&mut refused, || {
+            let from = Source {
+                key: "allNamespaces",
+                flag: "all-namespaces",
+                variable: "VIB_ALL_NAMESPACES",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.all_namespaces.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "false".to_string(),
+            };
+
+            parse_bool(&raw)
+                .map(Some)
+                .map_err(|error| from.refuse(&flags, error))
+        });
+        let value_data_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "dataDir",
+                flag: "data-dir",
+                variable: "VIB_DATA_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.data_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None if value_home_dir.as_deref().unwrap_or_default().is_empty() => return Err(ConfigError::MissingRequired("dataDir: its default needs homeDir, set dataDir with --data-dir, VIB_DATA_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
+                None => [value_home_dir.as_deref().unwrap_or_default(), "/.local/share/vib"].concat(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_default_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "defaultNamespace",
+                flag: "default-namespace",
+                variable: "VIB_DEFAULT_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read(&flags)?
+                .or_else(|| file.default_namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        gather(&mut refused, || {
+            let from = Source {
+                key: "gitProgram",
+                flag: "git-program",
+                variable: "VIB_GIT_PROGRAM",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
+        });
+        let value_kind = gather(&mut refused, || {
+            let from = Source {
+                key: "kind",
+                flag: "kind",
+                variable: "VIB_KIND",
+                argument: true,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.kind.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_names = gather(&mut refused, || {
+            let from = Source {
+                key: "names",
+                flag: "names",
+                variable: "VIB_NAMES",
+                argument: true,
+            };
+            let raw = from.read_entries(&flags)?.or_else(|| file.names.clone());
+            let raw = raw.unwrap_or_default();
+
+            Ok(Some(raw))
+        });
+        let value_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "namespace",
+                flag: "namespace",
+                variable: "VIB_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_repositories = Some(file.repositories.clone().unwrap_or_default());
+        let value_shell_program = gather(&mut refused, || {
+            let from = Source {
+                key: "shellProgram",
+                flag: "shell-program",
+                variable: "VIB_SHELL_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.shell_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "sh".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_state_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "stateDir",
+                flag: "state-dir",
+                variable: "VIB_STATE_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.state_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None if value_home_dir.as_deref().unwrap_or_default().is_empty() => return Err(ConfigError::MissingRequired("stateDir: its default needs homeDir, set stateDir with --state-dir, VIB_STATE_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
+                None => [value_home_dir.as_deref().unwrap_or_default(), "/.local/state/vib"].concat(),
+            };
+
+            Ok(Some(raw))
+        });
+
+        let (
+            true,
+            Some(all_namespaces),
+            Some(data_dir),
+            Some(default_namespace),
+            Some(kind),
+            Some(names),
+            Some(namespace),
+            Some(repositories),
+            Some(shell_program),
+            Some(state_dir),
+        ) = (
+            refused.is_empty(),
+            value_all_namespaces,
+            value_data_dir,
+            value_default_namespace,
+            value_kind,
+            value_names,
+            value_namespace,
+            value_repositories,
+            value_shell_program,
+            value_state_dir,
+        )
+        else {
+            return Err(together(refused));
         };
 
         Ok(Self {
-            data_dir: raw_data_dir,
-            default_namespace: raw_default_namespace,
-            kind: raw_kind,
-            names: raw_names,
-            namespace: raw_namespace,
-            repositories: raw_repositories,
-            shell_program: raw_shell_program,
-            state_dir: raw_state_dir,
+            all_namespaces,
+            data_dir,
+            default_namespace,
+            kind,
+            names,
+            namespace,
+            repositories,
+            shell_program,
+            state_dir,
         })
     }
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 8] = [
+        let mut pairs: [String; 9] = [
+            format!("{}:{}", "\"allNamespaces\"", self.all_namespaces),
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
             format!(
                 "{}:\"{}\"",
@@ -1282,6 +2182,7 @@ impl VibGrepConfig {
         known.insert("config-file", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("namespace", false);
         known.insert("pattern", false);
@@ -1289,125 +2190,202 @@ impl VibGrepConfig {
         known.insert("state-dir", false);
 
         let flags = parse_flags(args, &known)?;
+        let mut refused = Vec::new();
 
-        let from_home_dir = Source {
-            key: "homeDir",
-            flag: "home-dir",
-            variable: "HOME",
-            argument: false,
-        };
-        let raw_home_dir: Option<String> = from_home_dir.read(&flags)?;
-        let raw_home_dir = raw_home_dir.unwrap_or_default();
-        let from_config_file = Source {
-            key: "configFile",
-            flag: "config-file",
-            variable: "VIB_CONFIG_FILE",
-            argument: false,
-        };
-        let raw_config_file: Option<String> = from_config_file.read_filled(&flags)?;
-        let named = raw_config_file.is_some();
-        let raw_config_file = raw_config_file.unwrap_or_else(|| {
-            if raw_home_dir.is_empty() {
-                String::new()
-            } else {
-                [raw_home_dir.as_str(), "/.config/vib/config.yaml"].concat()
-            }
+        let value_home_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "homeDir",
+                flag: "home-dir",
+                variable: "HOME",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?;
+            let raw = raw.unwrap_or_default();
+
+            Ok(Some(raw))
         });
-        let file = VibFile::read(&raw_config_file, named)?;
-        let from_data_dir = Source {
-            key: "dataDir",
-            flag: "data-dir",
-            variable: "VIB_DATA_DIR",
-            argument: false,
+        let value_config_file = gather(&mut refused, || {
+            let from = Source {
+                key: "configFile",
+                flag: "config-file",
+                variable: "VIB_CONFIG_FILE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?;
+            let named = raw.is_some();
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => {
+                    if value_home_dir.as_deref().unwrap_or_default().is_empty() {
+                        String::new()
+                    } else {
+                        [
+                            value_home_dir.as_deref().unwrap_or_default(),
+                            "/.config/vib/config.yaml",
+                        ]
+                        .concat()
+                    }
+                }
+            };
+
+            Ok(Some((raw, named)))
+        });
+
+        let Some((path, named)) = value_config_file else {
+            return Err(together(refused));
         };
-        let raw_data_dir: Option<String> = from_data_dir
-            .read_filled(&flags)?
-            .or_else(|| file.data_dir.clone());
-        let raw_data_dir = match raw_data_dir {
-            Some(v) => v,
-            None if raw_home_dir.is_empty() => return Err(ConfigError::MissingRequired("dataDir: its default needs homeDir, set dataDir with --data-dir, VIB_DATA_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
-            None => [raw_home_dir.as_str(), "/.local/share/vib"].concat(),
+
+        let Some(file) = gather(&mut refused, || VibFile::read(&path, named).map(Some)) else {
+            return Err(together(refused));
         };
-        let from_default_namespace = Source {
-            key: "defaultNamespace",
-            flag: "default-namespace",
-            variable: "VIB_DEFAULT_NAMESPACE",
-            argument: false,
-        };
-        let raw_default_namespace: Option<String> = from_default_namespace
-            .read(&flags)?
-            .or_else(|| file.default_namespace.clone());
-        let raw_default_namespace = match raw_default_namespace {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_namespace = Source {
-            key: "namespace",
-            flag: "namespace",
-            variable: "VIB_NAMESPACE",
-            argument: false,
-        };
-        let raw_namespace: Option<String> = from_namespace
-            .read(&flags)?
-            .or_else(|| file.namespace.clone());
-        let raw_namespace = match raw_namespace {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_pattern = Source {
-            key: "pattern",
-            flag: "pattern",
-            variable: "VIB_PATTERN",
-            argument: true,
-        };
-        let raw_pattern: Option<String> =
-            from_pattern.read(&flags)?.or_else(|| file.pattern.clone());
-        let raw_pattern = match raw_pattern {
-            Some(v) => v,
-            None => {
-                return Err(ConfigError::MissingRequired(
-                    "pattern: set it with the argument pattern, VIB_PATTERN or the config file"
-                        .to_string(),
-                ))
-            }
-        };
-        let raw_repositories = file.repositories.clone().unwrap_or_default();
-        let from_shell_program = Source {
-            key: "shellProgram",
-            flag: "shell-program",
-            variable: "VIB_SHELL_PROGRAM",
-            argument: false,
-        };
-        let raw_shell_program: Option<String> = from_shell_program
-            .read_filled(&flags)?
-            .or_else(|| file.shell_program.clone());
-        let raw_shell_program = match raw_shell_program {
-            Some(v) => v,
-            None => "sh".to_string(),
-        };
-        let from_state_dir = Source {
-            key: "stateDir",
-            flag: "state-dir",
-            variable: "VIB_STATE_DIR",
-            argument: false,
-        };
-        let raw_state_dir: Option<String> = from_state_dir
-            .read_filled(&flags)?
-            .or_else(|| file.state_dir.clone());
-        let raw_state_dir = match raw_state_dir {
-            Some(v) => v,
-            None if raw_home_dir.is_empty() => return Err(ConfigError::MissingRequired("stateDir: its default needs homeDir, set stateDir with --state-dir, VIB_STATE_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
-            None => [raw_home_dir.as_str(), "/.local/state/vib"].concat(),
+
+        let value_data_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "dataDir",
+                flag: "data-dir",
+                variable: "VIB_DATA_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.data_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None if value_home_dir.as_deref().unwrap_or_default().is_empty() => return Err(ConfigError::MissingRequired("dataDir: its default needs homeDir, set dataDir with --data-dir, VIB_DATA_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
+                None => [value_home_dir.as_deref().unwrap_or_default(), "/.local/share/vib"].concat(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_default_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "defaultNamespace",
+                flag: "default-namespace",
+                variable: "VIB_DEFAULT_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read(&flags)?
+                .or_else(|| file.default_namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        gather(&mut refused, || {
+            let from = Source {
+                key: "gitProgram",
+                flag: "git-program",
+                variable: "VIB_GIT_PROGRAM",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
+        });
+        let value_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "namespace",
+                flag: "namespace",
+                variable: "VIB_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_pattern = gather(&mut refused, || {
+            let from = Source {
+                key: "pattern",
+                flag: "pattern",
+                variable: "VIB_PATTERN",
+                argument: true,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.pattern.clone());
+            let raw =
+                match raw {
+                    Some(v) => v,
+                    None => return Err(ConfigError::MissingRequired(
+                        "pattern: set it with the argument pattern, VIB_PATTERN or the config file"
+                            .to_string(),
+                    )),
+                };
+
+            Ok(Some(raw))
+        });
+        let value_repositories = Some(file.repositories.clone().unwrap_or_default());
+        let value_shell_program = gather(&mut refused, || {
+            let from = Source {
+                key: "shellProgram",
+                flag: "shell-program",
+                variable: "VIB_SHELL_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.shell_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "sh".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_state_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "stateDir",
+                flag: "state-dir",
+                variable: "VIB_STATE_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.state_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None if value_home_dir.as_deref().unwrap_or_default().is_empty() => return Err(ConfigError::MissingRequired("stateDir: its default needs homeDir, set stateDir with --state-dir, VIB_STATE_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
+                None => [value_home_dir.as_deref().unwrap_or_default(), "/.local/state/vib"].concat(),
+            };
+
+            Ok(Some(raw))
+        });
+
+        let (
+            true,
+            Some(data_dir),
+            Some(default_namespace),
+            Some(namespace),
+            Some(pattern),
+            Some(repositories),
+            Some(shell_program),
+            Some(state_dir),
+        ) = (
+            refused.is_empty(),
+            value_data_dir,
+            value_default_namespace,
+            value_namespace,
+            value_pattern,
+            value_repositories,
+            value_shell_program,
+            value_state_dir,
+        )
+        else {
+            return Err(together(refused));
         };
 
         Ok(Self {
-            data_dir: raw_data_dir,
-            default_namespace: raw_default_namespace,
-            namespace: raw_namespace,
-            pattern: raw_pattern,
-            repositories: raw_repositories,
-            shell_program: raw_shell_program,
-            state_dir: raw_state_dir,
+            data_dir,
+            default_namespace,
+            namespace,
+            pattern,
+            repositories,
+            shell_program,
+            state_dir,
         })
     }
 
@@ -1478,6 +2456,7 @@ impl VibRenderConfig {
         known.insert("config-file", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("kind", false);
         known.insert("name", false);
@@ -1486,131 +2465,216 @@ impl VibRenderConfig {
         known.insert("state-dir", false);
 
         let flags = parse_flags(args, &known)?;
+        let mut refused = Vec::new();
 
-        let from_home_dir = Source {
-            key: "homeDir",
-            flag: "home-dir",
-            variable: "HOME",
-            argument: false,
-        };
-        let raw_home_dir: Option<String> = from_home_dir.read(&flags)?;
-        let raw_home_dir = raw_home_dir.unwrap_or_default();
-        let from_config_file = Source {
-            key: "configFile",
-            flag: "config-file",
-            variable: "VIB_CONFIG_FILE",
-            argument: false,
-        };
-        let raw_config_file: Option<String> = from_config_file.read_filled(&flags)?;
-        let named = raw_config_file.is_some();
-        let raw_config_file = raw_config_file.unwrap_or_else(|| {
-            if raw_home_dir.is_empty() {
-                String::new()
-            } else {
-                [raw_home_dir.as_str(), "/.config/vib/config.yaml"].concat()
-            }
+        let value_home_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "homeDir",
+                flag: "home-dir",
+                variable: "HOME",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?;
+            let raw = raw.unwrap_or_default();
+
+            Ok(Some(raw))
         });
-        let file = VibFile::read(&raw_config_file, named)?;
-        let from_data_dir = Source {
-            key: "dataDir",
-            flag: "data-dir",
-            variable: "VIB_DATA_DIR",
-            argument: false,
+        let value_config_file = gather(&mut refused, || {
+            let from = Source {
+                key: "configFile",
+                flag: "config-file",
+                variable: "VIB_CONFIG_FILE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?;
+            let named = raw.is_some();
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => {
+                    if value_home_dir.as_deref().unwrap_or_default().is_empty() {
+                        String::new()
+                    } else {
+                        [
+                            value_home_dir.as_deref().unwrap_or_default(),
+                            "/.config/vib/config.yaml",
+                        ]
+                        .concat()
+                    }
+                }
+            };
+
+            Ok(Some((raw, named)))
+        });
+
+        let Some((path, named)) = value_config_file else {
+            return Err(together(refused));
         };
-        let raw_data_dir: Option<String> = from_data_dir
-            .read_filled(&flags)?
-            .or_else(|| file.data_dir.clone());
-        let raw_data_dir = match raw_data_dir {
-            Some(v) => v,
-            None if raw_home_dir.is_empty() => return Err(ConfigError::MissingRequired("dataDir: its default needs homeDir, set dataDir with --data-dir, VIB_DATA_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
-            None => [raw_home_dir.as_str(), "/.local/share/vib"].concat(),
+
+        let Some(file) = gather(&mut refused, || VibFile::read(&path, named).map(Some)) else {
+            return Err(together(refused));
         };
-        let from_default_namespace = Source {
-            key: "defaultNamespace",
-            flag: "default-namespace",
-            variable: "VIB_DEFAULT_NAMESPACE",
-            argument: false,
-        };
-        let raw_default_namespace: Option<String> = from_default_namespace
-            .read(&flags)?
-            .or_else(|| file.default_namespace.clone());
-        let raw_default_namespace = match raw_default_namespace {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_kind = Source {
-            key: "kind",
-            flag: "kind",
-            variable: "VIB_KIND",
-            argument: true,
-        };
-        let raw_kind: Option<String> = from_kind.read(&flags)?.or_else(|| file.kind.clone());
-        let raw_kind = match raw_kind {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_name = Source {
-            key: "name",
-            flag: "name",
-            variable: "VIB_NAME",
-            argument: true,
-        };
-        let raw_name: Option<String> = from_name.read(&flags)?.or_else(|| file.name.clone());
-        let raw_name = match raw_name {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_namespace = Source {
-            key: "namespace",
-            flag: "namespace",
-            variable: "VIB_NAMESPACE",
-            argument: false,
-        };
-        let raw_namespace: Option<String> = from_namespace
-            .read(&flags)?
-            .or_else(|| file.namespace.clone());
-        let raw_namespace = match raw_namespace {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let raw_repositories = file.repositories.clone().unwrap_or_default();
-        let from_shell_program = Source {
-            key: "shellProgram",
-            flag: "shell-program",
-            variable: "VIB_SHELL_PROGRAM",
-            argument: false,
-        };
-        let raw_shell_program: Option<String> = from_shell_program
-            .read_filled(&flags)?
-            .or_else(|| file.shell_program.clone());
-        let raw_shell_program = match raw_shell_program {
-            Some(v) => v,
-            None => "sh".to_string(),
-        };
-        let from_state_dir = Source {
-            key: "stateDir",
-            flag: "state-dir",
-            variable: "VIB_STATE_DIR",
-            argument: false,
-        };
-        let raw_state_dir: Option<String> = from_state_dir
-            .read_filled(&flags)?
-            .or_else(|| file.state_dir.clone());
-        let raw_state_dir = match raw_state_dir {
-            Some(v) => v,
-            None if raw_home_dir.is_empty() => return Err(ConfigError::MissingRequired("stateDir: its default needs homeDir, set stateDir with --state-dir, VIB_STATE_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
-            None => [raw_home_dir.as_str(), "/.local/state/vib"].concat(),
+
+        let value_data_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "dataDir",
+                flag: "data-dir",
+                variable: "VIB_DATA_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.data_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None if value_home_dir.as_deref().unwrap_or_default().is_empty() => return Err(ConfigError::MissingRequired("dataDir: its default needs homeDir, set dataDir with --data-dir, VIB_DATA_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
+                None => [value_home_dir.as_deref().unwrap_or_default(), "/.local/share/vib"].concat(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_default_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "defaultNamespace",
+                flag: "default-namespace",
+                variable: "VIB_DEFAULT_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read(&flags)?
+                .or_else(|| file.default_namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        gather(&mut refused, || {
+            let from = Source {
+                key: "gitProgram",
+                flag: "git-program",
+                variable: "VIB_GIT_PROGRAM",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
+        });
+        let value_kind = gather(&mut refused, || {
+            let from = Source {
+                key: "kind",
+                flag: "kind",
+                variable: "VIB_KIND",
+                argument: true,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.kind.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_name = gather(&mut refused, || {
+            let from = Source {
+                key: "name",
+                flag: "name",
+                variable: "VIB_NAME",
+                argument: true,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.name.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "namespace",
+                flag: "namespace",
+                variable: "VIB_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_repositories = Some(file.repositories.clone().unwrap_or_default());
+        let value_shell_program = gather(&mut refused, || {
+            let from = Source {
+                key: "shellProgram",
+                flag: "shell-program",
+                variable: "VIB_SHELL_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.shell_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "sh".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_state_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "stateDir",
+                flag: "state-dir",
+                variable: "VIB_STATE_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.state_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None if value_home_dir.as_deref().unwrap_or_default().is_empty() => return Err(ConfigError::MissingRequired("stateDir: its default needs homeDir, set stateDir with --state-dir, VIB_STATE_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
+                None => [value_home_dir.as_deref().unwrap_or_default(), "/.local/state/vib"].concat(),
+            };
+
+            Ok(Some(raw))
+        });
+
+        let (
+            true,
+            Some(data_dir),
+            Some(default_namespace),
+            Some(kind),
+            Some(name),
+            Some(namespace),
+            Some(repositories),
+            Some(shell_program),
+            Some(state_dir),
+        ) = (
+            refused.is_empty(),
+            value_data_dir,
+            value_default_namespace,
+            value_kind,
+            value_name,
+            value_namespace,
+            value_repositories,
+            value_shell_program,
+            value_state_dir,
+        )
+        else {
+            return Err(together(refused));
         };
 
         Ok(Self {
-            data_dir: raw_data_dir,
-            default_namespace: raw_default_namespace,
-            kind: raw_kind,
-            name: raw_name,
-            namespace: raw_namespace,
-            repositories: raw_repositories,
-            shell_program: raw_shell_program,
-            state_dir: raw_state_dir,
+            data_dir,
+            default_namespace,
+            kind,
+            name,
+            namespace,
+            repositories,
+            shell_program,
+            state_dir,
         })
     }
 
@@ -1654,6 +2718,379 @@ impl VibRenderConfig {
     }
 }
 
+/// Config for the command restore of vib.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VibRestoreConfig {
+    /// Commit to go back to, for example a hash from git log --oneline
+    pub commit: String,
+    /// Directory where the repositories are stored
+    pub data_dir: String,
+    /// Namespace to use if you do not set --namespace
+    pub default_namespace: String,
+    /// Program that shares your repositories with your other machines
+    pub git_program: String,
+    /// Home directory of the user
+    pub home_dir: String,
+    /// Accept commits of other machines without a signature, and do not sign your own commits. This is insecure, because vib then installs scripts of everybody who can push to your repository
+    pub insecure_skip_signature_verify: bool,
+    /// Namespace to use
+    pub namespace: String,
+    /// Files or directories in the repository to bring back, or everything if you give no path
+    pub paths: Vec<String>,
+    /// Repositories that vib reads, with the profile to use from each one
+    pub repositories: Vec<RepositoriesEntry>,
+    /// Which Secrets adapter to build, one of secrets_betterleaks
+    pub secrets: String,
+    /// Shell that starts your editor, lists the files of a set and finds system commands
+    pub shell_program: String,
+    /// Directory that holds the lock, the log and the list of written files
+    pub state_dir: String,
+}
+
+impl VibRestoreConfig {
+    /// Resolve config from flags then env then the config file then defaults.
+    pub fn load(args: &[String]) -> Result<Self, ConfigError> {
+        let mut known: HashMap<&str, bool> = HashMap::new();
+        known.insert("commit", false);
+        known.insert("config-file", false);
+        known.insert("data-dir", false);
+        known.insert("default-namespace", false);
+        known.insert("git-program", false);
+        known.insert("home-dir", false);
+        known.insert("insecure-skip-signature-verify", true);
+        known.insert("namespace", false);
+        known.insert("paths", false);
+        known.insert("secrets", false);
+        known.insert("shell-program", false);
+        known.insert("state-dir", false);
+
+        let flags = parse_flags(args, &known)?;
+        let mut refused = Vec::new();
+
+        let value_home_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "homeDir",
+                flag: "home-dir",
+                variable: "HOME",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?;
+            let raw = match raw {
+                Some(v) => v,
+                None => {
+                    return Err(ConfigError::MissingRequired(
+                        "homeDir: set it with --home-dir or HOME".to_string(),
+                    ))
+                }
+            };
+
+            Ok(Some(raw))
+        });
+        let value_config_file = gather(&mut refused, || {
+            let from = Source {
+                key: "configFile",
+                flag: "config-file",
+                variable: "VIB_CONFIG_FILE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?;
+            let named = raw.is_some();
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => {
+                    if value_home_dir.as_deref().unwrap_or_default().is_empty() {
+                        String::new()
+                    } else {
+                        [
+                            value_home_dir.as_deref().unwrap_or_default(),
+                            "/.config/vib/config.yaml",
+                        ]
+                        .concat()
+                    }
+                }
+            };
+
+            Ok(Some((raw, named)))
+        });
+
+        let Some((path, named)) = value_config_file else {
+            return Err(together(refused));
+        };
+
+        let Some(file) = gather(&mut refused, || VibFile::read(&path, named).map(Some)) else {
+            return Err(together(refused));
+        };
+
+        let value_commit = gather(&mut refused, || {
+            let from = Source {
+                key: "commit",
+                flag: "commit",
+                variable: "VIB_COMMIT",
+                argument: true,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.commit.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_data_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "dataDir",
+                flag: "data-dir",
+                variable: "VIB_DATA_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.data_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => [
+                    value_home_dir.as_deref().unwrap_or_default(),
+                    "/.local/share/vib",
+                ]
+                .concat(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_default_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "defaultNamespace",
+                flag: "default-namespace",
+                variable: "VIB_DEFAULT_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read(&flags)?
+                .or_else(|| file.default_namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_git_program = gather(&mut refused, || {
+            let from = Source {
+                key: "gitProgram",
+                flag: "git-program",
+                variable: "VIB_GIT_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.git_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "git".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_insecure_skip_signature_verify = gather(&mut refused, || {
+            let from = Source {
+                key: "insecureSkipSignatureVerify",
+                flag: "insecure-skip-signature-verify",
+                variable: "VIB_INSECURE_SKIP_SIGNATURE_VERIFY",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read(&flags)?
+                .or_else(|| file.insecure_skip_signature_verify.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "false".to_string(),
+            };
+
+            parse_bool(&raw)
+                .map(Some)
+                .map_err(|error| from.refuse(&flags, error))
+        });
+        let value_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "namespace",
+                flag: "namespace",
+                variable: "VIB_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_paths = gather(&mut refused, || {
+            let from = Source {
+                key: "paths",
+                flag: "paths",
+                variable: "VIB_PATHS",
+                argument: true,
+            };
+            let raw = from.read_entries(&flags)?.or_else(|| file.paths.clone());
+            let raw = raw.unwrap_or_default();
+
+            Ok(Some(raw))
+        });
+        let value_repositories = Some(file.repositories.clone().unwrap_or_default());
+        let value_secrets = gather(&mut refused, || {
+            let from = Source {
+                key: "secrets",
+                flag: "secrets",
+                variable: "VIB_SECRETS",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.secrets.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "secrets_betterleaks".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_shell_program = gather(&mut refused, || {
+            let from = Source {
+                key: "shellProgram",
+                flag: "shell-program",
+                variable: "VIB_SHELL_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.shell_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "sh".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_state_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "stateDir",
+                flag: "state-dir",
+                variable: "VIB_STATE_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.state_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => [
+                    value_home_dir.as_deref().unwrap_or_default(),
+                    "/.local/state/vib",
+                ]
+                .concat(),
+            };
+
+            Ok(Some(raw))
+        });
+
+        let (
+            true,
+            Some(commit),
+            Some(data_dir),
+            Some(default_namespace),
+            Some(git_program),
+            Some(home_dir),
+            Some(insecure_skip_signature_verify),
+            Some(namespace),
+            Some(paths),
+            Some(repositories),
+            Some(secrets),
+            Some(shell_program),
+            Some(state_dir),
+        ) = (
+            refused.is_empty(),
+            value_commit,
+            value_data_dir,
+            value_default_namespace,
+            value_git_program,
+            value_home_dir,
+            value_insecure_skip_signature_verify,
+            value_namespace,
+            value_paths,
+            value_repositories,
+            value_secrets,
+            value_shell_program,
+            value_state_dir,
+        )
+        else {
+            return Err(together(refused));
+        };
+
+        Ok(Self {
+            commit,
+            data_dir,
+            default_namespace,
+            git_program,
+            home_dir,
+            insecure_skip_signature_verify,
+            namespace,
+            paths,
+            repositories,
+            secrets,
+            shell_program,
+            state_dir,
+        })
+    }
+
+    /// Render the resolved config in the canonical cross language form.
+    pub fn json(&self) -> String {
+        let mut pairs: [String; 12] = [
+            format!("{}:\"{}\"", "\"commit\"", json_escape(&self.commit)),
+            format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
+            format!(
+                "{}:\"{}\"",
+                "\"defaultNamespace\"",
+                json_escape(&self.default_namespace)
+            ),
+            format!(
+                "{}:\"{}\"",
+                "\"gitProgram\"",
+                json_escape(&self.git_program)
+            ),
+            format!("{}:\"{}\"", "\"homeDir\"", json_escape(&self.home_dir)),
+            format!(
+                "{}:{}",
+                "\"insecureSkipSignatureVerify\"", self.insecure_skip_signature_verify
+            ),
+            format!("{}:\"{}\"", "\"namespace\"", json_escape(&self.namespace)),
+            format!("{}:{}", "\"paths\"", json_list(&self.paths)),
+            format!(
+                "{}:[{}]",
+                "\"repositories\"",
+                self.repositories
+                    .iter()
+                    .map(RepositoriesEntry::json)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
+            format!("{}:\"{}\"", "\"secrets\"", json_escape(&self.secrets)),
+            format!(
+                "{}:\"{}\"",
+                "\"shellProgram\"",
+                json_escape(&self.shell_program)
+            ),
+            format!("{}:\"{}\"", "\"stateDir\"", json_escape(&self.state_dir)),
+        ];
+        pairs.sort();
+
+        // Built by hand rather than with format! so the generator never has to
+        // escape braces through a Go template.
+        let mut out = String::from("{");
+        out.push_str(&pairs.join(","));
+        out.push('}');
+
+        out
+    }
+}
+
 /// Config for the command setup of vib.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VibSetupConfig {
@@ -1661,8 +3098,12 @@ pub struct VibSetupConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
+    /// Program that shares your repositories with your other machines
+    pub git_program: String,
     /// Home directory of the user
     pub home_dir: String,
+    /// Accept commits of other machines without a signature, and do not sign your own commits. This is insecure, because vib then installs scripts of everybody who can push to your repository
+    pub insecure_skip_signature_verify: bool,
     /// Use a repository that exists only on this computer and has no address
     pub local_only: bool,
     /// Namespace to use
@@ -1673,6 +3114,8 @@ pub struct VibSetupConfig {
     pub repositories: Vec<RepositoriesEntry>,
     /// Address of the Git repository, for example git@github.com:you/your-setup.git
     pub repository: String,
+    /// Which Secrets adapter to build, one of secrets_betterleaks
+    pub secrets: String,
     /// Shell that starts your editor, lists the files of a set and finds system commands
     pub shell_program: String,
     /// Directory that holds the lock, the log and the list of written files
@@ -1686,177 +3129,335 @@ impl VibSetupConfig {
         known.insert("config-file", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("git-program", false);
         known.insert("home-dir", false);
+        known.insert("insecure-skip-signature-verify", true);
         known.insert("local-only", true);
         known.insert("namespace", false);
         known.insert("profile", false);
         known.insert("repository", false);
+        known.insert("secrets", false);
         known.insert("shell-program", false);
         known.insert("state-dir", false);
 
         let flags = parse_flags(args, &known)?;
+        let mut refused = Vec::new();
 
-        let from_home_dir = Source {
-            key: "homeDir",
-            flag: "home-dir",
-            variable: "HOME",
-            argument: false,
-        };
-        let raw_home_dir: Option<String> = from_home_dir.read_filled(&flags)?;
-        let raw_home_dir = match raw_home_dir {
-            Some(v) => v,
-            None => {
-                return Err(ConfigError::MissingRequired(
-                    "homeDir: set it with --home-dir or HOME".to_string(),
-                ))
-            }
-        };
-        let from_config_file = Source {
-            key: "configFile",
-            flag: "config-file",
-            variable: "VIB_CONFIG_FILE",
-            argument: false,
-        };
-        let raw_config_file: Option<String> = from_config_file.read_filled(&flags)?;
-        let named = raw_config_file.is_some();
-        let raw_config_file = raw_config_file.unwrap_or_else(|| {
-            if raw_home_dir.is_empty() {
-                String::new()
-            } else {
-                [raw_home_dir.as_str(), "/.config/vib/config.yaml"].concat()
-            }
+        let value_home_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "homeDir",
+                flag: "home-dir",
+                variable: "HOME",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?;
+            let raw = match raw {
+                Some(v) => v,
+                None => {
+                    return Err(ConfigError::MissingRequired(
+                        "homeDir: set it with --home-dir or HOME".to_string(),
+                    ))
+                }
+            };
+
+            Ok(Some(raw))
         });
-        let file = VibFile::read(&raw_config_file, named)?;
-        let from_data_dir = Source {
-            key: "dataDir",
-            flag: "data-dir",
-            variable: "VIB_DATA_DIR",
-            argument: false,
+        let value_config_file = gather(&mut refused, || {
+            let from = Source {
+                key: "configFile",
+                flag: "config-file",
+                variable: "VIB_CONFIG_FILE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?;
+            let named = raw.is_some();
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => {
+                    if value_home_dir.as_deref().unwrap_or_default().is_empty() {
+                        String::new()
+                    } else {
+                        [
+                            value_home_dir.as_deref().unwrap_or_default(),
+                            "/.config/vib/config.yaml",
+                        ]
+                        .concat()
+                    }
+                }
+            };
+
+            Ok(Some((raw, named)))
+        });
+
+        let Some((path, named)) = value_config_file else {
+            return Err(together(refused));
         };
-        let raw_data_dir: Option<String> = from_data_dir
-            .read_filled(&flags)?
-            .or_else(|| file.data_dir.clone());
-        let raw_data_dir = match raw_data_dir {
-            Some(v) => v,
-            None => [raw_home_dir.as_str(), "/.local/share/vib"].concat(),
+
+        let Some(file) = gather(&mut refused, || VibFile::read(&path, named).map(Some)) else {
+            return Err(together(refused));
         };
-        let from_default_namespace = Source {
-            key: "defaultNamespace",
-            flag: "default-namespace",
-            variable: "VIB_DEFAULT_NAMESPACE",
-            argument: false,
-        };
-        let raw_default_namespace: Option<String> = from_default_namespace
-            .read(&flags)?
-            .or_else(|| file.default_namespace.clone());
-        let raw_default_namespace = match raw_default_namespace {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_local_only = Source {
-            key: "localOnly",
-            flag: "local-only",
-            variable: "VIB_LOCAL_ONLY",
-            argument: false,
-        };
-        let raw_local_only: Option<String> = from_local_only
-            .read(&flags)?
-            .or_else(|| file.local_only.clone());
-        let raw_local_only = match raw_local_only {
-            Some(v) => v,
-            None => "false".to_string(),
-        };
-        let from_namespace = Source {
-            key: "namespace",
-            flag: "namespace",
-            variable: "VIB_NAMESPACE",
-            argument: false,
-        };
-        let raw_namespace: Option<String> = from_namespace
-            .read(&flags)?
-            .or_else(|| file.namespace.clone());
-        let raw_namespace = match raw_namespace {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_profile = Source {
-            key: "profile",
-            flag: "profile",
-            variable: "VIB_PROFILE",
-            argument: false,
-        };
-        let raw_profile: Option<String> =
-            from_profile.read(&flags)?.or_else(|| file.profile.clone());
-        let raw_profile = match raw_profile {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let raw_repositories = file.repositories.clone().unwrap_or_default();
-        let from_repository = Source {
-            key: "repository",
-            flag: "repository",
-            variable: "VIB_REPOSITORY",
-            argument: false,
-        };
-        let raw_repository: Option<String> = from_repository
-            .read(&flags)?
-            .or_else(|| file.repository.clone());
-        let raw_repository = match raw_repository {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_shell_program = Source {
-            key: "shellProgram",
-            flag: "shell-program",
-            variable: "VIB_SHELL_PROGRAM",
-            argument: false,
-        };
-        let raw_shell_program: Option<String> = from_shell_program
-            .read_filled(&flags)?
-            .or_else(|| file.shell_program.clone());
-        let raw_shell_program = match raw_shell_program {
-            Some(v) => v,
-            None => "sh".to_string(),
-        };
-        let from_state_dir = Source {
-            key: "stateDir",
-            flag: "state-dir",
-            variable: "VIB_STATE_DIR",
-            argument: false,
-        };
-        let raw_state_dir: Option<String> = from_state_dir
-            .read_filled(&flags)?
-            .or_else(|| file.state_dir.clone());
-        let raw_state_dir = match raw_state_dir {
-            Some(v) => v,
-            None => [raw_home_dir.as_str(), "/.local/state/vib"].concat(),
+
+        let value_data_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "dataDir",
+                flag: "data-dir",
+                variable: "VIB_DATA_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.data_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => [
+                    value_home_dir.as_deref().unwrap_or_default(),
+                    "/.local/share/vib",
+                ]
+                .concat(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_default_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "defaultNamespace",
+                flag: "default-namespace",
+                variable: "VIB_DEFAULT_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read(&flags)?
+                .or_else(|| file.default_namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_git_program = gather(&mut refused, || {
+            let from = Source {
+                key: "gitProgram",
+                flag: "git-program",
+                variable: "VIB_GIT_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.git_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "git".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_insecure_skip_signature_verify = gather(&mut refused, || {
+            let from = Source {
+                key: "insecureSkipSignatureVerify",
+                flag: "insecure-skip-signature-verify",
+                variable: "VIB_INSECURE_SKIP_SIGNATURE_VERIFY",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read(&flags)?
+                .or_else(|| file.insecure_skip_signature_verify.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "false".to_string(),
+            };
+
+            parse_bool(&raw)
+                .map(Some)
+                .map_err(|error| from.refuse(&flags, error))
+        });
+        let value_local_only = gather(&mut refused, || {
+            let from = Source {
+                key: "localOnly",
+                flag: "local-only",
+                variable: "VIB_LOCAL_ONLY",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.local_only.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "false".to_string(),
+            };
+
+            parse_bool(&raw)
+                .map(Some)
+                .map_err(|error| from.refuse(&flags, error))
+        });
+        let value_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "namespace",
+                flag: "namespace",
+                variable: "VIB_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_profile = gather(&mut refused, || {
+            let from = Source {
+                key: "profile",
+                flag: "profile",
+                variable: "VIB_PROFILE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.profile.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_repositories = Some(file.repositories.clone().unwrap_or_default());
+        let value_repository = gather(&mut refused, || {
+            let from = Source {
+                key: "repository",
+                flag: "repository",
+                variable: "VIB_REPOSITORY",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.repository.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_secrets = gather(&mut refused, || {
+            let from = Source {
+                key: "secrets",
+                flag: "secrets",
+                variable: "VIB_SECRETS",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.secrets.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "secrets_betterleaks".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_shell_program = gather(&mut refused, || {
+            let from = Source {
+                key: "shellProgram",
+                flag: "shell-program",
+                variable: "VIB_SHELL_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.shell_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "sh".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_state_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "stateDir",
+                flag: "state-dir",
+                variable: "VIB_STATE_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.state_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => [
+                    value_home_dir.as_deref().unwrap_or_default(),
+                    "/.local/state/vib",
+                ]
+                .concat(),
+            };
+
+            Ok(Some(raw))
+        });
+
+        let (
+            true,
+            Some(data_dir),
+            Some(default_namespace),
+            Some(git_program),
+            Some(home_dir),
+            Some(insecure_skip_signature_verify),
+            Some(local_only),
+            Some(namespace),
+            Some(profile),
+            Some(repositories),
+            Some(repository),
+            Some(secrets),
+            Some(shell_program),
+            Some(state_dir),
+        ) = (
+            refused.is_empty(),
+            value_data_dir,
+            value_default_namespace,
+            value_git_program,
+            value_home_dir,
+            value_insecure_skip_signature_verify,
+            value_local_only,
+            value_namespace,
+            value_profile,
+            value_repositories,
+            value_repository,
+            value_secrets,
+            value_shell_program,
+            value_state_dir,
+        )
+        else {
+            return Err(together(refused));
         };
 
         Ok(Self {
-            data_dir: raw_data_dir,
-            default_namespace: raw_default_namespace,
-            home_dir: raw_home_dir,
-            local_only: parse_bool(&raw_local_only)
-                .map_err(|error| from_local_only.refuse(&flags, error))?,
-            namespace: raw_namespace,
-            profile: raw_profile,
-            repositories: raw_repositories,
-            repository: raw_repository,
-            shell_program: raw_shell_program,
-            state_dir: raw_state_dir,
+            data_dir,
+            default_namespace,
+            git_program,
+            home_dir,
+            insecure_skip_signature_verify,
+            local_only,
+            namespace,
+            profile,
+            repositories,
+            repository,
+            secrets,
+            shell_program,
+            state_dir,
         })
     }
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 10] = [
+        let mut pairs: [String; 13] = [
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
             format!(
                 "{}:\"{}\"",
                 "\"defaultNamespace\"",
                 json_escape(&self.default_namespace)
             ),
+            format!(
+                "{}:\"{}\"",
+                "\"gitProgram\"",
+                json_escape(&self.git_program)
+            ),
             format!("{}:\"{}\"", "\"homeDir\"", json_escape(&self.home_dir)),
+            format!(
+                "{}:{}",
+                "\"insecureSkipSignatureVerify\"", self.insecure_skip_signature_verify
+            ),
             format!("{}:{}", "\"localOnly\"", self.local_only),
             format!("{}:\"{}\"", "\"namespace\"", json_escape(&self.namespace)),
             format!("{}:\"{}\"", "\"profile\"", json_escape(&self.profile)),
@@ -1870,6 +3471,7 @@ impl VibSetupConfig {
                     .join(",")
             ),
             format!("{}:\"{}\"", "\"repository\"", json_escape(&self.repository)),
+            format!("{}:\"{}\"", "\"secrets\"", json_escape(&self.secrets)),
             format!(
                 "{}:\"{}\"",
                 "\"shellProgram\"",
@@ -1896,12 +3498,18 @@ pub struct VibSyncConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
+    /// Program that shares your repositories with your other machines
+    pub git_program: String,
     /// Home directory of the user
     pub home_dir: String,
+    /// Accept commits of other machines without a signature, and do not sign your own commits. This is insecure, because vib then installs scripts of everybody who can push to your repository
+    pub insecure_skip_signature_verify: bool,
     /// Namespace to use
     pub namespace: String,
     /// Repositories that vib reads, with the profile to use from each one
     pub repositories: Vec<RepositoriesEntry>,
+    /// Which Secrets adapter to build, one of secrets_betterleaks
+    pub secrets: String,
     /// Shell that starts your editor, lists the files of a set and finds system commands
     pub shell_program: String,
     /// Directory that holds the lock, the log and the list of written files
@@ -1915,132 +3523,276 @@ impl VibSyncConfig {
         known.insert("config-file", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("git-program", false);
         known.insert("home-dir", false);
+        known.insert("insecure-skip-signature-verify", true);
         known.insert("namespace", false);
+        known.insert("secrets", false);
         known.insert("shell-program", false);
         known.insert("state-dir", false);
 
         let flags = parse_flags(args, &known)?;
+        let mut refused = Vec::new();
 
-        let from_home_dir = Source {
-            key: "homeDir",
-            flag: "home-dir",
-            variable: "HOME",
-            argument: false,
-        };
-        let raw_home_dir: Option<String> = from_home_dir.read_filled(&flags)?;
-        let raw_home_dir = match raw_home_dir {
-            Some(v) => v,
-            None => {
-                return Err(ConfigError::MissingRequired(
-                    "homeDir: set it with --home-dir or HOME".to_string(),
-                ))
-            }
-        };
-        let from_config_file = Source {
-            key: "configFile",
-            flag: "config-file",
-            variable: "VIB_CONFIG_FILE",
-            argument: false,
-        };
-        let raw_config_file: Option<String> = from_config_file.read_filled(&flags)?;
-        let named = raw_config_file.is_some();
-        let raw_config_file = raw_config_file.unwrap_or_else(|| {
-            if raw_home_dir.is_empty() {
-                String::new()
-            } else {
-                [raw_home_dir.as_str(), "/.config/vib/config.yaml"].concat()
-            }
+        let value_home_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "homeDir",
+                flag: "home-dir",
+                variable: "HOME",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?;
+            let raw = match raw {
+                Some(v) => v,
+                None => {
+                    return Err(ConfigError::MissingRequired(
+                        "homeDir: set it with --home-dir or HOME".to_string(),
+                    ))
+                }
+            };
+
+            Ok(Some(raw))
         });
-        let file = VibFile::read(&raw_config_file, named)?;
-        let from_data_dir = Source {
-            key: "dataDir",
-            flag: "data-dir",
-            variable: "VIB_DATA_DIR",
-            argument: false,
+        let value_config_file = gather(&mut refused, || {
+            let from = Source {
+                key: "configFile",
+                flag: "config-file",
+                variable: "VIB_CONFIG_FILE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?;
+            let named = raw.is_some();
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => {
+                    if value_home_dir.as_deref().unwrap_or_default().is_empty() {
+                        String::new()
+                    } else {
+                        [
+                            value_home_dir.as_deref().unwrap_or_default(),
+                            "/.config/vib/config.yaml",
+                        ]
+                        .concat()
+                    }
+                }
+            };
+
+            Ok(Some((raw, named)))
+        });
+
+        let Some((path, named)) = value_config_file else {
+            return Err(together(refused));
         };
-        let raw_data_dir: Option<String> = from_data_dir
-            .read_filled(&flags)?
-            .or_else(|| file.data_dir.clone());
-        let raw_data_dir = match raw_data_dir {
-            Some(v) => v,
-            None => [raw_home_dir.as_str(), "/.local/share/vib"].concat(),
+
+        let Some(file) = gather(&mut refused, || VibFile::read(&path, named).map(Some)) else {
+            return Err(together(refused));
         };
-        let from_default_namespace = Source {
-            key: "defaultNamespace",
-            flag: "default-namespace",
-            variable: "VIB_DEFAULT_NAMESPACE",
-            argument: false,
-        };
-        let raw_default_namespace: Option<String> = from_default_namespace
-            .read(&flags)?
-            .or_else(|| file.default_namespace.clone());
-        let raw_default_namespace = match raw_default_namespace {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_namespace = Source {
-            key: "namespace",
-            flag: "namespace",
-            variable: "VIB_NAMESPACE",
-            argument: false,
-        };
-        let raw_namespace: Option<String> = from_namespace
-            .read(&flags)?
-            .or_else(|| file.namespace.clone());
-        let raw_namespace = match raw_namespace {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let raw_repositories = file.repositories.clone().unwrap_or_default();
-        let from_shell_program = Source {
-            key: "shellProgram",
-            flag: "shell-program",
-            variable: "VIB_SHELL_PROGRAM",
-            argument: false,
-        };
-        let raw_shell_program: Option<String> = from_shell_program
-            .read_filled(&flags)?
-            .or_else(|| file.shell_program.clone());
-        let raw_shell_program = match raw_shell_program {
-            Some(v) => v,
-            None => "sh".to_string(),
-        };
-        let from_state_dir = Source {
-            key: "stateDir",
-            flag: "state-dir",
-            variable: "VIB_STATE_DIR",
-            argument: false,
-        };
-        let raw_state_dir: Option<String> = from_state_dir
-            .read_filled(&flags)?
-            .or_else(|| file.state_dir.clone());
-        let raw_state_dir = match raw_state_dir {
-            Some(v) => v,
-            None => [raw_home_dir.as_str(), "/.local/state/vib"].concat(),
+
+        let value_data_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "dataDir",
+                flag: "data-dir",
+                variable: "VIB_DATA_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.data_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => [
+                    value_home_dir.as_deref().unwrap_or_default(),
+                    "/.local/share/vib",
+                ]
+                .concat(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_default_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "defaultNamespace",
+                flag: "default-namespace",
+                variable: "VIB_DEFAULT_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read(&flags)?
+                .or_else(|| file.default_namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_git_program = gather(&mut refused, || {
+            let from = Source {
+                key: "gitProgram",
+                flag: "git-program",
+                variable: "VIB_GIT_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.git_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "git".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_insecure_skip_signature_verify = gather(&mut refused, || {
+            let from = Source {
+                key: "insecureSkipSignatureVerify",
+                flag: "insecure-skip-signature-verify",
+                variable: "VIB_INSECURE_SKIP_SIGNATURE_VERIFY",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read(&flags)?
+                .or_else(|| file.insecure_skip_signature_verify.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "false".to_string(),
+            };
+
+            parse_bool(&raw)
+                .map(Some)
+                .map_err(|error| from.refuse(&flags, error))
+        });
+        let value_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "namespace",
+                flag: "namespace",
+                variable: "VIB_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_repositories = Some(file.repositories.clone().unwrap_or_default());
+        let value_secrets = gather(&mut refused, || {
+            let from = Source {
+                key: "secrets",
+                flag: "secrets",
+                variable: "VIB_SECRETS",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.secrets.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "secrets_betterleaks".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_shell_program = gather(&mut refused, || {
+            let from = Source {
+                key: "shellProgram",
+                flag: "shell-program",
+                variable: "VIB_SHELL_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.shell_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "sh".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_state_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "stateDir",
+                flag: "state-dir",
+                variable: "VIB_STATE_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.state_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => [
+                    value_home_dir.as_deref().unwrap_or_default(),
+                    "/.local/state/vib",
+                ]
+                .concat(),
+            };
+
+            Ok(Some(raw))
+        });
+
+        let (
+            true,
+            Some(data_dir),
+            Some(default_namespace),
+            Some(git_program),
+            Some(home_dir),
+            Some(insecure_skip_signature_verify),
+            Some(namespace),
+            Some(repositories),
+            Some(secrets),
+            Some(shell_program),
+            Some(state_dir),
+        ) = (
+            refused.is_empty(),
+            value_data_dir,
+            value_default_namespace,
+            value_git_program,
+            value_home_dir,
+            value_insecure_skip_signature_verify,
+            value_namespace,
+            value_repositories,
+            value_secrets,
+            value_shell_program,
+            value_state_dir,
+        )
+        else {
+            return Err(together(refused));
         };
 
         Ok(Self {
-            data_dir: raw_data_dir,
-            default_namespace: raw_default_namespace,
-            home_dir: raw_home_dir,
-            namespace: raw_namespace,
-            repositories: raw_repositories,
-            shell_program: raw_shell_program,
-            state_dir: raw_state_dir,
+            data_dir,
+            default_namespace,
+            git_program,
+            home_dir,
+            insecure_skip_signature_verify,
+            namespace,
+            repositories,
+            secrets,
+            shell_program,
+            state_dir,
         })
     }
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 7] = [
+        let mut pairs: [String; 10] = [
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
             format!(
                 "{}:\"{}\"",
                 "\"defaultNamespace\"",
                 json_escape(&self.default_namespace)
             ),
+            format!(
+                "{}:\"{}\"",
+                "\"gitProgram\"",
+                json_escape(&self.git_program)
+            ),
             format!("{}:\"{}\"", "\"homeDir\"", json_escape(&self.home_dir)),
+            format!(
+                "{}:{}",
+                "\"insecureSkipSignatureVerify\"", self.insecure_skip_signature_verify
+            ),
             format!("{}:\"{}\"", "\"namespace\"", json_escape(&self.namespace)),
             format!(
                 "{}:[{}]",
@@ -2051,6 +3803,7 @@ impl VibSyncConfig {
                     .collect::<Vec<_>>()
                     .join(",")
             ),
+            format!("{}:\"{}\"", "\"secrets\"", json_escape(&self.secrets)),
             format!(
                 "{}:\"{}\"",
                 "\"shellProgram\"",
@@ -2092,6 +3845,7 @@ impl VibLspConfig {
         known.insert("config-file", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("git-program", false);
         known.insert("handles", false);
         known.insert("home-dir", false);
         known.insert("namespace", false);
@@ -2099,106 +3853,182 @@ impl VibLspConfig {
         known.insert("state-dir", false);
 
         let flags = parse_flags(args, &known)?;
+        let mut refused = Vec::new();
 
-        let from_home_dir = Source {
-            key: "homeDir",
-            flag: "home-dir",
-            variable: "HOME",
-            argument: false,
-        };
-        let raw_home_dir: Option<String> = from_home_dir.read(&flags)?;
-        let raw_home_dir = raw_home_dir.unwrap_or_default();
-        let from_config_file = Source {
-            key: "configFile",
-            flag: "config-file",
-            variable: "VIB_CONFIG_FILE",
-            argument: false,
-        };
-        let raw_config_file: Option<String> = from_config_file.read_filled(&flags)?;
-        let named = raw_config_file.is_some();
-        let raw_config_file = raw_config_file.unwrap_or_else(|| {
-            if raw_home_dir.is_empty() {
-                String::new()
-            } else {
-                [raw_home_dir.as_str(), "/.config/vib/config.yaml"].concat()
-            }
+        let value_home_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "homeDir",
+                flag: "home-dir",
+                variable: "HOME",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?;
+            let raw = raw.unwrap_or_default();
+
+            Ok(Some(raw))
         });
-        let file = VibFile::read(&raw_config_file, named)?;
-        let from_data_dir = Source {
-            key: "dataDir",
-            flag: "data-dir",
-            variable: "VIB_DATA_DIR",
-            argument: false,
+        let value_config_file = gather(&mut refused, || {
+            let from = Source {
+                key: "configFile",
+                flag: "config-file",
+                variable: "VIB_CONFIG_FILE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?;
+            let named = raw.is_some();
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => {
+                    if value_home_dir.as_deref().unwrap_or_default().is_empty() {
+                        String::new()
+                    } else {
+                        [
+                            value_home_dir.as_deref().unwrap_or_default(),
+                            "/.config/vib/config.yaml",
+                        ]
+                        .concat()
+                    }
+                }
+            };
+
+            Ok(Some((raw, named)))
+        });
+
+        let Some((path, named)) = value_config_file else {
+            return Err(together(refused));
         };
-        let raw_data_dir: Option<String> = from_data_dir
-            .read_filled(&flags)?
-            .or_else(|| file.data_dir.clone());
-        let raw_data_dir = match raw_data_dir {
-            Some(v) => v,
-            None if raw_home_dir.is_empty() => return Err(ConfigError::MissingRequired("dataDir: its default needs homeDir, set dataDir with --data-dir, VIB_DATA_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
-            None => [raw_home_dir.as_str(), "/.local/share/vib"].concat(),
+
+        let Some(file) = gather(&mut refused, || VibFile::read(&path, named).map(Some)) else {
+            return Err(together(refused));
         };
-        let from_default_namespace = Source {
-            key: "defaultNamespace",
-            flag: "default-namespace",
-            variable: "VIB_DEFAULT_NAMESPACE",
-            argument: false,
+
+        let value_data_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "dataDir",
+                flag: "data-dir",
+                variable: "VIB_DATA_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.data_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None if value_home_dir.as_deref().unwrap_or_default().is_empty() => return Err(ConfigError::MissingRequired("dataDir: its default needs homeDir, set dataDir with --data-dir, VIB_DATA_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
+                None => [value_home_dir.as_deref().unwrap_or_default(), "/.local/share/vib"].concat(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_default_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "defaultNamespace",
+                flag: "default-namespace",
+                variable: "VIB_DEFAULT_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read(&flags)?
+                .or_else(|| file.default_namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        gather(&mut refused, || {
+            let from = Source {
+                key: "gitProgram",
+                flag: "git-program",
+                variable: "VIB_GIT_PROGRAM",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
+        });
+        let value_handles = gather(&mut refused, || {
+            let from = Source {
+                key: "handles",
+                flag: "handles",
+                variable: "VIB_HANDLES",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.handles.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        gather(&mut refused, || {
+            let from = Source {
+                key: "namespace",
+                flag: "namespace",
+                variable: "VIB_NAMESPACE",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
+        });
+        let value_repositories = Some(file.repositories.clone().unwrap_or_default());
+        let value_shell_program = gather(&mut refused, || {
+            let from = Source {
+                key: "shellProgram",
+                flag: "shell-program",
+                variable: "VIB_SHELL_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.shell_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "sh".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        gather(&mut refused, || {
+            let from = Source {
+                key: "stateDir",
+                flag: "state-dir",
+                variable: "VIB_STATE_DIR",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
+        });
+
+        let (
+            true,
+            Some(data_dir),
+            Some(default_namespace),
+            Some(handles),
+            Some(repositories),
+            Some(shell_program),
+        ) = (
+            refused.is_empty(),
+            value_data_dir,
+            value_default_namespace,
+            value_handles,
+            value_repositories,
+            value_shell_program,
+        )
+        else {
+            return Err(together(refused));
         };
-        let raw_default_namespace: Option<String> = from_default_namespace
-            .read(&flags)?
-            .or_else(|| file.default_namespace.clone());
-        let raw_default_namespace = match raw_default_namespace {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_handles = Source {
-            key: "handles",
-            flag: "handles",
-            variable: "VIB_HANDLES",
-            argument: false,
-        };
-        let raw_handles: Option<String> = from_handles
-            .read_filled(&flags)?
-            .or_else(|| file.handles.clone());
-        let raw_handles = match raw_handles {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_namespace = Source {
-            key: "namespace",
-            flag: "namespace",
-            variable: "VIB_NAMESPACE",
-            argument: false,
-        };
-        from_namespace.read(&flags)?;
-        let raw_repositories = file.repositories.clone().unwrap_or_default();
-        let from_shell_program = Source {
-            key: "shellProgram",
-            flag: "shell-program",
-            variable: "VIB_SHELL_PROGRAM",
-            argument: false,
-        };
-        let raw_shell_program: Option<String> = from_shell_program
-            .read_filled(&flags)?
-            .or_else(|| file.shell_program.clone());
-        let raw_shell_program = match raw_shell_program {
-            Some(v) => v,
-            None => "sh".to_string(),
-        };
-        let from_state_dir = Source {
-            key: "stateDir",
-            flag: "state-dir",
-            variable: "VIB_STATE_DIR",
-            argument: false,
-        };
-        from_state_dir.read(&flags)?;
 
         Ok(Self {
-            data_dir: raw_data_dir,
-            default_namespace: raw_default_namespace,
-            handles: raw_handles,
-            repositories: raw_repositories,
-            shell_program: raw_shell_program,
+            data_dir,
+            default_namespace,
+            handles,
+            repositories,
+            shell_program,
         })
     }
 
@@ -2261,6 +4091,7 @@ impl VibLintConfig {
         known.insert("config-file", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("namespace", false);
         known.insert("project-dir", false);
@@ -2268,106 +4099,184 @@ impl VibLintConfig {
         known.insert("state-dir", false);
 
         let flags = parse_flags(args, &known)?;
+        let mut refused = Vec::new();
 
-        let from_home_dir = Source {
-            key: "homeDir",
-            flag: "home-dir",
-            variable: "HOME",
-            argument: false,
-        };
-        let raw_home_dir: Option<String> = from_home_dir.read(&flags)?;
-        let raw_home_dir = raw_home_dir.unwrap_or_default();
-        let from_config_file = Source {
-            key: "configFile",
-            flag: "config-file",
-            variable: "VIB_CONFIG_FILE",
-            argument: false,
-        };
-        let raw_config_file: Option<String> = from_config_file.read_filled(&flags)?;
-        let named = raw_config_file.is_some();
-        let raw_config_file = raw_config_file.unwrap_or_else(|| {
-            if raw_home_dir.is_empty() {
-                String::new()
-            } else {
-                [raw_home_dir.as_str(), "/.config/vib/config.yaml"].concat()
-            }
+        let value_home_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "homeDir",
+                flag: "home-dir",
+                variable: "HOME",
+                argument: false,
+            };
+            let raw: Option<String> = from.read(&flags)?;
+            let raw = raw.unwrap_or_default();
+
+            Ok(Some(raw))
         });
-        let file = VibFile::read(&raw_config_file, named)?;
-        let from_data_dir = Source {
-            key: "dataDir",
-            flag: "data-dir",
-            variable: "VIB_DATA_DIR",
-            argument: false,
+        let value_config_file = gather(&mut refused, || {
+            let from = Source {
+                key: "configFile",
+                flag: "config-file",
+                variable: "VIB_CONFIG_FILE",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?;
+            let named = raw.is_some();
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None => {
+                    if value_home_dir.as_deref().unwrap_or_default().is_empty() {
+                        String::new()
+                    } else {
+                        [
+                            value_home_dir.as_deref().unwrap_or_default(),
+                            "/.config/vib/config.yaml",
+                        ]
+                        .concat()
+                    }
+                }
+            };
+
+            Ok(Some((raw, named)))
+        });
+
+        let Some((path, named)) = value_config_file else {
+            return Err(together(refused));
         };
-        let raw_data_dir: Option<String> = from_data_dir
-            .read_filled(&flags)?
-            .or_else(|| file.data_dir.clone());
-        let raw_data_dir = match raw_data_dir {
-            Some(v) => v,
-            None if raw_home_dir.is_empty() => return Err(ConfigError::MissingRequired("dataDir: its default needs homeDir, set dataDir with --data-dir, VIB_DATA_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
-            None => [raw_home_dir.as_str(), "/.local/share/vib"].concat(),
+
+        let Some(file) = gather(&mut refused, || VibFile::read(&path, named).map(Some)) else {
+            return Err(together(refused));
         };
-        let from_default_namespace = Source {
-            key: "defaultNamespace",
-            flag: "default-namespace",
-            variable: "VIB_DEFAULT_NAMESPACE",
-            argument: false,
+
+        let value_data_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "dataDir",
+                flag: "data-dir",
+                variable: "VIB_DATA_DIR",
+                argument: false,
+            };
+            let raw: Option<String> = from.read_filled(&flags)?.or_else(|| file.data_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None if value_home_dir.is_none() => return Ok(None),
+                None if value_home_dir.as_deref().unwrap_or_default().is_empty() => return Err(ConfigError::MissingRequired("dataDir: its default needs homeDir, set dataDir with --data-dir, VIB_DATA_DIR or the config file, or set homeDir with --home-dir or HOME".to_string())),
+                None => [value_home_dir.as_deref().unwrap_or_default(), "/.local/share/vib"].concat(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_default_namespace = gather(&mut refused, || {
+            let from = Source {
+                key: "defaultNamespace",
+                flag: "default-namespace",
+                variable: "VIB_DEFAULT_NAMESPACE",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read(&flags)?
+                .or_else(|| file.default_namespace.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        gather(&mut refused, || {
+            let from = Source {
+                key: "gitProgram",
+                flag: "git-program",
+                variable: "VIB_GIT_PROGRAM",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
+        });
+        gather(&mut refused, || {
+            let from = Source {
+                key: "namespace",
+                flag: "namespace",
+                variable: "VIB_NAMESPACE",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
+        });
+        let value_project_dir = gather(&mut refused, || {
+            let from = Source {
+                key: "projectDir",
+                flag: "project-dir",
+                variable: "VIB_PROJECT_DIR",
+                argument: true,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.project_dir.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => return Err(ConfigError::MissingRequired("projectDir: set it with the argument projectDir, VIB_PROJECT_DIR or the config file".to_string())),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_repositories = Some(file.repositories.clone().unwrap_or_default());
+        let value_shell_program = gather(&mut refused, || {
+            let from = Source {
+                key: "shellProgram",
+                flag: "shell-program",
+                variable: "VIB_SHELL_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.shell_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "sh".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        gather(&mut refused, || {
+            let from = Source {
+                key: "stateDir",
+                flag: "state-dir",
+                variable: "VIB_STATE_DIR",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
+        });
+
+        let (
+            true,
+            Some(data_dir),
+            Some(default_namespace),
+            Some(project_dir),
+            Some(repositories),
+            Some(shell_program),
+        ) = (
+            refused.is_empty(),
+            value_data_dir,
+            value_default_namespace,
+            value_project_dir,
+            value_repositories,
+            value_shell_program,
+        )
+        else {
+            return Err(together(refused));
         };
-        let raw_default_namespace: Option<String> = from_default_namespace
-            .read(&flags)?
-            .or_else(|| file.default_namespace.clone());
-        let raw_default_namespace = match raw_default_namespace {
-            Some(v) => v,
-            None => "".to_string(),
-        };
-        let from_namespace = Source {
-            key: "namespace",
-            flag: "namespace",
-            variable: "VIB_NAMESPACE",
-            argument: false,
-        };
-        from_namespace.read(&flags)?;
-        let from_project_dir = Source {
-            key: "projectDir",
-            flag: "project-dir",
-            variable: "VIB_PROJECT_DIR",
-            argument: true,
-        };
-        let raw_project_dir: Option<String> = from_project_dir
-            .read_filled(&flags)?
-            .or_else(|| file.project_dir.clone());
-        let raw_project_dir = match raw_project_dir {
-            Some(v) => v,
-            None => return Err(ConfigError::MissingRequired("projectDir: set it with the argument projectDir, VIB_PROJECT_DIR or the config file".to_string())),
-        };
-        let raw_repositories = file.repositories.clone().unwrap_or_default();
-        let from_shell_program = Source {
-            key: "shellProgram",
-            flag: "shell-program",
-            variable: "VIB_SHELL_PROGRAM",
-            argument: false,
-        };
-        let raw_shell_program: Option<String> = from_shell_program
-            .read_filled(&flags)?
-            .or_else(|| file.shell_program.clone());
-        let raw_shell_program = match raw_shell_program {
-            Some(v) => v,
-            None => "sh".to_string(),
-        };
-        let from_state_dir = Source {
-            key: "stateDir",
-            flag: "state-dir",
-            variable: "VIB_STATE_DIR",
-            argument: false,
-        };
-        from_state_dir.read(&flags)?;
 
         Ok(Self {
-            data_dir: raw_data_dir,
-            default_namespace: raw_default_namespace,
-            project_dir: raw_project_dir,
-            repositories: raw_repositories,
-            shell_program: raw_shell_program,
+            data_dir,
+            default_namespace,
+            project_dir,
+            repositories,
+            shell_program,
         })
     }
 

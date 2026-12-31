@@ -17,6 +17,7 @@
 #[derive(Debug, Clone, PartialEq)]
 pub struct Search {
     pub default_namespace: String,
+    pub force: bool,
     pub namespace: String,
     pub pattern: String,
     pub repositories: Vec<super::repository::Repository>,

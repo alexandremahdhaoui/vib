@@ -27,3 +27,9 @@ impl PortError for crate::port::formatter::FormatterError {
         None
     }
 }
+
+impl PortError for crate::port::secrets::SecretsError {
+    fn unavailable(&self) -> Option<&'static str> {
+        None
+    }
+}

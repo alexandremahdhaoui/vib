@@ -60,6 +60,9 @@ components:
           type: string
           description: Name of the resource, at least two characters
           pattern: "^[a-z][a-z0-9]+(-[a-z0-9]+)*$"
+        namespace:
+          type: string
+          description: Namespace of the resource in the output of vib get --all-namespaces. Do not write it into a file.
         labels:
           type: object
           description: Your own labels. vib does not use them.
@@ -202,8 +205,12 @@ components:
     ProfileSpec:
       type: object
       required:
+        - push
         - refs
       properties:
+        push:
+          type: boolean
+          description: Set it to true and vib sync pushes your commits to the address of the repository. Set it to false and your commits stay on this machine.
         refs:
           type: array
           description: Sets of this profile. vib prints the expression sets in this order.

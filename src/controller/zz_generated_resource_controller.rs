@@ -16,6 +16,7 @@
 
 use crate::controller::ControllerError;
 use crate::types::edited_resource::EditedResource;
+use crate::types::failures::Failures;
 use crate::types::found_line::FoundLine;
 use crate::types::query::Query;
 use crate::types::resource::Resource;
@@ -26,7 +27,11 @@ use crate::types::text::Text;
 #[cfg_attr(test, mockall::automock)]
 pub trait ResourceController: Send + Sync {
     fn edit(&self, input: EditedResource) -> Result<Text, ControllerError>;
-    fn get(&self, input: Query) -> Result<Vec<Resource>, ControllerError>;
-    fn grep(&self, input: Search) -> Result<Vec<FoundLine>, ControllerError>;
-    fn render(&self, input: Selection) -> Result<Text, ControllerError>;
+    fn get(&self, input: Query, failures: &mut Failures) -> Result<Vec<Resource>, ControllerError>;
+    fn grep(
+        &self,
+        input: Search,
+        failures: &mut Failures,
+    ) -> Result<Vec<FoundLine>, ControllerError>;
+    fn render(&self, input: Selection, failures: &mut Failures) -> Result<Text, ControllerError>;
 }

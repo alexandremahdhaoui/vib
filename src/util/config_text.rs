@@ -17,12 +17,13 @@ use rust_lsp_common::types::document::Place;
 use serde::Deserialize;
 use serde_saphyr::{Location, Spanned};
 
+use super::addresses::has_a_user_or_a_password;
 use super::resource_mistakes::{mistake_at, Mistake};
 use super::resource_text::Word;
 
 const PATTERN_OF_NAMES: &str = "^[a-z][a-z0-9]+(-[a-z0-9]+)*$";
 
-const USER_IN_ADDRESS: &str = "cannot use an address with a user name or a password, use an SSH address or the credential helper of git";
+const USER_IN_ADDRESS: &str = "cannot use an address with a user name, a password or a token, use an SSH address or the credential helper of git";
 
 const WORDS_WITH_ANOTHER_TYPE: [&str; 8] = ["false", "n", "no", "null", "off", "on", "true", "y"];
 
@@ -37,6 +38,7 @@ pub struct Entry {
 #[serde(default, rename_all = "camelCase")]
 struct Config {
     default_namespace: Option<Spanned<String>>,
+    insecure_skip_signature_verify: Option<Spanned<bool>>,
     repositories: Vec<WrittenEntry>,
 }
 
@@ -97,6 +99,24 @@ pub fn with_entry(text: &str, entry: &Entry) -> Option<String> {
     (entries_of(&written) == wanted && has_the_default).then_some(new)
 }
 
+pub fn with_skipped_signatures(text: &str, is_skipped: bool) -> Option<String> {
+    let config = config_in(text)?;
+    let new = match &config.insecure_skip_signature_verify {
+        Some(present) if present.value == is_skipped => text.to_string(),
+        Some(present) => with_value(text, present.referenced, &is_skipped.to_string()),
+        None if !is_skipped => text.to_string(),
+        None => {
+            let line = config.default_namespace?.referenced.line();
+            let added = "insecureSkipSignatureVerify: true\n";
+
+            with_added_lines(text, usize::try_from(line).ok()?, added)
+        }
+    };
+    let written = config_in(&new)?.insecure_skip_signature_verify;
+
+    (written.is_some_and(|written| written.value) == is_skipped).then_some(new)
+}
+
 pub fn mistakes_in_config(text: &str) -> Vec<Mistake> {
     let repositories = config_in(text).unwrap_or_default().repositories;
 
@@ -146,26 +166,6 @@ fn word(written: &Spanned<String>) -> Word {
     }
 }
 
-pub fn has_a_user_or_a_password(address: &str) -> bool {
-    let Some((scheme, rest)) = address.split_once("://") else {
-        return false;
-    };
-    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-
-    match host.rsplit_once('@') {
-        None => rest.contains('@') && !has_a_valid_port(host),
-        Some((user, _)) => !scheme.ends_with("ssh") || user.contains(':'),
-    }
-}
-
-fn has_a_valid_port(host: &str) -> bool {
-    let after_an_ipv6_address = host.rsplit_once(']').map_or(host, |(_, rest)| rest);
-
-    after_an_ipv6_address
-        .split_once(':')
-        .is_none_or(|(_, port)| port.chars().all(|digit| digit.is_ascii_digit()))
-}
-
 fn config_in(text: &str) -> Option<Config> {
     if text.lines().all(is_blank) {
         return Some(Config::default());
@@ -204,12 +204,7 @@ fn with_changed_entry(text: &str, present: &WrittenEntry, entry: &Entry) -> Stri
         .into_iter()
         .filter(|(present, wanted)| present.value != **wanted)
         .fold(text.to_string(), |text, (present, wanted)| {
-            let start = offset(present.referenced);
-            let end = start + length(present.referenced);
-            let before: String = text.chars().take(start).collect();
-            let after: String = text.chars().skip(end).collect();
-
-            format!("{before}{}{after}", scalar(wanted))
+            with_value(&text, present.referenced, &scalar(wanted))
         });
 
     match (&present.address, &entry.address) {
@@ -232,6 +227,14 @@ fn without_line_of(text: &str, address: &Spanned<String>) -> String {
         .filter(|(number, line)| *number != place.line || !has_the_key(line))
         .map(|(_, line)| line)
         .collect()
+}
+
+fn with_value(text: &str, place: Location, value: &str) -> String {
+    let start = offset(place);
+    let before: String = text.chars().take(start).collect();
+    let after: String = text.chars().skip(start + length(place)).collect();
+
+    format!("{before}{value}{after}")
 }
 
 fn with_added_address(text: &str, namespace: &Spanned<String>, address: &str) -> String {
@@ -388,6 +391,30 @@ mod tests {
     }
 
     #[test]
+    fn a_repository_loses_its_address_only_when_the_address_has_its_own_line() {
+        let local = |namespace: &str, profile: &str| Entry {
+            namespace: namespace.to_string(),
+            address: None,
+            profile: profile.to_string(),
+        };
+
+        assert_eq!(
+            with_entry(TWO, &local("team", "mac")),
+            Some(
+                TWO.replace("      address: \"git@a:é/b.git\" # é\n", "")
+                    .replace("'wsl'", "mac")
+            )
+        );
+
+        for text in [
+            "defaultNamespace: a\nrepositories:\n  - address: /a\n    namespace: a\n    profile: one\n",
+            "defaultNamespace: a\nrepositories:\n  - {namespace: a, address: /a, profile: one}\n",
+        ] {
+            assert_eq!(with_entry(text, &local("a", "one")), None, "{text}");
+        }
+    }
+
+    #[test]
     fn an_added_line_ends_like_the_first_line_of_the_file() {
         let windows = |text: &str| text.replace('\n', "\r\n");
         let text = "repositories:\n  - namespace: a\n    profile: one\n";
@@ -442,15 +469,38 @@ mod tests {
     }
 
     #[test]
+    fn the_choice_about_signatures_changes_only_its_own_value_or_adds_one_line() {
+        let without = "# mine\ndefaultNamespace: a # local\nrepositories: []\n";
+        let with =
+            "# mine\ndefaultNamespace: a # local\ninsecureSkipSignatureVerify: true\nrepositories: []\n";
+        let written = "insecureSkipSignatureVerify: true # not yet\ndefaultNamespace: a\n";
+        let on_one_line = "{defaultNamespace: a}\n";
+
+        for (text, is_skipped, expected) in [
+            (without, false, Some(without.to_string())),
+            (without, true, Some(with.to_string())),
+            (with, true, Some(with.to_string())),
+            (written, false, Some(written.replace("true", "false"))),
+            (on_one_line, false, Some(on_one_line.to_string())),
+            (on_one_line, true, None),
+        ] {
+            assert_eq!(
+                with_skipped_signatures(text, is_skipped),
+                expected,
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
     fn only_an_ssh_address_may_contain_a_user_and_no_address_a_password() {
         for address in [
             "git@github.com:you/setup.git",
             "ssh://git@github.com/you/setup.git",
+            "git+ssh://git@github.com/you/setup.git",
             "https://github.com/you/setup.git",
-            "https://github.com/you/setup.git?name=a@b",
-            "https://example.com:8443/@you/setup.git",
-            "https://[::1]:8443/@you/setup.git",
-            "https://[::1]/@you/setup.git",
+            "https://example.com:8443/%40you/setup.git",
+            "https://[::1]:8443/you/setup.git",
             "/home/you/a@b",
         ] {
             assert!(!has_a_user_or_a_password(address), "{address}");
@@ -458,9 +508,12 @@ mod tests {
 
         for address in [
             "https://token@github.com/you/setup.git",
+            "https://github.com/you/setup.git?private_token=token",
+            "https://github.com/you/setup.git#token",
             "https://user:password@github.com/you/setup.git",
             "http://a@b@github.com",
             "https://user:pass/word@github.com/you/setup.git",
+            "https://user:12/34@github.com/you/setup.git",
             "ssh://git:password@github.com/you/setup.git",
         ] {
             assert!(has_a_user_or_a_password(address), "{address}");

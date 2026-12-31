@@ -507,8 +507,10 @@ mod tests {
                 annotations: None,
                 labels: None,
                 name: name.to_string(),
+                namespace: None,
             },
             spec: ProfileSpec {
+                push: false,
                 refs: sets.iter().map(reference).collect(),
                 shell_file: None,
             },

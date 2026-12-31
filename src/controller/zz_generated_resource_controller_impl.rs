@@ -20,6 +20,7 @@ use crate::controller::ControllerError;
 use crate::controller::ResourceController;
 use crate::port::resource_reads::ResourceReads;
 use crate::types::edited_resource::EditedResource;
+use crate::types::failures::Failures;
 use crate::types::found_line::FoundLine;
 use crate::types::query::Query;
 use crate::types::resource::Resource;
@@ -33,10 +34,24 @@ pub struct ResourcePorts<'a> {
 
 pub trait ResourceMethods {
     fn edit(&self, ports: &ResourcePorts, input: EditedResource) -> Result<Text, ControllerError>;
-    fn get(&self, ports: &ResourcePorts, input: Query) -> Result<Vec<Resource>, ControllerError>;
-    fn grep(&self, ports: &ResourcePorts, input: Search)
-        -> Result<Vec<FoundLine>, ControllerError>;
-    fn render(&self, ports: &ResourcePorts, input: Selection) -> Result<Text, ControllerError>;
+    fn get(
+        &self,
+        ports: &ResourcePorts,
+        input: Query,
+        failures: &mut Failures,
+    ) -> Result<Vec<Resource>, ControllerError>;
+    fn grep(
+        &self,
+        ports: &ResourcePorts,
+        input: Search,
+        failures: &mut Failures,
+    ) -> Result<Vec<FoundLine>, ControllerError>;
+    fn render(
+        &self,
+        ports: &ResourcePorts,
+        input: Selection,
+        failures: &mut Failures,
+    ) -> Result<Text, ControllerError>;
 }
 
 pub struct ResourceControllerImpl;
@@ -69,15 +84,19 @@ impl ResourceController for ResourceControllerWithPorts {
         self.call(|ports| ResourceMethods::edit(&ResourceControllerImpl, ports, input))
     }
 
-    fn get(&self, input: Query) -> Result<Vec<Resource>, ControllerError> {
-        self.call(|ports| ResourceMethods::get(&ResourceControllerImpl, ports, input))
+    fn get(&self, input: Query, failures: &mut Failures) -> Result<Vec<Resource>, ControllerError> {
+        self.call(|ports| ResourceMethods::get(&ResourceControllerImpl, ports, input, failures))
     }
 
-    fn grep(&self, input: Search) -> Result<Vec<FoundLine>, ControllerError> {
-        self.call(|ports| ResourceMethods::grep(&ResourceControllerImpl, ports, input))
+    fn grep(
+        &self,
+        input: Search,
+        failures: &mut Failures,
+    ) -> Result<Vec<FoundLine>, ControllerError> {
+        self.call(|ports| ResourceMethods::grep(&ResourceControllerImpl, ports, input, failures))
     }
 
-    fn render(&self, input: Selection) -> Result<Text, ControllerError> {
-        self.call(|ports| ResourceMethods::render(&ResourceControllerImpl, ports, input))
+    fn render(&self, input: Selection, failures: &mut Failures) -> Result<Text, ControllerError> {
+        self.call(|ports| ResourceMethods::render(&ResourceControllerImpl, ports, input, failures))
     }
 }

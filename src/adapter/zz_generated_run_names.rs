@@ -14,7 +14,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use crate::port::failure::Cause;
 
@@ -38,6 +38,19 @@ pub fn refuse_a_relative_path(path: &Path) -> Result<(), Cause> {
         "{} is not an absolute path",
         quoted_path(path)
     )))
+}
+
+pub fn path_below(root: &Path, name: impl AsRef<Path>) -> Result<PathBuf, Cause> {
+    let name = name.as_ref();
+    refuse_a_relative_path(root)?;
+    let mut parts = name.components().peekable();
+    if parts.peek().is_none() || !parts.all(|part| matches!(part, Component::Normal(_))) {
+        return Err(Cause::new(format!(
+            "{name:?} does not name a file below {}",
+            quoted_path(root)
+        )));
+    }
+    Ok(root.iter().chain(name.iter()).collect())
 }
 
 const DIGITS_OF_A_RUN: usize = 19;

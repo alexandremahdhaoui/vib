@@ -30,6 +30,7 @@ pub struct Word {
 pub struct Resource {
     pub kind: String,
     pub name: Option<Word>,
+    pub namespace: Option<Word>,
     pub spec: Spec,
 }
 
@@ -72,6 +73,7 @@ fn resource(document: &Node) -> Resource {
     let kind = document.get("kind").and_then(Node::text);
     let spec = document.get("spec");
     let part = |key: &str| spec.and_then(|spec| spec.get(key));
+    let metadata = |key: &str| document.get("metadata").and_then(|node| node.get(key));
     let key_values = spec
         .map_or(&[][..], Node::entries)
         .iter()
@@ -80,10 +82,8 @@ fn resource(document: &Node) -> Resource {
 
     Resource {
         kind: kind.unwrap_or_default().to_string(),
-        name: word(
-            document.get("metadata").and_then(|node| node.get("name")),
-            start,
-        ),
+        name: word(metadata("name"), start),
+        namespace: word(metadata("namespace"), start),
         spec: Spec {
             resolver_ref: reference(part("resolverRef"), start),
             arbitrary_keys: words(part("arbitraryKeys"), start),

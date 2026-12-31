@@ -79,6 +79,7 @@ impl From<crate::types::metadata::Metadata> for Data {
             ("annotations", value.annotations.into()),
             ("labels", value.labels.into()),
             ("name", value.name.into()),
+            ("namespace", value.namespace.into()),
         ])
     }
 }
@@ -103,6 +104,7 @@ impl From<crate::types::profile::Profile> for Data {
 impl From<crate::types::profile_spec::ProfileSpec> for Data {
     fn from(value: crate::types::profile_spec::ProfileSpec) -> Self {
         Self::record([
+            ("push", value.push.into()),
             ("refs", value.refs.into()),
             ("shellFile", value.shell_file.into()),
         ])

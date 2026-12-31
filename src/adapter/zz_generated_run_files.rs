@@ -17,16 +17,16 @@
 use std::ffi::OsStr;
 use std::fmt::{self, Display, Formatter};
 use std::fs::{File, Permissions};
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags, RenameFlags, Stat, CWD};
 use rustix::io::Errno;
 use serde::{Deserialize, Serialize};
 
-use crate::adapter::run_names::{quoted_path, refuse_a_relative_path};
+use crate::adapter::run_names::{path_below, quoted_path};
 use crate::port::failure::Cause;
 
 const DIRECTORY: OFlags = OFlags::RDONLY
@@ -62,15 +62,7 @@ impl Place {
             root: root.into(),
             name: name.into(),
         };
-        refuse_a_relative_path(&place.root)?;
-        let mut parts = place.name.components().peekable();
-        if parts.peek().is_none() || !parts.all(|part| matches!(part, Component::Normal(_))) {
-            return Err(Cause::new(format!(
-                "{:?} does not name a file below {}",
-                place.name,
-                quoted_path(&place.root)
-            )));
-        }
+        path_below(&place.root, &place.name)?;
         Ok(place)
     }
 
@@ -86,6 +78,13 @@ impl Place {
         self.renamed(self.name.with_file_name(name))
     }
 
+    pub fn backup(&self, number: &str) -> Self {
+        let mut name = self.leaf().to_os_string();
+        name.push(".backup");
+        name.push(number);
+        self.renamed(self.name.with_file_name(name))
+    }
+
     pub fn directories_above(&self) -> impl Iterator<Item = Self> + '_ {
         self.name
             .ancestors()
@@ -97,6 +96,13 @@ impl Place {
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    pub fn with_one_spelling(&self) -> Result<Self, Cause> {
+        Self::new(
+            real_directory(&self.root)?,
+            self.name.iter().collect::<PathBuf>(),
+        )
     }
 
     fn of_the_directory(path: &Path) -> Option<Self> {
@@ -185,6 +191,26 @@ pub fn look(place: &Place) -> Result<Found, Cause> {
         content,
         foreign: facts.st_uid != rustix::process::geteuid().as_raw(),
     })
+}
+
+pub fn real_directory(directory: &Path) -> Result<PathBuf, Cause> {
+    for existing in directory.ancestors() {
+        match existing.canonicalize() {
+            Ok(real) => {
+                let missing = directory.strip_prefix(existing).unwrap_or(Path::new(""));
+                return Ok(real.iter().chain(missing.iter()).collect());
+            }
+            Err(error)
+                if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {}
+            Err(error) => {
+                return Err(Cause::of(
+                    format!("finding the directory {}", quoted_path(directory)),
+                    error,
+                ))
+            }
+        }
+    }
+    Ok(directory.to_path_buf())
 }
 
 pub fn has_its_root(place: &Place) -> Result<bool, Cause> {

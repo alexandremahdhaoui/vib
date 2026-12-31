@@ -14,58 +14,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use crate::adapter::run_files::{self, Found, Place};
-use crate::adapter::run_names::quoted_path;
+use crate::adapter::run_listing::files_below;
 use crate::port::failure::Cause;
 use crate::types::run::{NamedFile, ReadFiles};
 
 pub fn read(directory: &Path, request: &ReadFiles) -> Result<Option<Vec<NamedFile>>, Cause> {
-    let root = Place::new(directory, &request.path)?.path();
-    let mut files = Vec::new();
-    let mut directories = vec![PathBuf::new()];
-    while let Some(directory) = directories.pop() {
-        let listed: PathBuf = root.iter().chain(directory.iter()).collect();
-        let failed = |error: std::io::Error| {
-            Cause::of(
-                format!("listing the directory {}", quoted_path(&listed)),
-                error,
-            )
-        };
-        let entries = match std::fs::read_dir(&listed) {
-            Err(error) if error.kind() == ErrorKind::NotFound && listed == root => return Ok(None),
-            entries => entries.map_err(failed)?,
-        };
-        for entry in entries {
-            let entry = entry.map_err(failed)?;
-            let path = directory.join(entry.file_name());
-            if entry.file_type().map_err(failed)?.is_dir() {
-                directories.push(path);
-            } else {
-                files.push(file_at(&root, &path)?);
-            }
-        }
-    }
-    files.sort_by(|one, two| one.path.cmp(&two.path));
-    Ok(Some(files))
-}
-
-fn file_at(root: &Path, path: &Path) -> Result<NamedFile, Cause> {
-    let place = Place::new(root, path)?;
-    let name = path
-        .to_str()
-        .ok_or_else(|| Cause::new(format!("the name of {place} is not written in UTF-8, rename the file and start the command again")))?;
-    match run_files::look(&place)? {
-        Found::File { mode, content, .. } => Ok(NamedFile {
-            path: name.to_string(),
-            mode,
-            content,
-        }),
-        Found::Nothing => Err(Cause::new(format!(
-            "{place} disappeared while the command read the directory, start the command again"
-        ))),
-        Found::Other { kind, .. } => Err(run_files::in_the_way(&place, kind, "file")),
+    let Some(listing) = files_below(directory, &request.path)? else {
+        return Ok(None);
+    };
+    match listing.failures.into_iter().next() {
+        Some((_, cause)) => Err(cause),
+        None => Ok(Some(listing.files)),
     }
 }

@@ -16,6 +16,12 @@
 
 use std::sync::{Mutex, PoisonError};
 
+use crate::adapter::git_build_commit;
+use crate::adapter::git_build_merge;
+use crate::adapter::git_fetch;
+use crate::adapter::git_read_branch;
+use crate::adapter::git_read_skipped_files;
+use crate::adapter::git_verify_commit;
 use crate::adapter::read_file;
 use crate::adapter::read_files;
 use crate::adapter::read_program_output;
@@ -24,16 +30,24 @@ use crate::port::failure::Cause;
 use crate::port::machine_reads::MachineReads;
 use crate::types::machine_ports::MachineSettings;
 use crate::types::run::{
-    FileContent, NamedFile, ProgramOutput, ReadFile, ReadFiles, ReadProgramOutput,
-    ReadTypedDocuments, TypedDocument,
+    BuiltCommit, Fetched, FileContent, GitBuildCommit, GitBuildMerge, GitFetch, GitReadBranch,
+    GitReadSkippedFiles, GitVerifyCommit, NamedFile, ProgramOutput, ReadFile, ReadFiles,
+    ReadProgramOutput, ReadTypedDocuments, TypedDocument, Verified,
 };
 
 type Kept<Request, Answer> = Mutex<Vec<(Request, Result<Answer, Cause>)>>;
 
 pub struct MachineReadsSystem {
     settings: MachineSettings,
+    git_build_commit_in_data_dir: Option<Kept<GitBuildCommit, BuiltCommit>>,
+    git_build_merge_in_data_dir: Option<Kept<GitBuildMerge, BuiltCommit>>,
+    git_fetch_in_data_dir: Option<Kept<GitFetch, Fetched>>,
+    git_read_branch_in_data_dir: Option<Kept<GitReadBranch, String>>,
+    git_read_skipped_files_in_data_dir: Option<Kept<GitReadSkippedFiles, Option<Vec<String>>>>,
+    git_verify_commit_in_data_dir: Option<Kept<GitVerifyCommit, Verified>>,
     read_file_in_home_dir: Option<Kept<ReadFile, Option<FileContent>>>,
     read_files_in_data_dir: Option<Kept<ReadFiles, Option<Vec<NamedFile>>>>,
+    read_output_of_git_program: Option<Kept<ReadProgramOutput, ProgramOutput>>,
     read_output_of_shell_program: Option<Kept<ReadProgramOutput, ProgramOutput>>,
     read_typed_documents_in_data_dir:
         Option<Kept<ReadTypedDocuments, Vec<TypedDocument<crate::types::resource::Resource>>>>,
@@ -43,8 +57,15 @@ impl MachineReadsSystem {
     pub fn new(settings: MachineSettings) -> Self {
         Self {
             settings,
+            git_build_commit_in_data_dir: None,
+            git_build_merge_in_data_dir: None,
+            git_fetch_in_data_dir: None,
+            git_read_branch_in_data_dir: None,
+            git_read_skipped_files_in_data_dir: None,
+            git_verify_commit_in_data_dir: None,
             read_file_in_home_dir: None,
             read_files_in_data_dir: None,
+            read_output_of_git_program: None,
             read_output_of_shell_program: None,
             read_typed_documents_in_data_dir: None,
         }
@@ -52,8 +73,15 @@ impl MachineReadsSystem {
 
     pub fn that_answers_each_request_once(self) -> Self {
         Self {
+            git_build_commit_in_data_dir: Some(Kept::default()),
+            git_build_merge_in_data_dir: Some(Kept::default()),
+            git_fetch_in_data_dir: Some(Kept::default()),
+            git_read_branch_in_data_dir: Some(Kept::default()),
+            git_read_skipped_files_in_data_dir: Some(Kept::default()),
+            git_verify_commit_in_data_dir: Some(Kept::default()),
             read_file_in_home_dir: Some(Kept::default()),
             read_files_in_data_dir: Some(Kept::default()),
+            read_output_of_git_program: Some(Kept::default()),
             read_output_of_shell_program: Some(Kept::default()),
             read_typed_documents_in_data_dir: Some(Kept::default()),
             ..self
@@ -79,6 +107,79 @@ fn read_or_reuse<Request: PartialEq, Answer: Clone>(
 }
 
 impl MachineReads for MachineReadsSystem {
+    fn git_build_commit_in_data_dir(&self, request: GitBuildCommit) -> Result<BuiltCommit, Cause> {
+        read_or_reuse(
+            self.git_build_commit_in_data_dir.as_ref(),
+            request,
+            |request| {
+                git_build_commit::read(&self.settings.data_dir, &self.settings.git_program, request)
+            },
+        )
+    }
+
+    fn git_build_merge_in_data_dir(&self, request: GitBuildMerge) -> Result<BuiltCommit, Cause> {
+        read_or_reuse(
+            self.git_build_merge_in_data_dir.as_ref(),
+            request,
+            |request| {
+                git_build_merge::read(&self.settings.data_dir, &self.settings.git_program, request)
+            },
+        )
+    }
+
+    fn git_fetch_in_data_dir(&self, request: GitFetch) -> Result<Fetched, Cause> {
+        read_or_reuse(self.git_fetch_in_data_dir.as_ref(), request, |request| {
+            git_fetch::read(
+                &self.settings.data_dir,
+                &self.settings.git_program,
+                &self.settings.home_dir,
+                request,
+            )
+        })
+    }
+
+    fn git_read_branch_in_data_dir(&self, request: GitReadBranch) -> Result<String, Cause> {
+        read_or_reuse(
+            self.git_read_branch_in_data_dir.as_ref(),
+            request,
+            |request| {
+                git_read_branch::read(&self.settings.data_dir, &self.settings.git_program, request)
+            },
+        )
+    }
+
+    fn git_read_skipped_files_in_data_dir(
+        &self,
+        request: GitReadSkippedFiles,
+    ) -> Result<Option<Vec<String>>, Cause> {
+        read_or_reuse(
+            self.git_read_skipped_files_in_data_dir.as_ref(),
+            request,
+            |request| {
+                git_read_skipped_files::read(
+                    &self.settings.data_dir,
+                    &self.settings.git_program,
+                    request,
+                )
+            },
+        )
+    }
+
+    fn git_verify_commit_in_data_dir(&self, request: GitVerifyCommit) -> Result<Verified, Cause> {
+        read_or_reuse(
+            self.git_verify_commit_in_data_dir.as_ref(),
+            request,
+            |request| {
+                git_verify_commit::read(
+                    &self.settings.data_dir,
+                    &self.settings.git_program,
+                    &self.settings.home_dir,
+                    request,
+                )
+            },
+        )
+    }
+
     fn read_file_in_home_dir(&self, request: ReadFile) -> Result<Option<FileContent>, Cause> {
         read_or_reuse(self.read_file_in_home_dir.as_ref(), request, |request| {
             read_file::read(&self.settings.home_dir, request)
@@ -89,6 +190,17 @@ impl MachineReads for MachineReadsSystem {
         read_or_reuse(self.read_files_in_data_dir.as_ref(), request, |request| {
             read_files::read(&self.settings.data_dir, request)
         })
+    }
+
+    fn read_output_of_git_program(
+        &self,
+        request: ReadProgramOutput,
+    ) -> Result<ProgramOutput, Cause> {
+        read_or_reuse(
+            self.read_output_of_git_program.as_ref(),
+            request,
+            |request| read_program_output::read(&self.settings.git_program, request),
+        )
     }
 
     fn read_output_of_shell_program(
@@ -111,5 +223,12 @@ impl MachineReads for MachineReadsSystem {
             request,
             |request| read_typed_documents::read(&self.settings.data_dir, "Resource", request),
         )
+    }
+
+    fn read_typed_documents_of(
+        &self,
+        files: Vec<NamedFile>,
+    ) -> Result<Vec<TypedDocument<crate::types::resource::Resource>>, Cause> {
+        read_typed_documents::read_files("Resource", files)
     }
 }

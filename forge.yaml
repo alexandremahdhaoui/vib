@@ -29,10 +29,6 @@ build:
     src: .
     engine: forge://forge-dev
 
-  - name: generate-e2e
-    src: ./e2e
-    engine: forge://forge-dev
-
   - name: format-code
     src: .
     engine: forge://generic-builder
@@ -51,6 +47,8 @@ build:
       args:
         - build
         - --release
+        - --config
+        - profile.release.strip=true
         - -p
         - vib
 
@@ -80,16 +78,16 @@ test:
         - --check
 
   - name: no-comment
-    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/no-comment-lint@v0.72.0
+    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/no-comment-lint@v0.74.0
     spec:
       languages:
         - rust
 
   - name: forge-lint
-    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/forge-lint@v0.72.0
+    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/forge-lint@v0.74.0
 
   - name: goldenpath
-    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/goldenpath-lint@v0.72.0
+    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/goldenpath-lint@v0.74.0
     spec:
       layout: rust
       cratesOfEveryLayer:
@@ -98,7 +96,7 @@ test:
         - serde-saphyr
 
   - name: layers
-    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/layer-check@v0.72.0
+    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/layer-check@v0.74.0
 
   - name: unit
     runner: forge://generic-test-runner
@@ -124,16 +122,15 @@ test:
         - examples
 
   - name: e2e
-    runner: forge://generic-test-runner
+    runner: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/e2e-test-runner@v0.74.0
     spec:
-      command: sh
-      args:
-        - -c
-        - >-
-          umask 022 && cargo build --target-dir ../target --bins --example cases &&
-          exec bwrap --unshare-all --die-with-parent --new-session --clearenv
-          --ro-bind / / --dev /dev --proc /proc
-          --tmpfs /home --tmpfs /root --tmpfs /mnt --tmpfs /run --tmpfs /tmp
-          --ro-bind ../target/debug /tmp/target
-          --remount-ro /home --remount-ro /root --remount-ro /mnt --remount-ro /run --remount-ro /dev
-          --chdir /tmp /tmp/target/examples/cases
+      cases: e2e/cases.yaml
+      binary: ../target/release/vib
+      stepLimit:
+        default: 60s
+      expect:
+        default:
+          exit: 0
+          stdout: ""
+          stderr: ""
+          mode: "644"

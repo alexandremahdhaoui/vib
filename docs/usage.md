@@ -2,8 +2,8 @@
 
 ## Commands
 
-Only `vib setup`, `vib sync` and `vib edit` change files. `vib setup` and `vib sync` show
-all changes and ask first. `vib edit` starts the editor from the variable `VISUAL` or `EDITOR`, or `vi` if
+Only `vib apply`, `vib edit`, `vib restore`, `vib setup` and `vib sync` change files. All of
+them except `vib edit` show all changes and ask first. `vib edit` starts the editor from the variable `VISUAL` or `EDITOR`, or `vi` if
 you set neither.
 
 | Command | Description |
@@ -12,14 +12,18 @@ you set neither.
 | `vib render KIND NAME` | Print the shell code of one profile or expression set |
 | `vib get KIND [NAME]...` | List resources of one kind, sorted by name |
 | `vib get all` | List the resources of every kind in one namespace |
+| `vib get all --all-namespaces` | List the resources of every kind in all repositories of your config file, with the column `NAMESPACE` |
 | `vib describe NAME` | Show the source and the profiles of a resource, or the source and the state of an installed file |
 | `vib describe PATH` | Show the source and the state of an installed file, for example `vib describe ~/.local/bin/morning` |
 | `vib grep PATTERN` | Search your resource files, scripts, config files and notes with a regular expression |
 | `vib lint DIRECTORY` | Check the files of one repository, or of all repositories in a directory |
 | `vib lsp` | Start the language server. Your editor runs this command |
-| `vib setup` | Write the config file and do everything that `vib sync` does |
-| `vib sync` | Install the shell code, scripts and files of all profiles in your config file, and remove the ones that no profile uses anymore |
-| `vib diff` | Show the changes of `vib sync` and change nothing |
+| `vib setup` | Write the config file and install the shell code, scripts and files of your profiles. It makes no commit and uses no network |
+| `vib sync` | Commit, merge and push your repositories, install the shell code, scripts and files of all profiles in your config file, and remove the ones that no profile uses anymore |
+| `vib diff` | Fetch the commits of your other machines and show the changes of `vib sync`, but make no change |
+| `vib apply -f FILE` | Save the resources of one YAML file in your repository and install their files. It makes no commit and uses no network |
+| `vib restore COMMIT` | Bring back the content of an old commit as a new commit and install the files. The next `vib sync` sends the new commit |
+| `vib restore COMMIT PATH...` | Bring back only some files or directories, for example `vib restore 519c663 scripts/common` |
 | `vib edit NAME` | Open the YAML file of a resource in your editor and report invalid resources afterwards |
 | `vib edit NAME FILE` | Open one file of a script set, file set or doc set, for example `vib edit common morning` |
 
@@ -33,6 +37,11 @@ can write it in upper or lower case. `vib render` accepts only `expressionset` a
 `vib get` prints a table by default. Use `--output` to get `json`, `yaml` or `name`
 instead. If you give exactly one name, `json` and `yaml` print a single object.
 Otherwise they print a list.
+
+`vib render`, `vib get` and `vib grep` stop at a mistake in a resource file and print
+nothing. With `--force` they leave out the broken part, print the rest, print the mistake
+as an error and end with exit code 1. `vib render` without a name leaves out the
+complete repository. The other commands leave out only the broken file.
 
 ## Config file
 
@@ -53,9 +62,10 @@ repositories:
 | Key | Description |
 |---|---|
 | `defaultNamespace` | Namespace to use if you do not set `--namespace` |
+| `insecureSkipSignatureVerify` | vib signs your commits and refuses commits of other machines without the SSH signature of a key in `~/.config/vib/allowed_signers`. The value `true` switches both off. vib then installs scripts of everybody who can push to your repository. The default is `false` |
 | `repositories` | The repositories that vib reads. vib ignores all other directories |
 | `namespace` | Name of the directory in `~/.local/share/vib` that contains the repository. Use at least two lowercase letters and digits, with single dashes between words, for example `team-a` |
-| `address` | Address of the Git repository. Leave the key out for a repository that exists only on this machine. No command uses it yet |
+| `address` | Address of the Git repository. `vib sync` fetches from this address and pushes to it, and ignores the remotes of git. Leave the key out for a repository that exists only on this machine |
 | `profile` | Name of the profile to use from this repository |
 
 `vib setup` changes this file for you:
@@ -67,6 +77,8 @@ repositories:
 | Use another profile | `vib setup --profile=wsl` |
 | Use another profile of another repository | `vib setup --namespace=team-a --profile=wsl` |
 | Change the address, or add one to a repository without an address | `vib setup --repository=git@github.com:you/your-setup.git` |
+| Switch the signatures of commits off | `vib setup --insecure-skip-signature-verify` |
+| Switch the signatures of commits on again | `vib setup --insecure-skip-signature-verify=false` |
 
 `vib setup` does not clone a repository yet. Clone it into `~/.local/share/vib`, or create
 a symbolic link there. The first repository becomes the `defaultNamespace`. The command
@@ -125,12 +137,18 @@ sync. `env -u VIB_NAMESPACE vib sync` ignores the variable.
 A sync of one repository follows these rules:
 
 - vib still reads all repositories, so an error in another repository stops the sync.
+  `--force` goes on without the repository that has the error.
 - vib stops if you removed a repository from the config file while its files are still
-  installed.
+  installed. With `--force` these files stay, vib prints an error for each of them and
+  ends with exit code 1. Add the repository again, or delete the files.
 - vib changes your shell file only if you sync the repository of `defaultNamespace`.
 - vib stops if a file of `team-a` would overwrite a file that another repository installed.
   The usual reason is a file that you moved from one repository to another. Run
-  `vib sync` without a namespace to move the installed file.
+  `vib sync` without a namespace to move the installed file. `--force` keeps the installed
+  file, syncs everything else and ends with exit code 1.
+
+`vib apply` and `vib restore` change one repository. They use `--namespace` and then
+`defaultNamespace`.
 
 A repository can only use its own resources and the built-in resolvers. If a
 profile refers to an expression set from another namespace, `vib lint` reports an
@@ -153,14 +171,62 @@ metadata:
 `vib edit notes todo.md` opens the note `docs/notes/todo.md` in your editor, and
 `vib grep` finds its lines.
 
+## Apply a YAML file
+
+`vib apply -f common.yaml` saves each resource of the file in the directory `resources` of
+your repository. If the profile of this machine uses the script set or file set, vib also
+installs its files. `vib apply -f - --force` reads the YAML text from the standard input.
+
+- A new resource gets its own file, for example `resources/scriptset.common.yaml`.
+- An existing resource stays in its file. vib stops if this file contains other resources
+  too, because it replaces the complete file.
+- vib removes no installed file and does not change your shell file. `vib sync` does both.
+- A file that another repository installed stays as it is. Without `--force` vib stops and
+  changes nothing. With `--force` it installs the other files and ends with exit code 1.
+
+## Go back to an old commit
+
+`vib restore 519c663` brings back the content of the commit `519c663`. The history stays,
+because vib saves the old content as a new commit on top. The new commit has the message
+`Restore 519c663`. Your other machines get it with the next `vib sync`.
+
+- `git log --oneline` in your repository shows the commits. Every name that git knows works,
+  for example `main~2`.
+- vib first commits your present changes with the message `Local changes`, so nothing gets
+  lost.
+- vib refuses a commit that was never part of your branch.
+- vib searches your present changes and the old content for passwords and keys, and stops
+  before the commit if it finds one.
+- Notes come back too. Use `vib restore 519c663 scripts files resources` to keep your
+  present notes.
+- vib never runs git in a repository without an `address`, so `vib restore` stops there.
+
 ## Installed files
 
 | Key | Kind | Description |
 |---|---|---|
+| `push` | `Profile` | Set it to `true` and `vib sync` pushes your commits to the `address` of the repository. Set it to `false` and your commits stay on this machine |
 | `shellFile` | `Profile` | File in your home directory that loads your profiles in every new shell. vib uses the value from the profile of `defaultNamespace` |
 | `comment` | `ScriptSet` and `FileSet` | Start of a comment line, for example `#`. vib adds a comment with the path of the source to each installed file. Use `none` for files without comments, for example JSON |
 | `replacesSystemCommand` | Script in a `ScriptSet` | Set it to `true` to install a script with the name of a system command such as `ls` |
 | `writable` | `FileSet` | Set it to `true` if a program changes the files itself |
+
+vib does not install a file that git ignores or a directory `.git`. If a file set contains
+another git repository, vib installs only its files that your own repository tracks. The
+list shows each of these cases.
+
+If a repository with a mistake installed `~/.zshrc`, another repository cannot use this file
+as `shellFile` before the repair, also with `--force`. The same rule counts for a file
+that must become a directory, and for a directory that must become a file.
+
+`vib setup` installs the files that you see in your repository. `vib sync` installs the
+content that git stores. The two differ if `.gitattributes` changes the content, for example
+with `eol=crlf`. `vib sync` refuses files of Git LFS, because it cannot search their content
+for passwords and keys.
+
+If you move a file from one repository to another and the new repository has a mistake,
+`vib sync --force` removes the installed file. The next `vib sync` after the repair installs
+the file again.
 
 vib stores a list of its installed files in `~/.local/state/vib`. It never overwrites
 or deletes any other file.
@@ -175,6 +241,7 @@ or deletes any other file.
 A new shell loads only these files and does not start vib, so a new alias works after
 `vib sync`. Before `vib sync` changes a file, `bash -n` checks the syntax of the shell code.
 If one entry contains a mistake, all files stay as they are, and new shells still work.
+With `--force`, only the shell code of the repository with the mistake stays as it is.
 
 A function can use an extended pattern such as `!(a)` only after the command
 `shopt -s extglob`. Add this command as an entry of the resolver `plain` to an earlier set
@@ -183,8 +250,10 @@ of the same profile. `vib lint` and `vib sync` report a pattern without this com
 If you open an installed file with this comment, your editor shows a warning with the
 command that opens the source, for example `vib edit common morning`.
 
-If you edited an installed file, `vib sync` stops. Copy your edit to the source, delete
-the installed file and run `vib sync` again.
+If you edited an installed file, `vib sync` stops and changes nothing. The error shows a
+command that moves your file away. Run it, copy your edit to the source and run `vib sync`
+again. `vib sync --force` overwrites the edited file and prints the lost lines completely,
+also a line with a password.
 
 If you edited the vib block in your shell file, `vib sync` prints an error for each
 edited line and shows which lines get lost. Answer `n` to change nothing, and move your
@@ -240,6 +309,7 @@ Most files in `src` are generated. These are the files that you edit:
 | `src/util/bash_mistakes.rs` | Command that finds invalid shell code with `bash -n` |
 | `src/util/config_text.rs` | Changes of the config file that keep all comments |
 | `src/util/generated_shell_code.rs` | Path and content of the shell code that new shells load |
+| `src/util/git_settings.rs` | Settings of git that a signature needs |
 | `src/util/installed_file.rs` | Path, mode and comment of an installed file |
 | `src/util/shell_block.rs` | The vib block in the shell file |
 | `src/util/written_resource.rs` | Kind and name of each resource in a file, also if the file is invalid |

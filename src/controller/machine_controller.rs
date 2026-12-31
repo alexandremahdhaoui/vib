@@ -14,42 +14,76 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
-use std::iter::successors;
 
 use super::resource_controller::{
-    chosen, refuse_an_invalid_namespace, text_of as text_of_code, ShellCode, Store,
+    chosen, is_a_resource_file, mistakes_in_one_line, refuse_an_invalid_namespace, sentence,
+    text_of as text_of_code, with_every_cause, ShellCode, Store,
 };
 use crate::controller::{ControllerError, MachineControllerImpl, MachineMethods, MachinePorts};
 use crate::port::failure::Cause;
 use crate::types::choices::Choices;
 use crate::types::described_name::DescribedName;
 use crate::types::file_set::FileSet;
+use crate::types::found_secret::FoundSecret;
+use crate::types::input_file::InputFile;
 use crate::types::machine_config::MachineConfig;
 use crate::types::machine_ports::MachineChanges;
+use crate::types::new_resources::NewResources;
 use crate::types::repository::Repository;
 use crate::types::resource::Resource;
+use crate::types::restored_commit::RestoredCommit;
 use crate::types::run::{
-    FileContent, NamedFile, ReadFile, ReadFiles, ReadProgramOutput, ReadTypedDocuments,
-    RemoveOtherManagedFiles, Variable, WriteFile, WriteManagedFile,
+    BuiltCommit, CommitContent, CommittedFile, Fetched, FileContent, GitBuildCommit, GitBuildMerge,
+    GitFetch, GitMoveBranch, GitPush, GitReadBranch, GitReadSkippedFiles, GitVerifyCommit,
+    NamedFile, ReadFile, ReadFiles, ReadProgramOutput, ReadTypedDocuments, RemoveOtherManagedFiles,
+    UnsignedCommit, Variable, Verified, WriteFile, WriteManagedFile,
 };
 use crate::types::script_set::ScriptSet;
+use crate::types::searched_commits::SearchedCommits;
+use crate::types::searched_part::SearchedPart;
 use crate::types::text::Text;
+use crate::types::unsearched_reason::UnsearchedReason;
+use crate::util::addresses::{has_a_user_or_a_password, without_a_secret_path};
+use crate::util::applied_resources::{applied_resources, AppliedResource};
 use crate::util::bash_mistakes::{
     mistakes_printed_by, ADVICE_FOR_EXTGLOB, FIRST_MISTAKE_OF_ALL_CODES_TOGETHER,
     FIRST_MISTAKE_OF_EACH_CODE, WITHOUT_EXTGLOB, WITH_EXTGLOB,
 };
 use crate::util::config_text::{
-    entries_in, has_a_user_or_a_password, mistakes_in_config, with_entry, Entry,
+    entries_in, mistakes_in_config, with_entry, with_skipped_signatures, Entry,
 };
 use crate::util::generated_shell_code::{content_of, loader_of, path_of, source_of, LOADER};
+use crate::util::git_settings::has_a_signing_key;
 use crate::util::installed_file::{
     installed_file, installed_script, without_dots, InstalledFile, Origin, SourceFile,
 };
+use crate::util::resource_mistakes::{sets_with_files_in, unknown_names};
+use crate::util::resource_text::{read, ResourceText};
 use crate::util::shell_block::{has_no_block, with_block, without_block, Edit, MissingMark};
+use crate::util::shell_text::argument;
+use crate::util::written_resource::{readable, resources_written_in, WrittenResource};
+
+const ALLOWED_SIGNERS: &str = ".config/vib/allowed_signers";
+
+const CHECKED_OUT: &str = "HEAD";
 
 const CONFIG_FILE: &str = ".config/vib/config.yaml";
 
+const DIRECTORY_OF_SCRIPTS: &str = ".local/bin/";
+
+const LETTERS_OF_A_SHORT_HASH: usize = 12;
+
+const MESSAGE_OF_LOCAL_CHANGES: &str = "Local changes";
+
+const MOST_PLACES_IN_A_MESSAGE: usize = 10;
+
+const REASON_IN_THE_REFLOG: &str = "vib sync";
+
+const RESOURCES: &str = "resources";
+
 const COMMON_SHELL_FILES: [&str; 3] = [".bash_profile", ".bashrc", ".zshrc"];
+
+const FILE_WITHOUT_KEYS: &str = "/dev/null";
 
 const FIRST_SYSTEM_COMMAND: &str = r#"for name; do
   if command -v "$name" > /dev/null; then
@@ -58,6 +92,19 @@ const FIRST_SYSTEM_COMMAND: &str = r#"for name; do
   fi
 done
 exit 3"#;
+
+const ADD_AN_ALLOWED_SIGNER: &str = r#"mkdir -p ~/.config/vib && echo "you@example.com $(cat ~/.ssh/id_ed25519.pub)" >> ~/.config/vib/allowed_signers"#;
+
+const SET_THE_SIGNING_KEY: &str =
+    "git config --global gpg.format ssh && git config --global user.signingKey ~/.ssh/id_ed25519.pub";
+
+const SETTINGS_OF_SIGNATURES: [&str; 5] = [
+    "config",
+    "--global",
+    "--includes",
+    "--get-regexp",
+    r"^(gpg\.format|user\.signingkey|gpg\.ssh\.defaultkeycommand)$",
+];
 
 const NO_SYSTEM_COMMAND: i32 = 3;
 
@@ -75,6 +122,8 @@ const OUTSIDE_OF_HOME: i32 = 3;
 
 const SYSTEM_DIRECTORIES: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
 
+const MODE_OF_EXECUTABLE_FILES: u32 = 0o755;
+
 const MODE_OF_NEW_FILES: u32 = 0o644;
 
 const OWNER_MAY_WRITE: u32 = 0o200;
@@ -84,6 +133,199 @@ const MODE_OF_SHELL_CODE: u32 = 0o444;
 const OWNER_OF_SHELL_CODE: &str = "the shell code of all repositories";
 
 impl MachineMethods for MachineControllerImpl {
+    fn restore(
+        &self,
+        ports: &MachinePorts,
+        input: RestoredCommit,
+        changes: &mut MachineChanges,
+    ) -> Result<(), ControllerError> {
+        let namespace = chosen(
+            &input.namespace,
+            &input.default_namespace,
+            &input.repositories,
+        )?;
+
+        if input.commit.is_empty() {
+            return Err(ControllerError::missing_commit(namespace));
+        }
+
+        let is_own = |repository: &&Repository| repository.namespace == namespace;
+        let Some(repository) = input.repositories.iter().find(is_own) else {
+            return Err(ControllerError::no_repositories());
+        };
+
+        if repository.address.is_none() {
+            return Err(ControllerError::restore_without_address(namespace));
+        }
+
+        let sign = !input.insecure_skip_signature_verify;
+        let allowed_signers = allowed_signers_of(ports, !sign, std::iter::once(repository))?;
+        let newest = newest_trusted_commit(ports, repository, allowed_signers.as_deref())?;
+        let own = local_changes(ports, repository, sign)?;
+        refuse_a_secret_in_the_local_changes(ports, namespace, &own)?;
+
+        let old_commit = GitBuildCommit {
+            path: namespace.to_string(),
+            parent: own.commit.clone(),
+            content: CommitContent::OldCommit {
+                commit: input.commit.clone(),
+                paths: input.paths.clone(),
+            },
+            message: format!("Restore {}", input.commit),
+            sign,
+        };
+        let restored = ports
+            .reads
+            .git_build_commit_in_data_dir(old_commit)
+            .map_err(during(repository))?;
+        refuse_a_secret_in_the_old_content(ports, &input, namespace, &own, &restored)?;
+
+        let git = FilesOfGit::Committed(restored.files.keys().cloned().collect());
+        let selected = Selected {
+            command: "vib restore",
+            namespace,
+            required: Some(namespace),
+            default_namespace: &input.default_namespace,
+            repositories: &input.repositories,
+            is_forced: input.force,
+        };
+        let (parts, left_out) = selected.parts(changes, |other| {
+            if is_own(&other) {
+                let part = Part::read(ports, other, Source::Commit(&restored), &git);
+
+                part.map(|part| part.with_newest(newest.clone()))
+                    .map_err(|error| {
+                        let mistake = mistakes_in_one_line(&error);
+
+                        ControllerError::mistake_in_old_commit(&input.commit, mistake)
+                    })
+            } else {
+                Part::of_the_directory(ports, other)
+            }
+        })?;
+
+        changes.git_move_branch_in_data_dir(GitMoveBranch {
+            path: namespace.to_string(),
+            from: own.commit.clone(),
+            to: restored.commit.clone(),
+            message: selected.command.to_string(),
+        });
+
+        install(ports, &selected, &parts, &left_out, changes)
+    }
+
+    fn apply(
+        &self,
+        ports: &MachinePorts,
+        input: NewResources,
+        changes: &mut MachineChanges,
+    ) -> Result<(), ControllerError> {
+        let namespace = chosen(
+            &input.namespace,
+            &input.default_namespace,
+            &input.repositories,
+        )?;
+        let is_own = |repository: &&Repository| repository.namespace == namespace;
+        let Some(repository) = input.repositories.iter().find(is_own) else {
+            return Err(ControllerError::no_repositories());
+        };
+        refuse_a_missing_repository(ports, repository)?;
+
+        let applied = applied_files(ports, repository, &input.filename)?;
+        let store = store_of(ports, repository, Source::Applied(&applied))?;
+        write_applied_files(repository, &applied, changes);
+
+        let Ok((_, profile)) = store.profile(&repository.profile) else {
+            changes.announce(format!(
+                "info: {namespace} has no profile \"{}\", so vib installs no file",
+                repository.profile
+            ));
+
+            return Ok(());
+        };
+        let is_used = |name: &str| profile.spec.refs.iter().any(|set| set.name == name);
+        let mut directories = Vec::new();
+        let mut may_change_shell_code = false;
+
+        for AppliedFile { resource, .. } in &applied {
+            let name = &resource.name;
+
+            match (resource.kind.as_str(), resource.directory_of_files()) {
+                ("expressionset" | "fileset" | "scriptset", _) if !is_used(name) => {
+                    changes.announce(format!(
+                        "info: the profile {} does not use {name}, so vib installs no file of it",
+                        repository.profile
+                    ));
+                }
+                ("expressionset" | "resolver", _) => may_change_shell_code = true,
+                (_, Some(directory)) => directories.push(format!("{namespace}/{directory}/")),
+                ("profile", _) if *name == repository.profile => {
+                    changes.announce("info: run vib sync to install the files of the profile");
+                }
+                _ => {}
+            }
+        }
+
+        if directories.is_empty() && !may_change_shell_code {
+            return Ok(());
+        }
+
+        let selected = Selected {
+            command: "vib apply",
+            namespace,
+            required: Some(namespace),
+            default_namespace: &input.default_namespace,
+            repositories: &input.repositories,
+            is_forced: input.force,
+        };
+        let allowed_signers = allowed_signers_of(
+            ports,
+            input.insecure_skip_signature_verify,
+            std::iter::once(repository),
+        )?;
+        let (parts, left_out) = selected.parts(changes, |other| {
+            if is_own(&other) {
+                let signers = allowed_signers.as_deref();
+                let (git, newest) = FilesOfGit::in_the_trusted_directory(ports, other, signers)?;
+                let part = Part::read(ports, other, Source::Applied(&applied), &git)?;
+
+                Ok(part.with_newest(newest))
+            } else {
+                Part::of_the_directory(ports, other)
+            }
+        })?;
+
+        selected.leave_other_files(&left_out, |other| is_own(&other), changes);
+
+        let own = parts.iter().filter(|part| is_own(&part.repository));
+
+        for part in own.clone() {
+            announce_a_first_installation(ports, part, changes);
+        }
+
+        for (_, file) in own.flat_map(|part| &part.files) {
+            if directories
+                .iter()
+                .any(|directory| file.source.starts_with(directory))
+            {
+                changes.write_managed_file_in_home_dir(WriteManagedFile {
+                    path: file.path.clone(),
+                    mode: file.mode,
+                    content: file.content.clone(),
+                    owner: owner_of_files(repository),
+                });
+            }
+        }
+
+        if may_change_shell_code {
+            write_shell_code(&selected, &parts, changes);
+        }
+
+        changes.force(input.force);
+
+        Ok(())
+    }
+
     fn describe(
         &self,
         ports: &MachinePorts,
@@ -111,9 +353,12 @@ impl MachineMethods for MachineControllerImpl {
         let mut found = Vec::new();
 
         for repository in input.repositories.iter().filter(is_asked) {
-            let store = store_of(ports, repository)?;
+            let store = store_of(ports, repository, Source::Directory)?;
 
-            for (_, file) in files_of(ports, repository, &store)? {
+            let every_file = FilesOfGit::NoRepository;
+            let sources = files_of(ports, repository, &store, Source::Directory, &every_file)?;
+
+            for (_, file) in sources.files {
                 let is_described = if is_a_path {
                     path.as_ref() == Some(&file.path)
                 } else {
@@ -162,17 +407,45 @@ impl MachineMethods for MachineControllerImpl {
             .position(|repository| repository.namespace == entry.namespace);
 
         match present {
-            Some(position) => repositories[position] = entry,
-            None => repositories.push(entry),
+            Some(position) => repositories[position] = entry.clone(),
+            None => repositories.push(entry.clone()),
         }
 
-        let config = MachineConfig {
-            namespace: String::new(),
-            default_namespace: first_text(&input.default_namespace, &repositories[0].namespace),
-            repositories,
+        let default_namespace = first_text(&input.default_namespace, &repositories[0].namespace);
+        let selected = Selected {
+            command: "vib setup",
+            namespace: "",
+            required: Some(&entry.namespace),
+            default_namespace: &default_namespace,
+            repositories: &repositories,
+            is_forced: input.force,
         };
+        selected.refuse_wrong_names(changes)?;
 
-        self.sync(ports, config, changes)
+        let uses_git = repositories
+            .iter()
+            .any(|repository| repository.address.is_some());
+        let is_verified = uses_git && !input.insecure_skip_signature_verify;
+
+        if is_verified {
+            refuse_missing_keys(ports, selected.is_forced, changes)?;
+        }
+
+        let signers = if has_a_list_of_keys(ports) {
+            ALLOWED_SIGNERS
+        } else {
+            FILE_WITHOUT_KEYS
+        };
+        let signers = is_verified.then_some(signers);
+
+        let (parts, left_out) = selected.parts(changes, |repository| {
+            let (git, newest) = FilesOfGit::in_the_trusted_directory(ports, repository, signers)?;
+            let part = Part::read(ports, repository, Source::Directory, &git)?;
+
+            Ok(part.with_newest(newest))
+        })?;
+
+        install(ports, &selected, &parts, &left_out, changes)
     }
 
     fn sync(
@@ -181,139 +454,1215 @@ impl MachineMethods for MachineControllerImpl {
         input: MachineConfig,
         changes: &mut MachineChanges,
     ) -> Result<(), ControllerError> {
-        if input.repositories.is_empty() {
+        let selected = Selected {
+            command: "vib sync",
+            namespace: &input.namespace,
+            required: None,
+            default_namespace: &input.default_namespace,
+            repositories: &input.repositories,
+            is_forced: input.force,
+        };
+        selected.refuse_wrong_names(changes)?;
+
+        let uses_git = |repository: &Repository| {
+            repository.address.is_some() && selected.is_synced(&repository.namespace)
+        };
+        let allowed_signers = allowed_signers_of(
+            ports,
+            input.insecure_skip_signature_verify,
+            input
+                .repositories
+                .iter()
+                .filter(|repository| uses_git(repository)),
+        )?;
+
+        let (parts, left_out) =
+            selected.parts(changes, |repository| match &repository.address {
+                Some(address) if uses_git(repository) => {
+                    let shared = Shared {
+                        repository,
+                        address,
+                        allowed_signers: allowed_signers.clone(),
+                    };
+
+                    Part::of_the_merge(ports, shared.merged(ports)?)
+                }
+                _ => Part::of_the_directory(ports, repository),
+            })?;
+
+        for merged in parts.iter().filter_map(|part| part.merged.as_ref()) {
+            changes.git_move_branch_in_data_dir(GitMoveBranch {
+                path: merged.repository.namespace.clone(),
+                from: merged.own.commit.clone(),
+                to: merged.commit().commit.clone(),
+                message: REASON_IN_THE_REFLOG.to_string(),
+            });
+        }
+
+        install(ports, &selected, &parts, &left_out, changes)?;
+
+        for part in &parts {
+            if let Some(merged) = &part.merged {
+                merged.push(part.is_pushed, changes);
+            }
+        }
+
+        Ok(())
+    }
+}
+
+struct Selected<'a> {
+    command: &'a str,
+    namespace: &'a str,
+    required: Option<&'a str>,
+    default_namespace: &'a str,
+    repositories: &'a [Repository],
+    is_forced: bool,
+}
+
+type HintOfNamespace = BTreeMap<String, String>;
+
+struct Broken<'a> {
+    repository: &'a Repository,
+    error: ControllerError,
+}
+
+impl<'a> Selected<'a> {
+    fn refuse_wrong_names(&self, changes: &mut MachineChanges) -> Result<(), ControllerError> {
+        if self.repositories.is_empty() {
             return Err(ControllerError::no_repositories());
         }
 
-        refuse_an_invalid_namespace(&input.repositories)?;
+        refuse_an_invalid_namespace(self.repositories)?;
 
-        if !input.default_namespace.is_empty() {
-            chosen("", &input.default_namespace, &input.repositories)?;
+        if !self.default_namespace.is_empty() {
+            chosen("", self.default_namespace, self.repositories)?;
         }
 
-        if !input.namespace.is_empty() {
-            chosen(&input.namespace, "", &input.repositories)?;
-            changes.announce(format!("sync only {}", input.namespace));
+        if !self.namespace.is_empty() {
+            chosen(self.namespace, "", self.repositories)?;
+            changes.announce(format!("sync only {}", self.namespace));
         }
 
-        let is_synced =
-            |namespace: &str| input.namespace.is_empty() || input.namespace == namespace;
+        Ok(())
+    }
 
-        let mut set_of_path: BTreeMap<String, String> = BTreeMap::new();
-        let mut used_shell_file = None;
-        let mut code_of_repositories = Vec::new();
+    fn is_synced(&self, namespace: &str) -> bool {
+        self.namespace.is_empty() || self.namespace == namespace
+    }
 
-        for repository in &input.repositories {
-            let store = store_of(ports, repository)?;
-            let (_, profile) = store.profile(&repository.profile)?;
+    fn parts(
+        &self,
+        changes: &mut MachineChanges,
+        part_of: impl Fn(&'a Repository) -> Result<Part<'a>, ControllerError>,
+    ) -> Result<(Vec<Part<'a>>, HintOfNamespace), ControllerError> {
+        let mut parts = Vec::new();
+        let mut broken = Vec::new();
 
-            if let Some(shell_file) = &profile.spec.shell_file {
-                if input.default_namespace.is_empty() {
-                    return Err(ControllerError::missing_default_namespace());
-                }
-
-                if repository.namespace == input.default_namespace {
-                    used_shell_file = Some(shell_file.clone());
-                }
-            }
-
-            let code = store.shell_code_of_profile(&repository.profile)?;
-
-            if !code.is_empty() {
-                code_of_repositories.push((repository, code));
-            }
-
-            for (set, file) in files_of(ports, repository, &store)? {
-                refuse_a_second_file(&mut set_of_path, &file.path, &set)?;
-
-                if is_synced(&repository.namespace) {
-                    changes.write_managed_file_in_home_dir(WriteManagedFile {
-                        path: file.path,
-                        mode: file.mode,
-                        content: file.content,
-                        owner: owner_of_files(repository),
-                    });
-                }
+        for repository in self.repositories {
+            match part_of(repository) {
+                Ok(part) => parts.push(part),
+                Err(error) => broken.push(Broken { repository, error }),
             }
         }
 
-        refuse_invalid_shell_code(ports, &code_of_repositories)?;
-
-        for (repository, code) in &code_of_repositories {
-            let namespace = &repository.namespace;
-            let path = path_of(namespace);
-            refuse_a_second_file(&mut set_of_path, &path, &source_of(namespace))?;
-
-            if is_synced(namespace) {
-                changes.write_managed_file_in_home_dir(WriteManagedFile {
-                    path,
-                    mode: MODE_OF_SHELL_CODE,
-                    content: content_of(namespace, &text_of_code(code)).into_bytes(),
-                    owner: OWNER_OF_SHELL_CODE.to_string(),
+        while let Some(Conflict { positions, text }) = conflict_in(&parts, self.default_namespace) {
+            for position in positions.into_iter().rev() {
+                broken.push(Broken {
+                    repository: parts.remove(position).repository,
+                    error: ControllerError::invalid_file(&text),
                 });
             }
         }
 
-        if !code_of_repositories.is_empty() {
-            let config = format!("~/{CONFIG_FILE}");
-            let namespaces = input
-                .repositories
-                .iter()
-                .map(|repository| repository.namespace.as_str());
-            refuse_a_second_file(&mut set_of_path, LOADER, &config)?;
+        let left_out = self.refuse_or_leave_out(broken, &parts, changes)?;
 
-            changes.write_managed_file_in_home_dir(WriteManagedFile {
-                path: LOADER.to_string(),
-                mode: MODE_OF_SHELL_CODE,
-                content: loader_of(&config, namespaces).into_bytes(),
-                owner: OWNER_OF_SHELL_CODE.to_string(),
+        Ok((parts, left_out))
+    }
+
+    fn refuse_or_leave_out(
+        &self,
+        mut broken: Vec<Broken>,
+        parts: &[Part],
+        changes: &mut MachineChanges,
+    ) -> Result<HintOfNamespace, ControllerError> {
+        let is_required =
+            |broken: &Broken| Some(broken.repository.namespace.as_str()) == self.required;
+        broken.sort_by_key(|broken| !is_required(broken));
+
+        let Some(first) = broken.first() else {
+            return Ok(HintOfNamespace::new());
+        };
+        let is_useful = !is_required(first)
+            && parts
+                .iter()
+                .any(|part| self.is_synced(&part.repository.namespace));
+
+        if !is_useful {
+            return Err(broken.remove(0).error);
+        }
+
+        if !self.is_forced && has_commands(&first.error) {
+            return Err(broken.remove(0).error);
+        }
+
+        if !self.is_forced {
+            return Err(ControllerError::broken_repository(
+                &first.repository.namespace,
+                sentence(mistakes_in_one_line(&first.error)),
+                self.command,
+            ));
+        }
+
+        let mut left_out = HintOfNamespace::new();
+
+        for Broken { repository, error } in &broken {
+            let namespace = &repository.namespace;
+            let (mistake, hint) = if has_commands(error) {
+                (
+                    with_every_cause(error),
+                    format!("Repair the mistake in {namespace} first"),
+                )
+            } else {
+                let mistake = mistakes_in_one_line(error);
+                let hint = format!("Repair the mistake in {namespace} first, {mistake}");
+
+                (mistake, hint)
+            };
+
+            for line in format!("error: {mistake}").lines() {
+                changes.announce(line);
+            }
+
+            changes.announce(format!(
+                "error: {namespace} stays as it is until you repair this mistake"
+            ));
+            changes.fail_after(format!("{namespace} was left out"));
+            left_out.insert(namespace.clone(), hint);
+        }
+
+        Ok(left_out)
+    }
+
+    fn leave_other_files(
+        &self,
+        left_out: &HintOfNamespace,
+        is_changed: impl Fn(&Repository) -> bool,
+        changes: &mut MachineChanges,
+    ) {
+        let others = self
+            .repositories
+            .iter()
+            .filter(|repository| !is_changed(repository));
+
+        for repository in others {
+            let hint = left_out.get(&repository.namespace).map(String::as_str);
+
+            changes.leave_files_of(
+                owner_of_files(repository),
+                hint.unwrap_or(
+                    "Run vib sync without --namespace and VIB_NAMESPACE to move the file",
+                ),
+            );
+        }
+    }
+}
+
+struct Part<'a> {
+    repository: &'a Repository,
+    newest: Option<String>,
+    merged: Option<Merged<'a>>,
+    shell_file: Option<String>,
+    is_pushed: bool,
+    files: Vec<(String, InstalledFile)>,
+    shell_code: Vec<ShellCode>,
+    infos: Vec<String>,
+}
+
+impl<'a> Part<'a> {
+    fn of_the_directory(
+        ports: &MachinePorts,
+        repository: &'a Repository,
+    ) -> Result<Self, ControllerError> {
+        let git = FilesOfGit::in_the_directory(ports, repository)?;
+
+        Self::read(ports, repository, Source::Directory, &git)
+    }
+
+    fn of_the_merge(ports: &MachinePorts, merged: Merged<'a>) -> Result<Self, ControllerError> {
+        let repository = merged.repository;
+        let git = FilesOfGit::Committed(merged.own.files.keys().cloned().collect());
+        let part_of = |commit| Self::read(ports, repository, Source::Commit(commit), &git);
+        let part = part_of(merged.commit()).map_err(|error| {
+            if merged.with_server.is_some() && part_of(&merged.own).is_ok() {
+                ControllerError::mistake_of_another_machine(mistakes_in_one_line(&error))
+            } else {
+                error
+            }
+        });
+
+        merged.refuse_a_secret(ports, part.as_ref().map_or(true, |part| part.is_pushed))?;
+
+        let mut part = part?.with_newest(merged.newest.clone());
+        part.merged = Some(merged);
+
+        Ok(part)
+    }
+
+    fn with_newest(self, newest: Option<String>) -> Self {
+        Self { newest, ..self }
+    }
+
+    fn read(
+        ports: &MachinePorts,
+        repository: &'a Repository,
+        source: Source,
+        git: &FilesOfGit,
+    ) -> Result<Self, ControllerError> {
+        let store = store_of(ports, repository, source)?;
+        let (_, profile) = store.profile(&repository.profile)?;
+        let found = files_of(ports, repository, &store, source, git)?;
+
+        if let Some(mistake) = found.mistakes.first() {
+            return Err(ControllerError::invalid_file(mistake));
+        }
+
+        let part = Self {
+            repository,
+            newest: None,
+            merged: None,
+            shell_file: profile.spec.shell_file.clone(),
+            is_pushed: profile.spec.push,
+            infos: found.infos,
+            files: found.files,
+            shell_code: store.shell_code_of_profile(&repository.profile)?,
+        };
+        refuse_invalid_shell_code(ports, repository, &part.shell_code)?;
+
+        match conflict_in(std::slice::from_ref(&part), "") {
+            Some(conflict) => Err(ControllerError::invalid_file(conflict.text)),
+            None => Ok(part),
+        }
+    }
+}
+
+struct Conflict {
+    positions: BTreeSet<usize>,
+    text: String,
+}
+
+fn conflict_in(parts: &[Part], default_namespace: &str) -> Option<Conflict> {
+    let files = parts.iter().enumerate().flat_map(|(position, part)| {
+        let files = part.files.iter();
+
+        files.map(move |(set, file)| (Some(position), set.clone(), file.path.clone()))
+    });
+    let with_code = |(_, part): &(usize, &Part)| !part.shell_code.is_empty();
+    let shell_codes =
+        parts
+            .iter()
+            .enumerate()
+            .filter(with_code)
+            .map(|(position, Part { repository, .. })| {
+                let namespace = &repository.namespace;
+
+                (Some(position), source_of(namespace), path_of(namespace))
+            });
+    let has_code = parts.iter().any(|part| !part.shell_code.is_empty());
+    let loader = has_code.then(|| (None, format!("~/{CONFIG_FILE}"), LOADER.to_string()));
+    let mut installed: BTreeMap<String, (Option<usize>, String)> = BTreeMap::new();
+
+    for (one, set, path) in files.chain(shell_codes).chain(loader) {
+        if let Some((other, earlier)) = installed.get(&path) {
+            return Some(Conflict {
+                positions: [one, *other].into_iter().flatten().collect(),
+                text: format!("{set}: ~/{path} is already installed by {earlier}"),
             });
         }
 
-        refuse_a_file_below_a_file(&set_of_path)?;
-
-        let shell_file = used_shell_file.as_deref();
-
-        if let Some((path, set)) = shell_file.and_then(|path| set_of_path.get_key_value(path)) {
-            return Err(ControllerError::invalid_file(format!(
-                "{set}: cannot install ~/{path}, because the profile uses it as shellFile"
-            )));
-        }
-
-        if is_synced(&input.default_namespace) {
-            let others = COMMON_SHELL_FILES
-                .into_iter()
-                .filter(|path| Some(*path) != shell_file && !set_of_path.contains_key(*path));
-
-            change_shell_files(ports, shell_file, others, changes)?;
-        } else if let Some(path) = shell_file {
-            announce_a_missing_block(ports, path, changes);
-        }
-
-        let (synced, unchanged): (Vec<&Repository>, Vec<&Repository>) = input
-            .repositories
-            .iter()
-            .partition(|repository| is_synced(&repository.namespace));
-
-        let shell_code_of_the_others = unchanged
-            .iter()
-            .flat_map(|repository| [LOADER.to_string(), path_of(&repository.namespace)]);
-
-        changes.remove_other_managed_files_in_home_dir(RemoveOtherManagedFiles {
-            keep: set_of_path
-                .into_keys()
-                .chain(shell_code_of_the_others)
-                .collect(),
-            owners: synced
-                .into_iter()
-                .map(owner_of_files)
-                .chain([OWNER_OF_SHELL_CODE.to_string()])
-                .collect(),
-            unchanged_owners: unchanged.into_iter().map(owner_of_files).collect(),
-        });
-
-        Ok(())
+        installed.insert(path, (one, set));
     }
+
+    for (path, (one, set)) in &installed {
+        for (end, _) in path.match_indices('/') {
+            let parent = &path[..end];
+
+            if let Some((other, earlier)) = installed.get(parent) {
+                return Some(Conflict {
+                    positions: [*one, *other].into_iter().flatten().collect(),
+                    text: format!("{set}: cannot install ~/{path}, because {earlier} installs a file at ~/{parent}"),
+                });
+            }
+        }
+    }
+
+    let other = parts
+        .iter()
+        .position(|part| part.repository.namespace == default_namespace)?;
+    let shell_file = parts[other].shell_file.as_deref()?;
+    let (one, set) = installed.get(shell_file)?;
+
+    Some(Conflict {
+        positions: [*one, Some(other)].into_iter().flatten().collect(),
+        text: format!(
+            "{set}: cannot install ~/{shell_file}, because the profile uses it as shellFile"
+        ),
+    })
+}
+
+#[derive(Clone, Copy)]
+enum Source<'a> {
+    Applied(&'a [AppliedFile]),
+    Commit(&'a BuiltCommit),
+    Directory,
+}
+
+struct AppliedFile {
+    resource: AppliedResource,
+    path: String,
+    known: Option<FileContent>,
+}
+
+fn applied_files(
+    ports: &MachinePorts,
+    repository: &Repository,
+    input: &InputFile,
+) -> Result<Vec<AppliedFile>, ControllerError> {
+    let namespace = &repository.namespace;
+    let typed_path = if is_a_resource_file(&input.path) {
+        input.path.clone()
+    } else {
+        format!("{}.yaml", input.path)
+    };
+    let mistake = |error: &dyn Error| {
+        let text = mistakes_in_one_line(error);
+        let text = text.trim_start_matches("invalid resource files: ");
+        let text = text.trim_start_matches("invalid file ");
+
+        ControllerError::invalid_file(text.replace(&typed_path, &input.path))
+    };
+    let typed = ports
+        .reads
+        .read_typed_documents_of(vec![NamedFile {
+            path: typed_path.clone(),
+            mode: MODE_OF_NEW_FILES,
+            content: input.content.clone(),
+        }])
+        .map_err(|cause| mistake(&cause))?;
+    Store::of(namespace, typed).map_err(|error| mistake(&error))?;
+
+    let text = String::from_utf8_lossy(&input.content);
+    let resources = applied_resources(&text);
+    let present = resource_files(ports, repository)?;
+    let texts: Vec<(String, String)> = present
+        .iter()
+        .map(|file| {
+            let text = String::from_utf8_lossy(&file.content);
+
+            (file.path.clone(), text.into_owned())
+        })
+        .collect();
+    let mut files = Vec::new();
+
+    for resource in resources {
+        let path = resource.path_among(&texts).map_err(|file| {
+            ControllerError::resource_with_neighbors(
+                readable(&resource.kind),
+                &resource.name,
+                format!("{namespace}/{RESOURCES}/{}", file.path),
+            )
+        })?;
+        let known = present.iter().find(|file| file.path == path);
+
+        files.push(AppliedFile {
+            known: known.map(|file| FileContent {
+                mode: file.mode,
+                content: file.content.clone(),
+            }),
+            path,
+            resource,
+        });
+    }
+
+    let written = |(path, text): (&String, &str)| resources_written_in(path, &read(text).resources);
+    let known: Vec<WrittenResource> = store_of(ports, repository, Source::Applied(&files))?
+        .texts()
+        .iter()
+        .map(|(path, text)| (path, text.as_ref()))
+        .flat_map(written)
+        .collect();
+
+    match unknown_names(&read(&text).resources, &known).first() {
+        Some(unknown) => Err(ControllerError::invalid_file(format!(
+            "{}:{}:{}: {}",
+            input.path, unknown.line, unknown.column, unknown.message
+        ))),
+        None => Ok(files),
+    }
+}
+
+fn resource_files(
+    ports: &MachinePorts,
+    repository: &Repository,
+) -> Result<Vec<NamedFile>, ControllerError> {
+    let files = ports.reads.read_files_in_data_dir(ReadFiles {
+        path: format!("{}/{RESOURCES}", repository.namespace),
+    });
+    let mut files = files.map_err(during(repository))?.unwrap_or_default();
+    files.retain(|file| is_a_resource_file(&file.path));
+
+    Ok(files)
+}
+
+fn write_applied_files(
+    repository: &Repository,
+    files: &[AppliedFile],
+    changes: &mut MachineChanges,
+) {
+    for AppliedFile {
+        resource,
+        path,
+        known,
+    } in files
+    {
+        let content = resource.text.clone().into_bytes();
+
+        if known.as_ref().is_some_and(|known| known.content == content) {
+            continue;
+        }
+
+        changes.write_file_in_data_dir(WriteFile {
+            path: format!("{}/{RESOURCES}/{path}", repository.namespace),
+            mode: known.as_ref().map_or(MODE_OF_NEW_FILES, |file| file.mode),
+            content,
+            known: known.clone(),
+        });
+    }
+}
+
+struct Shared<'a> {
+    repository: &'a Repository,
+    address: &'a str,
+    allowed_signers: Option<String>,
+}
+
+struct Merged<'a> {
+    repository: &'a Repository,
+    address: &'a str,
+    branch: String,
+    newest: Option<String>,
+    own: BuiltCommit,
+    server_commit: Option<String>,
+    with_server: Option<BuiltCommit>,
+    unreachable: Option<String>,
+}
+
+impl<'a> Shared<'a> {
+    fn merged(&self, ports: &MachinePorts) -> Result<Merged<'a>, ControllerError> {
+        refuse_an_unsafe_address(self.address)?;
+        refuse_a_missing_repository(ports, self.repository)?;
+
+        let Self {
+            repository,
+            address,
+            ..
+        } = *self;
+        let namespace = &repository.namespace;
+        let path = || namespace.clone();
+        let newest = newest_trusted_commit(ports, repository, self.allowed_signers.as_deref())?;
+        let branch = ports
+            .reads
+            .git_read_branch_in_data_dir(GitReadBranch { path: path() })
+            .map_err(during(repository))?;
+        let own = local_changes(ports, repository, self.allowed_signers.is_some())?;
+        let fetched = ports
+            .reads
+            .git_fetch_in_data_dir(GitFetch {
+                path: path(),
+                address: address.to_string(),
+                branch: branch.clone(),
+                allowed_signers: self.allowed_signers.clone(),
+            })
+            .map_err(during(repository))?;
+        let (server_commit, unreachable) = match fetched {
+            Fetched::Fetched { commit } => (Some(commit), None),
+            Fetched::Empty => (None, None),
+            Fetched::Unreachable { reason } => (None, Some(reason)),
+            Fetched::NotSigned(commit) => return Err(untrusted_commit(namespace, &commit)),
+            Fetched::Rewritten {
+                server_commit: None,
+                ..
+            } => {
+                return Err(ControllerError::missing_branch(namespace, branch));
+            }
+            Fetched::Rewritten {
+                server_commit: Some(commit),
+                own_commits,
+            } => {
+                return Err(ControllerError::rewritten_history(
+                    namespace,
+                    branch,
+                    commit,
+                    own_commits,
+                    address_without_a_secret(repository),
+                ));
+            }
+        };
+        let with_server = match &server_commit {
+            Some(theirs) => Some(self.merge(ports, &branch, &own.commit, theirs)?),
+            None => None,
+        };
+
+        Ok(Merged {
+            repository,
+            address,
+            branch,
+            newest,
+            own,
+            server_commit,
+            with_server,
+            unreachable,
+        })
+    }
+
+    fn merge(
+        &self,
+        ports: &MachinePorts,
+        branch: &str,
+        ours: &str,
+        theirs: &str,
+    ) -> Result<BuiltCommit, ControllerError> {
+        let namespace = &self.repository.namespace;
+        let address = without_a_secret_path(self.address).trim_end_matches('/');
+        let address = address.strip_suffix(".git").unwrap_or(address);
+        let merge = GitBuildMerge {
+            path: namespace.clone(),
+            ours: ours.to_string(),
+            theirs: theirs.to_string(),
+            message: format!("Merge branch '{branch}' of {address}"),
+            sign: self.allowed_signers.is_some(),
+        };
+
+        ports
+            .reads
+            .git_build_merge_in_data_dir(merge)
+            .map_err(|cause| ControllerError::merge_failed(namespace, cause.chain(), theirs))
+    }
+}
+
+fn local_changes(
+    ports: &MachinePorts,
+    repository: &Repository,
+    sign: bool,
+) -> Result<BuiltCommit, ControllerError> {
+    let commit = GitBuildCommit {
+        path: repository.namespace.clone(),
+        parent: CHECKED_OUT.to_string(),
+        content: CommitContent::WorkingDirectory,
+        message: MESSAGE_OF_LOCAL_CHANGES.to_string(),
+        sign,
+    };
+    let built = ports.reads.git_build_commit_in_data_dir(commit);
+
+    Ok(built.map_err(during(repository))?)
+}
+
+fn has_commands(error: &ControllerError) -> bool {
+    let is_declared_with_commands = [
+        "linkedAllowedSigners",
+        "rewrittenHistory",
+        "unknownKey",
+        "untrustedCommit",
+    ]
+    .contains(&error.error_type());
+
+    is_declared_with_commands || with_every_cause(error).contains("\n  git -C ")
+}
+
+fn allowed_signers_of<'a>(
+    ports: &MachinePorts,
+    is_insecure: bool,
+    mut repositories: impl Iterator<Item = &'a Repository>,
+) -> Result<Option<String>, ControllerError> {
+    if is_insecure || repositories.all(|repository| repository.address.is_none()) {
+        return Ok(None);
+    }
+
+    if has_a_list_of_keys(ports) {
+        Ok(Some(ALLOWED_SIGNERS.to_string()))
+    } else {
+        Err(ControllerError::missing_allowed_signers())
+    }
+}
+
+fn has_a_list_of_keys(ports: &MachinePorts) -> bool {
+    let is_missing_and_not_only_unreadable =
+        matches!(read_home_file(ports, ALLOWED_SIGNERS), Ok(None));
+
+    !is_missing_and_not_only_unreadable
+}
+
+fn newest_trusted_commit(
+    ports: &MachinePorts,
+    repository: &Repository,
+    allowed_signers: Option<&str>,
+) -> Result<Option<String>, ControllerError> {
+    let (Some(_), Some(signers)) = (&repository.address, allowed_signers) else {
+        return Ok(None);
+    };
+    let verified = ports
+        .reads
+        .git_verify_commit_in_data_dir(GitVerifyCommit {
+            path: repository.namespace.clone(),
+            allowed_signers: signers.to_string(),
+        })
+        .map_err(during(repository))?;
+
+    match verified {
+        Verified::NoCommit => Ok(None),
+        Verified::Signed { commit, date, key } => {
+            Ok(Some(format!("{commit} from {date} with the key {key}")))
+        }
+        Verified::NotSigned(commit) => Err(untrusted_commit(&repository.namespace, &commit)),
+        Verified::SignersInRepository {
+            repository,
+            link: Some(link),
+        } => {
+            let copy = argument(&format!("{link}.copy"));
+            let link = argument(&link);
+
+            Err(ControllerError::linked_allowed_signers(
+                repository,
+                format!("cp -RL {link} {copy} && unlink {link} && mv {copy} {link}"),
+            ))
+        }
+        Verified::SignersInRepository {
+            repository,
+            link: None,
+        } => Err(ControllerError::repository_with_allowed_signers(repository)),
+    }
+}
+
+fn untrusted_commit(namespace: &str, untrusted: &UnsignedCommit) -> ControllerError {
+    let UnsignedCommit {
+        checked_commit,
+        is_checked_out,
+        trusted_commits,
+        count,
+        commit,
+        date,
+        key,
+        reason,
+    } = untrusted;
+    let commit = format!("{} from {date}", short_hash(commit));
+    let range = if trusted_commits.is_empty() {
+        checked_commit.clone()
+    } else {
+        format!("{checked_commit} --not {}", trusted_commits.join(" "))
+    };
+    let (next_step, command) = if *is_checked_out {
+        (
+            "Trust these changes with this command",
+            format!("commit --allow-empty --only -S -m \"Trust {checked_commit}\""),
+        )
+    } else {
+        (
+            "Bring these changes into your clone with this command. The command installs nothing, and the next vib sync asks again before it trusts the changes",
+            format!("merge {checked_commit}"),
+        )
+    };
+    let commits = if *count == 1 {
+        "1 commit has".to_string()
+    } else {
+        format!("{count} commits have")
+    };
+
+    match key {
+        Some(key) => {
+            ControllerError::unknown_key(key, commit, namespace, reason, range, next_step, command)
+        }
+        None => ControllerError::untrusted_commit(
+            commit, namespace, reason, commits, range, next_step, command,
+        ),
+    }
+}
+
+impl Merged<'_> {
+    fn commit(&self) -> &BuiltCommit {
+        self.with_server.as_ref().unwrap_or(&self.own)
+    }
+
+    fn refuse_a_secret(
+        &self,
+        ports: &MachinePorts,
+        is_pushed: bool,
+    ) -> Result<(), ControllerError> {
+        let namespace = &self.repository.namespace;
+
+        if !is_pushed || self.unreachable.is_some() {
+            return refuse_a_secret_in_the_local_changes(ports, namespace, &self.own);
+        }
+
+        let known = self.server_commit.clone();
+        let new_branch = known.is_none().then(|| self.branch.clone());
+        let searched = ports
+            .secrets
+            .find(namespace, known, &self.commit().commit, new_branch)?;
+        let is_the_branch = |secret: &&FoundSecret| secret.part == SearchedPart::Branch;
+
+        if let Some(secret) = searched.secrets.iter().find(is_the_branch) {
+            return Err(ControllerError::secret_in_the_branch(
+                namespace,
+                &secret.rule,
+            ));
+        }
+
+        let (new, old): (Vec<&FoundSecret>, Vec<&FoundSecret>) = searched
+            .secrets
+            .iter()
+            .partition(|secret| secret.commit == self.own.commit);
+
+        if old.is_empty() && !new.is_empty() {
+            refuse_a_secret_in_the_local_changes(ports, namespace, &self.own)?;
+        }
+
+        let in_a_commit = if old.is_empty() { new } else { old };
+
+        if !in_a_commit.is_empty() {
+            return Err(ControllerError::secret_in_old_commit(
+                namespace,
+                places_of(namespace, &in_a_commit),
+            ));
+        }
+
+        refuse_an_unsearched_file(namespace, &searched)
+    }
+
+    fn push(&self, is_pushed: bool, changes: &mut MachineChanges) {
+        let namespace = &self.repository.namespace;
+
+        match (is_pushed, &self.unreachable) {
+            (true, None) => changes.git_push_in_data_dir(GitPush {
+                path: namespace.clone(),
+                commit: self.commit().commit.clone(),
+                address: self.address.to_string(),
+                branch: self.branch.clone(),
+            }),
+            (false, None) => {}
+            (is_pushed, Some(reason)) => {
+                let reason = in_one_line(reason);
+
+                changes.announce(format!("error: cannot fetch {namespace}: {reason}"));
+
+                if is_pushed {
+                    changes.announce(format!("error: {namespace} will not be pushed, run vib sync again when the network works"));
+                }
+
+                changes.fail_after(format!("{namespace} was not fetched"));
+            }
+        }
+    }
+}
+
+fn refuse_a_secret_in_the_local_changes(
+    ports: &MachinePorts,
+    namespace: &str,
+    own: &BuiltCommit,
+) -> Result<(), ControllerError> {
+    let known = Some(CHECKED_OUT.to_string());
+    let searched = ports.secrets.find(namespace, known, &own.commit, None)?;
+
+    if !searched.secrets.is_empty() {
+        let secrets: Vec<&FoundSecret> = searched.secrets.iter().collect();
+
+        return Err(ControllerError::secret_in_changes(
+            namespace,
+            places_of(namespace, &secrets),
+        ));
+    }
+
+    refuse_an_unsearched_file(namespace, &searched)
+}
+
+fn refuse_a_secret_in_the_old_content(
+    ports: &MachinePorts,
+    input: &RestoredCommit,
+    namespace: &str,
+    own: &BuiltCommit,
+    restored: &BuiltCommit,
+) -> Result<(), ControllerError> {
+    let known = Some(own.commit.clone());
+    let searched = ports
+        .secrets
+        .find(namespace, known, &restored.commit, None)?;
+
+    if !searched.secrets.is_empty() {
+        let secrets: Vec<&FoundSecret> = searched.secrets.iter().collect();
+
+        return Err(ControllerError::secret_in_restored_content(
+            &input.commit,
+            places_of(namespace, &secrets),
+        ));
+    }
+
+    refuse_an_unsearched_file(namespace, &searched)
+}
+
+fn refuse_an_unsearched_file(
+    namespace: &str,
+    searched: &SearchedCommits,
+) -> Result<(), ControllerError> {
+    let Some(file) = searched.unsearched.first() else {
+        return Ok(());
+    };
+    let path = format!("{namespace}/{}", file.path);
+    let commit = short_hash(&file.commit);
+    let unsearched =
+        |reason| ControllerError::unsearched_file(&path, reason, &file.exception, namespace);
+
+    Err(match file.reason {
+        UnsearchedReason::Binary => unsearched("binary"),
+        UnsearchedReason::GitLfs => ControllerError::file_in_git_lfs(&path, commit),
+        UnsearchedReason::KeyStore => ControllerError::key_store(&path, commit),
+        UnsearchedReason::TooLarge => unsearched("larger than 64 MB"),
+    })
+}
+
+fn short_hash(commit: &str) -> String {
+    commit.chars().take(LETTERS_OF_A_SHORT_HASH).collect()
+}
+
+fn places_of(namespace: &str, secrets: &[&FoundSecret]) -> String {
+    let mut places: Vec<String> = secrets
+        .iter()
+        .take(MOST_PLACES_IN_A_MESSAGE)
+        .map(|secret| {
+            let FoundSecret {
+                commit,
+                part,
+                path,
+                line,
+                rule,
+            } = secret;
+            let commit = short_hash(commit);
+            let place = match part {
+                SearchedPart::Author => "the author".to_string(),
+                SearchedPart::Branch => "the branch name".to_string(),
+                SearchedPart::Content => format!("{namespace}/{path}:{line}"),
+                SearchedPart::Message => "the message".to_string(),
+                SearchedPart::Name => format!("the file name {namespace}/{path}"),
+            };
+
+            format!("{place} in commit {commit} by the rule {rule}")
+        })
+        .collect();
+
+    if secrets.len() > places.len() {
+        places.push(format!("{} more", secrets.len() - places.len()));
+    }
+
+    places.join(" and ")
+}
+
+fn install(
+    ports: &MachinePorts,
+    selected: &Selected,
+    parts: &[Part],
+    left_out: &HintOfNamespace,
+    changes: &mut MachineChanges,
+) -> Result<(), ControllerError> {
+    let default_namespace = selected.default_namespace;
+    let has_a_shell_file = parts.iter().any(|part| part.shell_file.is_some());
+
+    if has_a_shell_file && default_namespace.is_empty() {
+        return Err(ControllerError::missing_default_namespace());
+    }
+
+    let is_synced = |part: &&Part| selected.is_synced(&part.repository.namespace);
+
+    for part in parts.iter().filter(is_synced) {
+        announce_a_first_installation(ports, part, changes);
+
+        for info in &part.infos {
+            changes.announce(info.clone());
+        }
+
+        for (_, file) in &part.files {
+            changes.write_managed_file_in_home_dir(WriteManagedFile {
+                path: file.path.clone(),
+                mode: file.mode,
+                content: file.content.clone(),
+                owner: owner_of_files(part.repository),
+            });
+        }
+    }
+
+    let kept_shell_code = write_shell_code(selected, parts, changes);
+    let installed: BTreeSet<String> = parts
+        .iter()
+        .flat_map(|part| part.files.iter().map(|(_, file)| file.path.clone()))
+        .collect();
+    let part_of_the_shell = parts
+        .iter()
+        .find(|part| part.repository.namespace == default_namespace);
+    let shell_file = part_of_the_shell.and_then(|part| part.shell_file.as_deref());
+    let every_shell_file_is_known =
+        part_of_the_shell.is_some() || parts.len() == selected.repositories.len();
+
+    if every_shell_file_is_known && selected.is_synced(default_namespace) {
+        let others = COMMON_SHELL_FILES
+            .into_iter()
+            .filter(|path| Some(*path) != shell_file && !installed.contains(*path));
+
+        change_shell_files(ports, shell_file, others, changes)?;
+    } else if let Some(path) = shell_file {
+        announce_a_missing_block(ports, path, changes);
+    }
+
+    let synced: Vec<String> = parts
+        .iter()
+        .filter(is_synced)
+        .map(|part| owner_of_files(part.repository))
+        .collect();
+    let is_changed = |repository: &Repository| synced.contains(&owner_of_files(repository));
+
+    changes.force(selected.is_forced);
+    selected.leave_other_files(left_out, is_changed, changes);
+    changes.remove_other_managed_files_in_home_dir(RemoveOtherManagedFiles {
+        keep: installed.into_iter().chain(kept_shell_code).collect(),
+        owners: synced
+            .into_iter()
+            .chain([OWNER_OF_SHELL_CODE.to_string()])
+            .collect(),
+    });
+
+    Ok(())
+}
+
+fn announce_a_first_installation(ports: &MachinePorts, part: &Part, changes: &mut MachineChanges) {
+    let Some(newest) = &part.newest else {
+        return;
+    };
+    let namespace = &part.repository.namespace;
+    let shell_code = (!part.shell_code.is_empty()).then(|| path_of(namespace));
+    let files = part.files.iter().map(|(_, file)| file.path.clone());
+    let paths: Vec<String> = files.chain(shell_code).collect();
+    let is_missing = |path: &String| matches!(read_home_file(ports, path), Ok(None));
+
+    if paths.is_empty() || !paths.iter().all(is_missing) {
+        return;
+    }
+
+    let on_the_server = part
+        .merged
+        .as_ref()
+        .and_then(|merged| merged.server_commit.as_ref())
+        .filter(|commit| !newest.starts_with(commit.as_str()));
+    let commits = match on_the_server {
+        Some(commit) => format!(
+            "The newest commit on the server is {commit}. Before the fetch, the newest commit in the clone was {newest}"
+        ),
+        None => format!("The newest commit in the clone is {newest}"),
+    };
+
+    changes.announce(format!(
+        "info: vib installs from {namespace} for the first time. {commits}"
+    ));
+    changes.announce(
+        "info: compare this commit with another machine, because a signature does not prove that a commit is the newest one",
+    );
+}
+
+fn write_shell_code(
+    selected: &Selected,
+    parts: &[Part],
+    changes: &mut MachineChanges,
+) -> Vec<String> {
+    let mut write = |path: String, text: String| {
+        changes.write_managed_file_in_home_dir(WriteManagedFile {
+            path,
+            mode: MODE_OF_SHELL_CODE,
+            content: text.into_bytes(),
+            owner: OWNER_OF_SHELL_CODE.to_string(),
+        });
+    };
+    let namespaces = || {
+        let repositories = selected.repositories.iter();
+
+        repositories.map(|repository| repository.namespace.as_str())
+    };
+    let synced: BTreeMap<&str, &Part> = parts
+        .iter()
+        .map(|part| (part.repository.namespace.as_str(), part))
+        .filter(|(namespace, _)| selected.is_synced(namespace))
+        .collect();
+    let mut kept = Vec::new();
+
+    for namespace in namespaces() {
+        let Some(part) = synced.get(namespace) else {
+            kept.extend([path_of(namespace), LOADER.to_string()]);
+            continue;
+        };
+
+        if !part.shell_code.is_empty() {
+            let code = text_of_code(&part.shell_code);
+
+            write(path_of(namespace), content_of(namespace, &code));
+            kept.push(path_of(namespace));
+        }
+    }
+
+    if parts.iter().any(|part| !part.shell_code.is_empty()) {
+        let config = format!("~/{CONFIG_FILE}");
+
+        write(LOADER.to_string(), loader_of(&config, namespaces()));
+        kept.push(LOADER.to_string());
+    }
+
+    kept
+}
+
+fn refuse_invalid_shell_code(
+    ports: &MachinePorts,
+    repository: &Repository,
+    codes: &[ShellCode],
+) -> Result<(), ControllerError> {
+    let namespace = &repository.namespace;
+    let turned_on = codes.iter().position(|code| code.turns_on_extglob);
+    let (without, with) = codes.split_at(turned_on.map_or(codes.len(), |position| position + 1));
+
+    refuse_invalid_codes(ports, namespace, WITHOUT_EXTGLOB, 0, without)?;
+    refuse_invalid_codes(
+        ports,
+        namespace,
+        WITH_EXTGLOB,
+        text_of_code(without).lines().count(),
+        with,
+    )
+}
+
+fn refuse_invalid_codes(
+    ports: &MachinePorts,
+    namespace: &str,
+    options: &str,
+    earlier_lines: usize,
+    codes: &[ShellCode],
+) -> Result<(), ControllerError> {
+    if codes.is_empty() {
+        return Ok(());
+    }
+
+    let mistakes_in = |script: &str, options: &str, texts: Vec<String>, answers: usize| {
+        let program = ["-c", script, "sh", options].map(String::from);
+        let output = ports
+            .reads
+            .read_output_of_shell_program(ReadProgramOutput {
+                arguments: program.into_iter().chain(texts).collect(),
+                environment: Vec::new(),
+            })?;
+        let mistakes = mistakes_printed_by(&output.stdout);
+
+        if output.exit_code == 0 && mistakes.len() == answers {
+            Ok(mistakes)
+        } else {
+            Err(ControllerError::broken_shell())
+        }
+    };
+
+    let empty_lines = vec![String::new(); earlier_lines];
+    let texts = codes.iter().map(|code| code.text.clone());
+    let all = empty_lines.into_iter().chain(texts).collect();
+    let together = mistakes_in(FIRST_MISTAKE_OF_ALL_CODES_TOGETHER, options, all, 1)?;
+
+    let Some(Some(reason)) = together.into_iter().next() else {
+        return Ok(());
+    };
+
+    let each = codes.iter().map(|code| code.written.clone()).collect();
+    let mistakes = mistakes_in(FIRST_MISTAKE_OF_EACH_CODE, options, each, codes.len())?;
+    let first = codes
+        .iter()
+        .zip(mistakes)
+        .find_map(|(code, reason)| Some((code, reason?)));
+
+    let Some((code, reason)) = first else {
+        return Err(ControllerError::invalid_file(format!(
+            "{}: two entries do not work together, {reason}. Run vib render --namespace={namespace} to see this line",
+            source_of(namespace)
+        )));
+    };
+
+    let written = vec![code.written.clone()];
+    let with_extglob = mistakes_in(FIRST_MISTAKE_OF_EACH_CODE, WITH_EXTGLOB, written, 1)?;
+    let is_a_pattern = with_extglob == [None];
+    let hint = if is_a_pattern { ADVICE_FOR_EXTGLOB } else { "" };
+
+    Err(ControllerError::invalid_file(format!(
+        "{}: {reason}{hint}",
+        code.entry
+    )))
+}
+
+enum FilesOfGit {
+    NoRepository,
+    Committed(BTreeSet<String>),
+    Ignored(Vec<String>),
+}
+
+impl FilesOfGit {
+    fn in_the_directory(
+        ports: &MachinePorts,
+        repository: &Repository,
+    ) -> Result<Self, ControllerError> {
+        if repository.address.is_none() {
+            return Ok(Self::NoRepository);
+        }
+
+        let ignored = ports
+            .reads
+            .git_read_skipped_files_in_data_dir(GitReadSkippedFiles {
+                path: repository.namespace.clone(),
+            })
+            .map_err(during(repository))?;
+
+        Ok(ignored.map_or(Self::NoRepository, Self::Ignored))
+    }
+
+    fn in_the_trusted_directory(
+        ports: &MachinePorts,
+        repository: &Repository,
+        allowed_signers: Option<&str>,
+    ) -> Result<(Self, Option<String>), ControllerError> {
+        let git = Self::in_the_directory(ports, repository)?;
+        let newest = match git {
+            Self::NoRepository => None,
+            _ => newest_trusted_commit(ports, repository, allowed_signers)?,
+        };
+
+        Ok((git, newest))
+    }
+
+    fn leaves_out(&self, path: &str) -> bool {
+        match self {
+            Self::NoRepository => false,
+            Self::Committed(files) => !files.contains(path),
+            Self::Ignored(entries) => entries.iter().any(|entry| {
+                path.strip_prefix(entry.as_str())
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+            }),
+        }
+    }
+}
+
+fn inner_repository(path: &str) -> Option<&str> {
+    let is_complete_name = |(start, name): &(usize, &str)| {
+        let rest = &path[start + name.len()..];
+
+        rest.is_empty() || rest.starts_with('/')
+    };
+    let (end, _) = path.match_indices("/.git").find(is_complete_name)?;
+
+    Some(&path[..end])
 }
 
 fn path_in_home_directory(
@@ -346,7 +1695,11 @@ fn lines_of_file(
 ) -> Result<Vec<(&'static str, String)>, ControllerError> {
     let parts: Vec<&str> = file.source.splitn(4, '/').collect();
     let (set, name) = (parts[2], parts[3]);
+    let git = FilesOfGit::in_the_directory(ports, repository)?;
     let state = match read_home_file(ports, &file.path) {
+        _ if git.leaves_out(&parts[1..].join("/")) => {
+            "git ignores this file, so vib does not install it"
+        }
         Err(error) => &with_every_cause(&error),
         Ok(None) => "not installed, run vib sync",
         Ok(Some(present)) if present.content == file.content && present.mode == file.mode => {
@@ -369,12 +1722,10 @@ fn lines_of_file(
     Ok(lines)
 }
 
-fn with_every_cause(error: &dyn Error) -> String {
-    let texts: Vec<String> = successors(Some(error), |error| (*error).source())
-        .map(ToString::to_string)
-        .collect();
+fn in_one_line(text: &str) -> String {
+    let words: Vec<&str> = text.split_whitespace().collect();
 
-    texts.join(": ")
+    words.join(" ")
 }
 
 fn aligned(lines: &[(&str, String)]) -> String {
@@ -461,6 +1812,13 @@ fn refuse_an_unsafe_address(address: &str) -> Result<(), ControllerError> {
     Ok(())
 }
 
+fn address_without_a_secret(repository: &Repository) -> String {
+    let address = repository.address.as_deref();
+    let is_complete = |address: &&str| without_a_secret_path(address) == *address;
+
+    argument(address.filter(is_complete).unwrap_or("ADDRESS"))
+}
+
 fn refuse_a_missing_repository(
     ports: &MachinePorts,
     entry: &Repository,
@@ -471,9 +1829,9 @@ fn refuse_a_missing_repository(
 
     match (resources.map_err(during(entry))?, &entry.address) {
         (Some(_), _) => Ok(()),
-        (None, Some(address)) => Err(ControllerError::missing_repository(
+        (None, Some(_)) => Err(ControllerError::missing_repository(
             &entry.namespace,
-            address,
+            address_without_a_secret(entry),
         )),
         (None, None) => Err(ControllerError::missing_local_repository(&entry.namespace)),
     }
@@ -500,10 +1858,49 @@ fn change_config(
         )));
     }
 
-    let new =
-        with_entry(text, &entry_of(entry)).ok_or_else(ControllerError::unknown_config_form)?;
+    let new = with_entry(text, &entry_of(entry))
+        .and_then(|new| with_skipped_signatures(&new, input.insecure_skip_signature_verify))
+        .ok_or_else(ControllerError::unknown_config_form)?;
 
     change_home_file(CONFIG_FILE, new, known, changes)
+}
+
+fn refuse_missing_keys(
+    ports: &MachinePorts,
+    is_forced: bool,
+    changes: &mut MachineChanges,
+) -> Result<(), ControllerError> {
+    let mut commands = Vec::new();
+
+    if !has_a_list_of_keys(ports) {
+        commands.push(ADD_AN_ALLOWED_SIGNER);
+    }
+
+    let settings = ports.reads.read_output_of_git_program(ReadProgramOutput {
+        arguments: SETTINGS_OF_SIGNATURES.map(String::from).to_vec(),
+        environment: Vec::new(),
+    })?;
+
+    if !has_a_signing_key(&String::from_utf8_lossy(&settings.stdout)) {
+        commands.push(SET_THE_SIGNING_KEY);
+    }
+
+    if commands.is_empty() {
+        return Ok(());
+    }
+
+    let commands = commands.join(" && ");
+
+    if !is_forced {
+        return Err(ControllerError::missing_keys(commands));
+    }
+
+    changes.announce(format!(
+        "error: cannot sign or verify commits yet. Set your SSH key with {commands}"
+    ));
+    changes.fail_after("vib sync needs your SSH key for signatures");
+
+    Ok(())
 }
 
 fn entry_of(repository: &Repository) -> Entry {
@@ -512,122 +1909,6 @@ fn entry_of(repository: &Repository) -> Entry {
         address: repository.address.clone(),
         profile: repository.profile.clone(),
     }
-}
-
-fn refuse_a_second_file(
-    set_of_path: &mut BTreeMap<String, String>,
-    path: &str,
-    set: &str,
-) -> Result<(), ControllerError> {
-    match set_of_path.insert(path.to_string(), set.to_string()) {
-        Some(earlier) => Err(ControllerError::invalid_file(format!(
-            "{set}: ~/{path} is already installed by {earlier}"
-        ))),
-        None => Ok(()),
-    }
-}
-
-fn refuse_invalid_shell_code(
-    ports: &MachinePorts,
-    code_of_repositories: &[(&Repository, Vec<ShellCode>)],
-) -> Result<(), ControllerError> {
-    for (repository, codes) in code_of_repositories {
-        let namespace = &repository.namespace;
-        let turned_on = codes.iter().position(|code| code.turns_on_extglob);
-        let (without, with) =
-            codes.split_at(turned_on.map_or(codes.len(), |position| position + 1));
-
-        refuse_invalid_codes(ports, namespace, WITHOUT_EXTGLOB, 0, without)?;
-        refuse_invalid_codes(
-            ports,
-            namespace,
-            WITH_EXTGLOB,
-            text_of_code(without).lines().count(),
-            with,
-        )?;
-    }
-
-    Ok(())
-}
-
-fn refuse_invalid_codes(
-    ports: &MachinePorts,
-    namespace: &str,
-    options: &str,
-    earlier_lines: usize,
-    codes: &[ShellCode],
-) -> Result<(), ControllerError> {
-    if codes.is_empty() {
-        return Ok(());
-    }
-
-    let mistakes_in = |script: &str, options: &str, texts: Vec<String>, answers: usize| {
-        let program = ["-c", script, "sh", options].map(String::from);
-        let output = ports
-            .reads
-            .read_output_of_shell_program(ReadProgramOutput {
-                arguments: program.into_iter().chain(texts).collect(),
-                environment: Vec::new(),
-            })?;
-        let mistakes = mistakes_printed_by(&output.stdout);
-
-        if output.exit_code == 0 && mistakes.len() == answers {
-            Ok(mistakes)
-        } else {
-            Err(ControllerError::broken_shell())
-        }
-    };
-
-    let empty_lines = vec![String::new(); earlier_lines];
-    let texts = codes.iter().map(|code| code.text.clone());
-    let all = empty_lines.into_iter().chain(texts).collect();
-    let together = mistakes_in(FIRST_MISTAKE_OF_ALL_CODES_TOGETHER, options, all, 1)?;
-
-    let Some(Some(reason)) = together.into_iter().next() else {
-        return Ok(());
-    };
-
-    let each = codes.iter().map(|code| code.written.clone()).collect();
-    let mistakes = mistakes_in(FIRST_MISTAKE_OF_EACH_CODE, options, each, codes.len())?;
-    let first = codes
-        .iter()
-        .zip(mistakes)
-        .find_map(|(code, reason)| Some((code, reason?)));
-
-    let Some((code, reason)) = first else {
-        return Err(ControllerError::invalid_file(format!(
-            "{}: two entries do not work together, {reason}. Run vib render --namespace={namespace} to see this line",
-            source_of(namespace)
-        )));
-    };
-
-    let written = vec![code.written.clone()];
-    let with_extglob = mistakes_in(FIRST_MISTAKE_OF_EACH_CODE, WITH_EXTGLOB, written, 1)?;
-    let is_a_pattern = with_extglob == [None];
-    let hint = if is_a_pattern { ADVICE_FOR_EXTGLOB } else { "" };
-
-    Err(ControllerError::invalid_file(format!(
-        "{}: {reason}{hint}",
-        code.entry
-    )))
-}
-
-fn refuse_a_file_below_a_file(
-    set_of_path: &BTreeMap<String, String>,
-) -> Result<(), ControllerError> {
-    for (path, set) in set_of_path {
-        for (end, _) in path.match_indices('/') {
-            let parent = &path[..end];
-
-            if let Some(other) = set_of_path.get(parent) {
-                return Err(ControllerError::invalid_file(format!(
-                    "{set}: cannot install ~/{path}, because {other} installs a file at ~/{parent}"
-                )));
-            }
-        }
-    }
-
-    Ok(())
 }
 
 fn owner_of_files(repository: &Repository) -> String {
@@ -756,64 +2037,246 @@ fn during(repository: &Repository) -> impl Fn(Cause) -> Cause + '_ {
     }
 }
 
-fn store_of(ports: &MachinePorts, repository: &Repository) -> Result<Store, ControllerError> {
+fn store_of(
+    ports: &MachinePorts,
+    repository: &Repository,
+    source: Source,
+) -> Result<Store, ControllerError> {
     let namespace = &repository.namespace;
-    let documents = ports
-        .reads
-        .read_typed_documents_in_data_dir(ReadTypedDocuments {
-            path: format!("{namespace}/resources"),
-        })
-        .map_err(during(repository))?;
+    let path = format!("{namespace}/{RESOURCES}");
+    let documents = match source {
+        Source::Directory => ports
+            .reads
+            .read_typed_documents_in_data_dir(ReadTypedDocuments { path }),
+        Source::Applied(applied) => {
+            let is_replaced = |file: &NamedFile| applied.iter().any(|new| new.path == file.path);
+            let mut files = resource_files(ports, repository)?;
+            files.retain(|file| !is_replaced(file));
+            files.extend(applied.iter().map(|new| NamedFile {
+                path: new.path.clone(),
+                mode: MODE_OF_NEW_FILES,
+                content: new.resource.text.clone().into_bytes(),
+            }));
 
-    Store::of(namespace, documents)
+            for file in &mut files {
+                file.path = format!("{path}/{}", file.path);
+            }
+
+            ports.reads.read_typed_documents_of(files)
+        }
+        Source::Commit(commit) => {
+            let files = files_below(&commit.files, RESOURCES)
+                .into_iter()
+                .map(|file| NamedFile {
+                    path: format!("{path}/{}", file.path),
+                    ..file
+                });
+
+            ports.reads.read_typed_documents_of(files.collect())
+        }
+    };
+
+    Store::of(namespace, documents.map_err(during(repository))?)
+}
+
+fn files_below(files: &BTreeMap<String, CommittedFile>, directory: &str) -> Vec<NamedFile> {
+    files
+        .iter()
+        .filter_map(|(path, file)| {
+            let path = path.strip_prefix(directory)?.strip_prefix('/')?;
+
+            Some(NamedFile {
+                path: path.to_string(),
+                mode: if file.executable {
+                    MODE_OF_EXECUTABLE_FILES
+                } else {
+                    MODE_OF_NEW_FILES
+                },
+                content: file.content.clone(),
+            })
+        })
+        .collect()
+}
+
+struct FoundFiles {
+    files: Vec<(String, InstalledFile)>,
+    infos: Vec<String>,
+    mistakes: Vec<String>,
+}
+
+fn infos_about(
+    left_out: &BTreeSet<String>,
+    directory: &str,
+    target: &str,
+    rest: &str,
+) -> BTreeSet<String> {
+    let paths: Vec<String> = left_out.iter().map(|path| format!("/{path}")).collect();
+    let inner_repositories: BTreeSet<&str> = paths
+        .iter()
+        .filter_map(|path| inner_repository(path))
+        .collect();
+    let info_about = |path: &String| {
+        let inner = inner_repositories
+            .iter()
+            .find(|inner| path.starts_with(&format!("{inner}/")));
+
+        match inner {
+            Some(inner) => {
+                format!("info: {directory}{inner} is another git repository, so vib {rest}")
+            }
+            None => format!(
+                "info: git ignores {directory}{path}, so vib does not install ~/{target}{}",
+                path.trim_start_matches('/')
+            ),
+        }
+    };
+
+    paths.iter().map(info_about).collect()
 }
 
 fn files_of(
     ports: &MachinePorts,
     repository: &Repository,
     store: &Store,
-) -> Result<Vec<(String, InstalledFile)>, ControllerError> {
+    source: Source,
+    git: &FilesOfGit,
+) -> Result<FoundFiles, ControllerError> {
     let namespace = &repository.namespace;
-    let files_in = |directory: &str| {
-        let path = directory.to_string();
-        let files = ports.reads.read_files_in_data_dir(ReadFiles { path });
+    let is_shared = !matches!(git, FilesOfGit::NoRepository);
+    let files_in = |directory: &str| -> Result<(Vec<NamedFile>, BTreeSet<String>), Cause> {
+        let path = format!("{namespace}/{directory}");
+        let present = ports.reads.read_files_in_data_dir(ReadFiles { path });
+        let present = present.map_err(during(repository))?.unwrap_or_default();
+        let (left_out, present): (Vec<NamedFile>, Vec<NamedFile>) =
+            present.into_iter().partition(|file| {
+                let path = format!("{directory}/{}", file.path);
 
-        files
-            .map(Option::unwrap_or_default)
-            .map_err(during(repository))
+                inner_repository(&path).is_some() || git.leaves_out(&path)
+            });
+        let files = match source {
+            Source::Applied(_) | Source::Directory => present,
+            Source::Commit(commit) => files_below(&commit.files, directory),
+        };
+        let mut left_out: BTreeSet<String> = left_out.into_iter().map(|file| file.path).collect();
+
+        for file in &files {
+            left_out.remove(&file.path);
+        }
+
+        Ok((files, left_out))
     };
-    let mut found = Vec::new();
+
+    if is_shared {
+        refuse_a_mistake_for_other_machines(store, namespace, &files_in)?;
+    }
+
+    let mut found = FoundFiles {
+        files: Vec::new(),
+        infos: Vec::new(),
+        mistakes: Vec::new(),
+    };
+    let rest_of_an_inner_repository = if is_shared {
+        format!("installs only the files that {namespace} tracks")
+    } else {
+        "does not install its directory .git".to_string()
+    };
 
     for document in store.sets_of_profile(&repository.profile)? {
-        let installed = match &document.document {
+        let (directory, left_out, target, installed) = match &document.document {
             Resource::FileSet(set) => {
-                let directory = format!("{namespace}/files/{}", set.metadata.name);
+                let directory = format!("files/{}", set.metadata.name);
+                let (files, left_out) = files_in(&directory)?;
+                let copies = copies_of(set, &format!("{namespace}/{directory}"), &files);
 
-                copies_of(set, &directory, &files_in(&directory)?)
+                (directory, left_out, "", copies)
             }
             Resource::ScriptSet(set) => {
-                let directory = format!("{namespace}/scripts/{}", set.metadata.name);
+                let directory = format!("scripts/{}", set.metadata.name);
                 refuse_a_hidden_system_command(ports, set, &document.path)?;
+                let (files, left_out) = files_in(&directory)?;
+                let path = format!("{namespace}/{directory}");
+                let scripts = scripts_of(set, &path, &files);
+                let mistake = script_without_a_description(set, &path, &files);
+                found
+                    .mistakes
+                    .extend(mistake.map(|mistake| format!("{}: {mistake}", document.path)));
 
-                scripts_of(set, &directory, &files_in(&directory)?)
+                (directory, left_out, DIRECTORY_OF_SCRIPTS, scripts)
             }
             Resource::DocSet(_)
             | Resource::ExpressionSet(_)
             | Resource::Profile(_)
             | Resource::Resolver(_) => continue,
-        }
-        .map_err(|mistake| {
+        };
+        let installed = installed.map_err(|mistake| {
             ControllerError::invalid_file(format!("{}: {mistake}", document.path))
         })?;
 
-        found.extend(
+        found.files.extend(
             installed
                 .into_iter()
                 .map(|file| (document.path.clone(), file)),
         );
+        found.infos.extend(infos_about(
+            &left_out,
+            &format!("{namespace}/{directory}"),
+            target,
+            &rest_of_an_inner_repository,
+        ));
     }
 
     Ok(found)
+}
+
+fn refuse_a_mistake_for_other_machines(
+    store: &Store,
+    namespace: &str,
+    files_in: &impl Fn(&str) -> Result<(Vec<NamedFile>, BTreeSet<String>), Cause>,
+) -> Result<(), ControllerError> {
+    let texts: Vec<(&String, ResourceText)> = store
+        .texts()
+        .iter()
+        .map(|(path, text)| (path, read(text)))
+        .collect();
+    let written: Vec<WrittenResource> = texts
+        .iter()
+        .flat_map(|(path, text)| resources_written_in(path, &text.resources))
+        .collect();
+
+    for (path, text) in &texts {
+        let mut mistakes = unknown_names(&text.resources, &written);
+
+        for mut set in sets_with_files_in(&text.resources) {
+            let (files, ignored) = files_in(&set.directory)?;
+            let committed: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+            let every_file: Vec<&str> = committed
+                .iter()
+                .copied()
+                .chain(ignored.iter().map(String::as_str))
+                .collect();
+            set.directory = format!("{namespace}/{}", set.directory);
+            let not_from_git = set.mistakes(&every_file);
+
+            mistakes.extend(set.mistakes(&committed).into_iter().map(|mut mistake| {
+                if !not_from_git.contains(&mistake) {
+                    mistake.message.push_str(", because git ignores it");
+                }
+
+                mistake
+            }));
+        }
+
+        mistakes.sort_by_key(|mistake| (mistake.line, mistake.column));
+
+        if let Some(mistake) = mistakes.first() {
+            return Err(ControllerError::invalid_file(format!(
+                "{path}:{}:{}: {}",
+                mistake.line, mistake.column, mistake.message
+            )));
+        }
+    }
+
+    Ok(())
 }
 
 fn refuse_a_hidden_system_command(
@@ -858,27 +2321,33 @@ fn refuse_a_hidden_system_command(
     Err(ControllerError::invalid_file(format!("{path}: script \"{hidden}\" would hide the system command {hidden}, rename it or add replacesSystemCommand: true")))
 }
 
+fn script_without_a_description(
+    set: &ScriptSet,
+    directory: &str,
+    files: &[NamedFile],
+) -> Option<String> {
+    let is_listed = |file: &&NamedFile| {
+        set.spec
+            .scripts
+            .iter()
+            .any(|script| script.name == file.path)
+    };
+    let file = &files.iter().find(|file| !is_listed(file))?.path;
+
+    Some(format!("missing script \"{file}\", add its name and description or move {directory}/{file} to another directory"))
+}
+
 fn scripts_of(
     set: &ScriptSet,
     directory: &str,
     files: &[NamedFile],
 ) -> Result<Vec<InstalledFile>, String> {
-    let listed: BTreeSet<&str> = set
-        .spec
-        .scripts
-        .iter()
-        .map(|script| script.name.as_str())
-        .collect();
+    let scripts = set.spec.scripts.iter();
+    let listed: BTreeSet<&str> = scripts.map(|script| script.name.as_str()).collect();
     let present: BTreeSet<&str> = files.iter().map(|file| file.path.as_str()).collect();
 
     if let Some(missing) = listed.difference(&present).next() {
         return Err(format!("cannot find the script {directory}/{missing}"));
-    }
-
-    if let Some(unlisted) = present.difference(&listed).next() {
-        return Err(format!(
-            "missing script \"{unlisted}\", add its name and description or delete {directory}/{unlisted}"
-        ));
     }
 
     let origin = Origin {
@@ -888,6 +2357,7 @@ fn scripts_of(
 
     files
         .iter()
+        .filter(|file| listed.contains(file.path.as_str()))
         .map(|file| installed_script(source(file), &origin))
         .collect()
 }
@@ -911,4 +2381,36 @@ fn copies_of(
         .iter()
         .map(|file| installed_file(source(file), &origin, writable))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_files_below_the_directory_keep_their_name_and_their_mode() {
+        let file = |executable: bool, content: &str| CommittedFile {
+            executable,
+            content: content.as_bytes().to_vec(),
+        };
+        let files = BTreeMap::from([
+            ("files/tools/.config/conf".to_string(), file(false, "a")),
+            ("files/tools/run".to_string(), file(true, "b")),
+            ("files/tools-of-another-set/x".to_string(), file(false, "c")),
+            ("scripts/files/tools/x".to_string(), file(false, "d")),
+        ]);
+        let found: Vec<(String, u32, Vec<u8>)> = files_below(&files, "files/tools")
+            .into_iter()
+            .map(|file| (file.path, file.mode, file.content))
+            .collect();
+
+        assert_eq!(
+            found,
+            [
+                (".config/conf".to_string(), 0o644, b"a".to_vec()),
+                ("run".to_string(), 0o755, b"b".to_vec()),
+            ]
+        );
+        assert!(files_below(&files, "docs").is_empty());
+    }
 }

@@ -24,7 +24,6 @@ cat > .config/vib/config.yaml <<'EOF'
 defaultNamespace: private
 repositories:
   - namespace: private
-    address: git@github.com:you/your-setup.git
     profile: laptop
 EOF
 cat > code/setup/resources/profile.yaml <<'EOF'
@@ -33,6 +32,7 @@ kind: Profile
 metadata:
   name: laptop
 spec:
+  push: false
   refs:
     - name: common
     - name: tools
@@ -212,7 +212,6 @@ fn sync_and_diff_change_only_the_repository_of_the_variable_vib_namespace() {
 mkdir -p .local/share/vib/team-a/resources .local/share/vib/team-a/files/editor
 cat >> .config/vib/config.yaml <<'EOF'
   - namespace: team-a
-    address: git@github.com:team/setup.git
     profile: linux
 EOF
 cat > .local/share/vib/team-a/resources/all.yaml <<'EOF'
@@ -221,6 +220,7 @@ kind: Profile
 metadata:
   name: linux
 spec:
+  push: false
   refs:
     - name: editor
 ---

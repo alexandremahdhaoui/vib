@@ -16,7 +16,9 @@
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Query {
+    pub all_namespaces: bool,
     pub default_namespace: String,
+    pub force: bool,
     pub kind: String,
     pub names: Vec<String>,
     pub namespace: String,

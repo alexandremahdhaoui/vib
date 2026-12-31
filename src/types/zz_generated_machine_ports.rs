@@ -17,13 +17,15 @@
 use std::path::PathBuf;
 
 use crate::types::run::{
-    Change, RemoveOtherManagedFiles, RemoveOtherManagedFilesChange, WriteFile, WriteFileChange,
-    WriteManagedFile, WriteManagedFileChange,
+    Change, GitMoveBranch, GitMoveBranchChange, GitPush, GitPushChange, RemoveOtherManagedFiles,
+    RemoveOtherManagedFilesChange, WriteFile, WriteFileChange, WriteManagedFile,
+    WriteManagedFileChange,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MachineSettings {
     pub data_dir: PathBuf,
+    pub git_program: PathBuf,
     pub home_dir: PathBuf,
     pub shell_program: PathBuf,
 }
@@ -50,12 +52,53 @@ impl MachineChanges {
         self.changes.push(Change::Announcement(text.into()));
     }
 
+    pub fn fail_after(&mut self, text: impl Into<String>) {
+        self.changes.push(Change::FailAfter(text.into()));
+    }
+
+    pub fn force(&mut self, is_forced: bool) {
+        self.changes.push(Change::Force(is_forced));
+    }
+
+    pub fn leave_files_of(&mut self, owner: impl Into<String>, hint: impl Into<String>) {
+        self.changes.push(Change::LeaveFilesOf {
+            owner: owner.into(),
+            hint: hint.into(),
+        });
+    }
+
+    pub fn git_move_branch_in_data_dir(&mut self, request: GitMoveBranch) {
+        let change = GitMoveBranchChange {
+            directory: self.settings.data_dir.clone(),
+            program: self.settings.git_program.clone(),
+            request,
+        };
+        self.changes.push(Change::GitMoveBranch(change));
+    }
+
+    pub fn git_push_in_data_dir(&mut self, request: GitPush) {
+        let change = GitPushChange {
+            directory: self.settings.data_dir.clone(),
+            program: self.settings.git_program.clone(),
+            request,
+        };
+        self.changes.push(Change::GitPush(change));
+    }
+
     pub fn remove_other_managed_files_in_home_dir(&mut self, request: RemoveOtherManagedFiles) {
         let change = RemoveOtherManagedFilesChange {
             directory: self.settings.home_dir.clone(),
             request,
         };
         self.changes.push(Change::RemoveOtherManagedFiles(change));
+    }
+
+    pub fn write_file_in_data_dir(&mut self, request: WriteFile) {
+        let change = WriteFileChange {
+            directory: self.settings.data_dir.clone(),
+            request,
+        };
+        self.changes.push(Change::WriteFile(change));
     }
 
     pub fn write_file_in_home_dir(&mut self, request: WriteFile) {

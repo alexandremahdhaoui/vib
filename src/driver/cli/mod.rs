@@ -132,13 +132,19 @@ impl GetDriver {
 
         let is_one_item = input.names.len() == 1;
 
+        let mut failures = crate::types::failures::Failures::default();
+
         let answer = self
             .controller
-            .get(input)
+            .get(input, &mut failures)
             .map_err(|error| self.screen.error(None, &error))?;
 
         let data = if is_one_item {
             let [only] = <[_; 1]>::try_from(answer).map_err(|others| {
+                if others.is_empty() && !failures.texts().is_empty() {
+                    return self.screen.failure(failures.texts());
+                }
+
                 let mistake = std::io::Error::other(format!(
                     "one value in names selects one item, and the answer holds {}",
                     others.len()
@@ -158,6 +164,10 @@ impl GetDriver {
             .map_err(|error| self.screen.error(None, &error))?;
 
         self.screen.print_formatted(&text)?;
+
+        if !failures.texts().is_empty() {
+            return Err(self.screen.failure(failures.texts()));
+        }
 
         Ok(0)
     }
@@ -185,9 +195,11 @@ impl GrepDriver {
     pub fn run(&self, input: crate::types::search::Search) -> Result<i32, DriverError> {
         self.screen.warn(self.state.warning());
 
+        let mut failures = crate::types::failures::Failures::default();
+
         let answer = self
             .controller
-            .grep(input)
+            .grep(input, &mut failures)
             .map_err(|error| self.screen.error(None, &error))?;
 
         let mut lines = String::new();
@@ -197,6 +209,10 @@ impl GrepDriver {
         }
 
         self.screen.print(lines)?;
+
+        if !failures.texts().is_empty() {
+            return Err(self.screen.failure(failures.texts()));
+        }
 
         Ok(0)
     }
@@ -224,12 +240,18 @@ impl RenderDriver {
     pub fn run(&self, input: crate::types::selection::Selection) -> Result<i32, DriverError> {
         self.screen.warn(self.state.warning());
 
+        let mut failures = crate::types::failures::Failures::default();
+
         let answer = self
             .controller
-            .render(input)
+            .render(input, &mut failures)
             .map_err(|error| self.screen.error(None, &error))?;
 
         self.screen.print(format_args!("{}", answer.text))?;
+
+        if !failures.texts().is_empty() {
+            return Err(self.screen.failure(failures.texts()));
+        }
 
         Ok(0)
     }

@@ -29,6 +29,7 @@ kind: Profile
 metadata:
   name: laptop
 spec:
+  push: false
   refs:
     - name: git
 ---

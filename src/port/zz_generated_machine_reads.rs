@@ -16,14 +16,28 @@
 
 use crate::port::failure::Cause;
 use crate::types::run::{
-    FileContent, NamedFile, ProgramOutput, ReadFile, ReadFiles, ReadProgramOutput,
-    ReadTypedDocuments, TypedDocument,
+    BuiltCommit, Fetched, FileContent, GitBuildCommit, GitBuildMerge, GitFetch, GitReadBranch,
+    GitReadSkippedFiles, GitVerifyCommit, NamedFile, ProgramOutput, ReadFile, ReadFiles,
+    ReadProgramOutput, ReadTypedDocuments, TypedDocument, Verified,
 };
 
 #[cfg_attr(test, mockall::automock)]
 pub trait MachineReads: Send + Sync {
+    fn git_build_commit_in_data_dir(&self, request: GitBuildCommit) -> Result<BuiltCommit, Cause>;
+    fn git_build_merge_in_data_dir(&self, request: GitBuildMerge) -> Result<BuiltCommit, Cause>;
+    fn git_fetch_in_data_dir(&self, request: GitFetch) -> Result<Fetched, Cause>;
+    fn git_read_branch_in_data_dir(&self, request: GitReadBranch) -> Result<String, Cause>;
+    fn git_read_skipped_files_in_data_dir(
+        &self,
+        request: GitReadSkippedFiles,
+    ) -> Result<Option<Vec<String>>, Cause>;
+    fn git_verify_commit_in_data_dir(&self, request: GitVerifyCommit) -> Result<Verified, Cause>;
     fn read_file_in_home_dir(&self, request: ReadFile) -> Result<Option<FileContent>, Cause>;
     fn read_files_in_data_dir(&self, request: ReadFiles) -> Result<Option<Vec<NamedFile>>, Cause>;
+    fn read_output_of_git_program(
+        &self,
+        request: ReadProgramOutput,
+    ) -> Result<ProgramOutput, Cause>;
     fn read_output_of_shell_program(
         &self,
         request: ReadProgramOutput,
@@ -31,5 +45,9 @@ pub trait MachineReads: Send + Sync {
     fn read_typed_documents_in_data_dir(
         &self,
         request: ReadTypedDocuments,
+    ) -> Result<Vec<TypedDocument<crate::types::resource::Resource>>, Cause>;
+    fn read_typed_documents_of(
+        &self,
+        files: Vec<NamedFile>,
     ) -> Result<Vec<TypedDocument<crate::types::resource::Resource>>, Cause>;
 }

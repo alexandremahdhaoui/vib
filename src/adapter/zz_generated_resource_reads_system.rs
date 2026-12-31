@@ -98,4 +98,11 @@ impl ResourceReads for ResourceReadsSystem {
             |request| read_typed_documents::read(&self.settings.data_dir, "Resource", request),
         )
     }
+
+    fn read_typed_documents_of(
+        &self,
+        files: Vec<NamedFile>,
+    ) -> Result<Vec<TypedDocument<crate::types::resource::Resource>>, Cause> {
+        read_typed_documents::read_files("Resource", files)
+    }
 }

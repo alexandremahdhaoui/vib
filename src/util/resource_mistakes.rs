@@ -162,7 +162,7 @@ impl SetWithFiles<'_> {
             .iter()
             .filter(|file| scripts.iter().all(|script| script.value != **file))
             .map(|file| {
-                let message = format!("missing script \"{file}\", add its name and description or delete {directory}/{file}");
+                let message = format!("missing script \"{file}\", add its name and description or move {directory}/{file} to another directory");
 
                 mistake_at(self.name, "missing-script", message)
             });
@@ -180,7 +180,9 @@ pub fn may_define_a_name_of(resources: &[Resource], text: &str) -> bool {
 
     may_write_a_name_with_escapes
         || resources.iter().any(|resource| {
-            let Resource { kind, name, spec } = resource;
+            let Resource {
+                kind, name, spec, ..
+            } = resource;
             let kind = if kind.ends_with("Set") { "Set" } else { kind };
 
             name.iter().any(|name| defines(kind, name))
@@ -271,6 +273,7 @@ pub fn mistakes_in(resources: &[Resource]) -> Vec<Mistake> {
         .flat_map(|resource| {
             let mut found = mistakes_of(&resource.spec);
             found.extend(reserved_name(resource));
+            found.extend(resource.namespace.iter().map(written_namespace));
 
             found
         })
@@ -383,6 +386,15 @@ fn reserved_name(resource: &Resource) -> Option<Mistake> {
 
         mistake_at(name, "reserved-name", message)
     })
+}
+
+fn written_namespace(namespace: &Word) -> Mistake {
+    let message = format!(
+        "cannot use namespace \"{}\" here: remove \"namespace\", because a resource always belongs to the repository of its file",
+        namespace.value
+    );
+
+    mistake_at(namespace, "other-namespace", message)
 }
 
 fn mistakes_of(spec: &Spec) -> Vec<Mistake> {
@@ -868,6 +880,10 @@ mod tests {
             (
                 "kind: ExpressionSet\nspec:\n  resolverRef:\n    name: fish\n    namespace: team\n".to_string(),
                 "5:16-20 other-namespace: cannot use namespace \"team\" here: remove \"namespace\" to use a resource of this repository",
+            ),
+            (
+                "kind: DocSet\nmetadata:\n  name: notes\n  namespace: team\n".to_string(),
+                "4:14-18 other-namespace: cannot use namespace \"team\" here: remove \"namespace\", because a resource always belongs to the repository of its file",
             ),
         ] {
             assert_eq!(places_and_messages(&text), [want], "{text}");

@@ -38,6 +38,30 @@ impl Home {
             .expect("cp starts");
         assert!(copied.success(), "the test copies the examples");
 
+        let created = Command::new("git")
+            .args(["init", "--quiet", "--bare", "--initial-branch=main"])
+            .arg(home.join("server/you/your-setup.git"))
+            .status()
+            .expect("git starts");
+        assert!(created.success(), "the test creates the remote repository");
+
+        std::fs::create_dir(home.join(".ssh")).expect("the home directory is empty");
+        let created = Command::new("ssh-keygen")
+            .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+            .arg(home.join(".ssh/id_ed25519"))
+            .status()
+            .expect("ssh-keygen starts");
+        assert!(created.success(), "the test creates an SSH key");
+
+        std::fs::write(
+            home.join(".gitconfig"),
+            format!(
+                "[user]\n\tname = you\n\temail = you@example.com\n[ssh]\n\tvariant = simple\n[core]\n\tsshCommand = \"sh -c 'cd {} && eval \\\"$2\\\"' ssh\"\n",
+                home.join("server").display()
+            ),
+        )
+        .expect("the test writes the config file of git");
+
         Self(home)
     }
 }
@@ -86,6 +110,23 @@ fn examples(document: &str) -> Vec<Example> {
     examples
 }
 
+fn with_placeholders(printed: &str) -> String {
+    let start = "The newest commit in the clone is ";
+    let Some((before, line)) = printed.split_once(start) else {
+        return printed.to_string();
+    };
+    let (commit, after) = line.split_once('\n').expect("the line ends");
+    let words: Vec<&str> = commit.split(' ').collect();
+
+    assert!(
+        matches!(words[..], [hash, "from", date, "with", "the", "key", key]
+            if hash.len() == 40 && date.len() == 10 && key.starts_with("SHA256:")),
+        "{commit}"
+    );
+
+    format!("{before}{start}HASH from DATE with the key KEY\n{after}")
+}
+
 #[test]
 fn every_command_of_the_readme_runs_and_prints_the_shown_output() {
     let home = Home::new();
@@ -122,7 +163,7 @@ fn every_command_of_the_readme_runs_and_prints_the_shown_output() {
         let home_directory = home.0.to_str().expect("the home directory is UTF-8");
 
         assert_eq!(
-            printed.replace(home_directory, "/home/you"),
+            with_placeholders(&printed.replace(home_directory, "/home/you")),
             example.output,
             "{}",
             example.script

@@ -40,8 +40,8 @@ impl ControllerError {
     pub fn error_type(&self) -> &'static str {
         match self.0 {
             Reason::Refused { error_type, .. } => error_type,
-            Reason::Port(_) => "internalError",
-            Reason::Unavailable { .. } => "unavailable",
+            Reason::Port(_) => "internalServerError",
+            Reason::Unavailable { .. } => "serviceUnavailable",
         }
     }
 
@@ -59,10 +59,35 @@ impl ControllerError {
         })
     }
 
+    pub fn broken_file(mistake: impl std::fmt::Display, command: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            error_type: "brokenFile",
+            message: format!("cannot use every resource file, {} Repair the mistake, or go on without the broken files with {} --force", escaped(&mistake), escaped(&command)),
+        })
+    }
+
+    pub fn broken_repository(
+        namespace: impl std::fmt::Display,
+        mistake: impl std::fmt::Display,
+        command: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            error_type: "brokenRepository",
+            message: format!("cannot use the repository {}, {} Repair the mistake, or go on without this repository with {} --force", escaped(&namespace), escaped(&mistake), escaped(&command)),
+        })
+    }
+
     pub fn broken_shell() -> Self {
         Self(Reason::Refused {
             error_type: "brokenShell",
             message: "cannot find out which system commands exist, set shellProgram to a shell such as sh".to_string(),
+        })
+    }
+
+    pub fn file_in_git_lfs(path: impl std::fmt::Display, commit: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            error_type: "fileInGitLfs",
+            message: format!("cannot commit or push {} in commit {}, because Git LFS uploads the content of this file and vib cannot search it. Add the file without Git LFS, or keep it outside of the repository", escaped(&path), escaped(&commit)),
         })
     }
 
@@ -111,10 +136,62 @@ impl ControllerError {
         })
     }
 
+    pub fn key_store(path: impl std::fmt::Display, commit: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            error_type: "keyStore",
+            message: format!("cannot commit or push {} in commit {}, because this type of file contains keys and does not belong in the repository. Keep the file outside of the repository", escaped(&path), escaped(&commit)),
+        })
+    }
+
+    pub fn linked_allowed_signers(
+        repository: impl std::fmt::Display,
+        command: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            error_type: "linkedAllowedSigners",
+            message: format!("cannot use ~/.config/vib/allowed_signers, because it leads into the repository {}. Everybody who can push to this repository could then add a key. Read the list first:\n  cat ~/.config/vib/allowed_signers\nReplace the link with a copy with this command:\n  {}\nIf you do not know a key, remove its line from the copy before you run vib again", escaped(&repository), escaped(&command)),
+        })
+    }
+
     pub fn local_repository_with_address() -> Self {
         Self(Reason::Refused {
             error_type: "localRepositoryWithAddress",
             message: "cannot use --repository and --local-only together, use --local-only only for a repository that exists only on this computer".to_string(),
+        })
+    }
+
+    pub fn merge_failed(
+        namespace: impl std::fmt::Display,
+        reason: impl std::fmt::Display,
+        commit: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            error_type: "mergeFailed",
+            message: format!("cannot merge the changes of another machine into {}, {}. Commit your changes and merge {} with git in ~/.local/share/vib/{}, then run vib sync again", escaped(&namespace), escaped(&reason), escaped(&commit), escaped(&namespace)),
+        })
+    }
+
+    pub fn missing_allowed_signers() -> Self {
+        Self(Reason::Refused {
+            error_type: "missingAllowedSigners",
+            message: "cannot verify signatures without the file ~/.config/vib/allowed_signers, it lists the SSH keys that may sign commits. Add your key with echo \"you@example.com $(cat ~/.ssh/id_ed25519.pub)\" >> ~/.config/vib/allowed_signers".to_string(),
+        })
+    }
+
+    pub fn missing_branch(
+        namespace: impl std::fmt::Display,
+        branch: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            error_type: "missingBranch",
+            message: format!("cannot sync {}, somebody deleted or renamed branch {} on the server. Ask why before you push it again, because a push brings back every commit of this machine, also a removed password", escaped(&namespace), escaped(&branch)),
+        })
+    }
+
+    pub fn missing_commit(namespace: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            error_type: "missingCommit",
+            message: format!("missing commit, use vib restore COMMIT. Run git -C ~/.local/share/vib/{} log --oneline to see your commits", escaped(&namespace)),
         })
     }
 
@@ -129,6 +206,13 @@ impl ControllerError {
         Self(Reason::Refused {
             error_type: "missingFlags",
             message: format!("missing {}, use vib setup --namespace=NAMESPACE --repository=ADDRESS --profile=PROFILE. If the repository exists only on this computer, use --local-only instead of --repository", escaped(&flags)),
+        })
+    }
+
+    pub fn missing_keys(commands: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            error_type: "missingKeys",
+            message: format!("cannot sign or verify commits yet. Set your SSH key with this command:\n  {}\nThe last choice is vib setup with --insecure-skip-signature-verify. vib then installs scripts of everybody who can push to your repository", escaped(&commands)),
         })
     }
 
@@ -181,6 +265,37 @@ impl ControllerError {
         })
     }
 
+    pub fn mistake_in_old_commit(
+        commit: impl std::fmt::Display,
+        mistake: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            error_type: "mistakeInOldCommit",
+            message: format!(
+                "cannot use the content of commit {}, {}",
+                escaped(&commit),
+                escaped(&mistake)
+            ),
+        })
+    }
+
+    pub fn mistake_of_another_machine(mistake: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            error_type: "mistakeOfAnotherMachine",
+            message: format!(
+                "cannot take the changes of another machine, {}",
+                escaped(&mistake)
+            ),
+        })
+    }
+
+    pub fn name_in_every_namespace() -> Self {
+        Self(Reason::Refused {
+            error_type: "nameInEveryNamespace",
+            message: "cannot use a name with --all-namespaces, use --namespace".to_string(),
+        })
+    }
+
     pub fn name_of_every_kind() -> Self {
         Self(Reason::Refused {
             error_type: "nameOfEveryKind",
@@ -224,6 +339,13 @@ impl ControllerError {
         })
     }
 
+    pub fn repository_with_allowed_signers(repository: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            error_type: "repositoryWithAllowedSigners",
+            message: format!("cannot use the repository in {}, because it contains ~/.config/vib/allowed_signers. Everybody who can push to this repository could then add a key. Move the repository to another directory", escaped(&repository)),
+        })
+    }
+
     pub fn resource_not_found(
         kind: impl std::fmt::Display,
         name: impl std::fmt::Display,
@@ -242,10 +364,96 @@ impl ControllerError {
         })
     }
 
+    pub fn resource_with_neighbors(
+        kind: impl std::fmt::Display,
+        name: impl std::fmt::Display,
+        path: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            error_type: "resourceWithNeighbors",
+            message: format!("cannot replace the {} \"{}\", because {} contains other resources too. Change it with vib edit {}", escaped(&kind), escaped(&name), escaped(&path), escaped(&name)),
+        })
+    }
+
+    pub fn restore_without_address(namespace: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            error_type: "restoreWithoutAddress",
+            message: format!("cannot restore {}, because it has no address in the config file and vib uses git only for a repository with an address", escaped(&namespace)),
+        })
+    }
+
+    pub fn rewritten_history(
+        namespace: impl std::fmt::Display,
+        branch: impl std::fmt::Display,
+        commit: impl std::fmt::Display,
+        count: impl std::fmt::Display,
+        address: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            error_type: "rewrittenHistory",
+            message: format!("cannot sync {}, the server has a new history of branch {}. The newest commit on the server is now {}. Ask the owner of the repository first whether this change is right.\nThe number of commits that only this machine has is {}. Keep them with this command:\n  mv ~/.local/share/vib/{} ~/.local/share/vib/{}-old\nThen clone the repository again with this command:\n  git clone {} ~/.local/share/vib/{}\nThen run vib sync, and copy your own changes from the old directory", escaped(&namespace), escaped(&branch), escaped(&commit), escaped(&count), escaped(&namespace), escaped(&namespace), escaped(&address), escaped(&namespace)),
+        })
+    }
+
+    pub fn secret_in_changes(
+        namespace: impl std::fmt::Display,
+        places: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            error_type: "secretInChanges",
+            message: format!("cannot commit {}, betterleaks found a possible secret in {}. Move the secret to a file outside of the repository. If it is no secret, add the comment betterleaks:allow to the line, or add the SHA-256 hash of the text to {}/.betterleaksignore", escaped(&namespace), escaped(&places), escaped(&namespace)),
+        })
+    }
+
+    pub fn secret_in_old_commit(
+        namespace: impl std::fmt::Display,
+        places: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            error_type: "secretInOldCommit",
+            message: format!("cannot push {}, betterleaks found a possible secret in {}. Take the secret out of this commit before you run vib sync again, because a push sends every commit", escaped(&namespace), escaped(&places)),
+        })
+    }
+
+    pub fn secret_in_restored_content(
+        commit: impl std::fmt::Display,
+        places: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            error_type: "secretInRestoredContent",
+            message: format!("cannot restore {}, betterleaks found a possible secret in {}. Restore only the files without it, for example with vib restore COMMIT PATH", escaped(&commit), escaped(&places)),
+        })
+    }
+
+    pub fn secret_in_the_branch(
+        namespace: impl std::fmt::Display,
+        rule: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            error_type: "secretInTheBranch",
+            message: format!("cannot push {}, betterleaks found a possible secret in the name of its branch by the rule {}. Rename the branch in ~/.local/share/vib/{} with git branch -m NEW_NAME", escaped(&namespace), escaped(&rule), escaped(&namespace)),
+        })
+    }
+
     pub fn unknown_config_form() -> Self {
         Self(Reason::Refused {
             error_type: "unknownConfigForm",
             message: "cannot add the repository to ~/.config/vib/config.yaml, write each repository as a list entry with namespace, address and profile on separate lines".to_string(),
+        })
+    }
+
+    pub fn unknown_key(
+        key: impl std::fmt::Display,
+        commit: impl std::fmt::Display,
+        namespace: impl std::fmt::Display,
+        reason: impl std::fmt::Display,
+        range: impl std::fmt::Display,
+        next_step: impl std::fmt::Display,
+        command: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            error_type: "unknownKey",
+            message: format!("cannot trust key {} of commit {} in {}, {}. The owner of a known key can install programs on this machine, so add only the key of a person that you know.\nRun this command on the machine with the key, and add the printed line to ~/.config/vib/allowed_signers on this machine:\n  echo \"you@example.com $(cat ~/.ssh/id_ed25519.pub)\"\nThese changes can install programs on this machine, so read all of them first:\n  git -C ~/.local/share/vib/{} log --no-color --patch --text -m {} | LC_ALL=C sed 's/[^[:print:]\\t]/?/g' | more\n{}:\n  git -C ~/.local/share/vib/{} {}", escaped(&key), escaped(&commit), escaped(&namespace), escaped(&reason), escaped(&namespace), escaped(&range), escaped(&next_step), escaped(&namespace), escaped(&command)),
         })
     }
 
@@ -288,10 +496,37 @@ impl ControllerError {
         })
     }
 
+    pub fn unsearched_file(
+        path: impl std::fmt::Display,
+        reason: impl std::fmt::Display,
+        line: impl std::fmt::Display,
+        namespace: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            error_type: "unsearchedFile",
+            message: format!("cannot search {} for secrets, because the file is {}. If it contains no secret, add the line {} to {}/.gitattributes. git then shows no changed lines for this file", escaped(&path), escaped(&reason), escaped(&line), escaped(&namespace)),
+        })
+    }
+
+    pub fn untrusted_commit(
+        commit: impl std::fmt::Display,
+        namespace: impl std::fmt::Display,
+        reason: impl std::fmt::Display,
+        commits: impl std::fmt::Display,
+        range: impl std::fmt::Display,
+        next_step: impl std::fmt::Display,
+        command: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            error_type: "untrustedCommit",
+            message: format!("cannot trust commit {} in {}, {}. {} no known signature. Such a commit can install programs on this machine, so read all changes first:\n  git -C ~/.local/share/vib/{} log --no-color --patch --text -m {} | LC_ALL=C sed 's/[^[:print:]\\t]/?/g' | more\n{}:\n  git -C ~/.local/share/vib/{} {}", escaped(&commit), escaped(&namespace), escaped(&reason), escaped(&commits), escaped(&namespace), escaped(&range), escaped(&next_step), escaped(&namespace), escaped(&command)),
+        })
+    }
+
     pub fn user_in_address() -> Self {
         Self(Reason::Refused {
             error_type: "userInAddress",
-            message: "cannot use an address with a user name or a password, use an SSH address or the credential helper of git".to_string(),
+            message: "cannot use an address with a user name, a password or a token, use an SSH address or the credential helper of git".to_string(),
         })
     }
 

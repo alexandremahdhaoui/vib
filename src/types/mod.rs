@@ -28,15 +28,20 @@ pub mod zz_generated_document;
 pub mod zz_generated_edited_resource;
 pub mod zz_generated_expression_set;
 pub mod zz_generated_expression_set_spec;
+pub mod zz_generated_failures;
 pub mod zz_generated_file_set;
 pub mod zz_generated_file_set_spec;
 pub mod zz_generated_finding;
 pub mod zz_generated_fmt_resolver;
 pub mod zz_generated_formatting;
 pub mod zz_generated_found_line;
+pub mod zz_generated_found_secret;
+pub mod zz_generated_input_file;
+pub mod zz_generated_logs;
 pub mod zz_generated_machine_config;
 pub mod zz_generated_machine_ports;
 pub mod zz_generated_metadata;
+pub mod zz_generated_new_resources;
 pub mod zz_generated_plain_resolver;
 pub mod zz_generated_profile;
 pub mod zz_generated_profile_spec;
@@ -47,15 +52,20 @@ pub mod zz_generated_resolver;
 pub mod zz_generated_resolver_spec;
 pub mod zz_generated_resource;
 pub mod zz_generated_resource_ports;
+pub mod zz_generated_restored_commit;
 pub mod zz_generated_run;
 pub mod zz_generated_script;
 pub mod zz_generated_script_set;
 pub mod zz_generated_script_set_spec;
 pub mod zz_generated_search;
+pub mod zz_generated_searched_commits;
+pub mod zz_generated_searched_part;
 pub mod zz_generated_selection;
 pub mod zz_generated_severity;
 pub mod zz_generated_template;
 pub mod zz_generated_text;
+pub mod zz_generated_unsearched_file;
+pub mod zz_generated_unsearched_reason;
 pub mod zz_generated_validation_ports;
 
 pub use zz_generated_choices as choices;
@@ -72,6 +82,8 @@ pub use zz_generated_expression_set as expression_set;
 
 pub use zz_generated_expression_set_spec as expression_set_spec;
 
+pub use zz_generated_failures as failures;
+
 pub use zz_generated_file_set as file_set;
 
 pub use zz_generated_file_set_spec as file_set_spec;
@@ -84,11 +96,19 @@ pub use zz_generated_formatting as formatting;
 
 pub use zz_generated_found_line as found_line;
 
+pub use zz_generated_found_secret as found_secret;
+
+pub use zz_generated_input_file as input_file;
+
+pub use zz_generated_logs as logs;
+
 pub use zz_generated_machine_config as machine_config;
 
 pub use zz_generated_machine_ports as machine_ports;
 
 pub use zz_generated_metadata as metadata;
+
+pub use zz_generated_new_resources as new_resources;
 
 pub use zz_generated_plain_resolver as plain_resolver;
 
@@ -110,6 +130,8 @@ pub use zz_generated_resource as resource;
 
 pub use zz_generated_resource_ports as resource_ports;
 
+pub use zz_generated_restored_commit as restored_commit;
+
 pub use zz_generated_run as run;
 
 pub use zz_generated_script as script;
@@ -120,6 +142,10 @@ pub use zz_generated_script_set_spec as script_set_spec;
 
 pub use zz_generated_search as search;
 
+pub use zz_generated_searched_commits as searched_commits;
+
+pub use zz_generated_searched_part as searched_part;
+
 pub use zz_generated_selection as selection;
 
 pub use zz_generated_severity as severity;
@@ -127,5 +153,9 @@ pub use zz_generated_severity as severity;
 pub use zz_generated_template as template;
 
 pub use zz_generated_text as text;
+
+pub use zz_generated_unsearched_file as unsearched_file;
+
+pub use zz_generated_unsearched_reason as unsearched_reason;
 
 pub use zz_generated_validation_ports as validation_ports;

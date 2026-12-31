@@ -18,6 +18,11 @@ settings:
     format: directory
     default: "{homeDir}/.local/share/vib"
     description: Directory where the repositories are stored
+  gitProgram:
+    type: string
+    format: program
+    default: git
+    description: Program that shares your repositories with your other machines
   shellProgram:
     type: string
     format: program
@@ -26,6 +31,8 @@ settings:
 types:
   Choices:
     defaultNamespace: string
+    force: boolean
+    insecureSkipSignatureVerify: boolean
     localOnly: boolean
     namespace: string
     profile: string
@@ -63,13 +70,34 @@ types:
     path: string
     line: integer
     text: string
+  FoundSecret:
+    commit: string
+    part: SearchedPart
+    path: string
+    line: integer
+    rule: string
+  InputFile:
+    content: bytes
+    path: string
   MachineConfig:
     defaultNamespace: string
+    force: boolean
+    insecureSkipSignatureVerify: boolean
+    namespace: string
+    repositories:
+      list: Repository
+  NewResources:
+    defaultNamespace: string
+    filename: InputFile
+    force: boolean
+    insecureSkipSignatureVerify: boolean
     namespace: string
     repositories:
       list: Repository
   Query:
+    allNamespaces: boolean
     defaultNamespace: string
+    force: boolean
     kind: string
     names:
       list: string
@@ -81,14 +109,38 @@ types:
       optional: string
     namespace: string
     profile: string
+  RestoredCommit:
+    commit: string
+    defaultNamespace: string
+    force: boolean
+    insecureSkipSignatureVerify: boolean
+    namespace: string
+    paths:
+      list: string
+    repositories:
+      list: Repository
   Search:
     defaultNamespace: string
+    force: boolean
     namespace: string
     pattern: string
     repositories:
       list: Repository
+  SearchedCommits:
+    secrets:
+      list: FoundSecret
+    unsearched:
+      list: UnsearchedFile
+  SearchedPart:
+    enum:
+      - author
+      - branch
+      - content
+      - message
+      - name
   Selection:
     defaultNamespace: string
+    force: boolean
     kind: string
     name: string
     namespace: string
@@ -101,15 +153,63 @@ types:
       - info
   Text:
     text: string
+  UnsearchedFile:
+    commit: string
+    exception: string
+    path: string
+    reason: UnsearchedReason
+  UnsearchedReason:
+    enum:
+      - binary
+      - gitLfs
+      - keyStore
+      - tooLarge
 controllers:
   Machine:
     ports:
+      - kind: gitBuildCommit
+        spec:
+          directory: dataDir
+          program: gitProgram
+      - kind: gitBuildMerge
+        spec:
+          directory: dataDir
+          program: gitProgram
+      - kind: gitFetch
+        spec:
+          directory: dataDir
+          program: gitProgram
+          signersDirectory: homeDir
+      - kind: gitMoveBranch
+        spec:
+          directory: dataDir
+          program: gitProgram
+      - kind: gitPush
+        spec:
+          directory: dataDir
+          program: gitProgram
+      - kind: gitReadBranch
+        spec:
+          directory: dataDir
+          program: gitProgram
+      - kind: gitReadSkippedFiles
+        spec:
+          directory: dataDir
+          program: gitProgram
+      - kind: gitVerifyCommit
+        spec:
+          directory: dataDir
+          program: gitProgram
+          signersDirectory: homeDir
       - kind: readFile
         spec:
           directory: homeDir
       - kind: readFiles
         spec:
           directory: dataDir
+      - kind: readProgramOutput
+        spec:
+          program: gitProgram
       - kind: readProgramOutput
         spec:
           program: shellProgram
@@ -120,6 +220,30 @@ controllers:
       - kind: removeOtherManagedFiles
         spec:
           directory: homeDir
+      - kind: runConcreteFunctions
+        name: Secrets
+        adapters:
+          - betterleaks
+        spec:
+          methods:
+            - name: find
+              takes:
+                - name: path
+                  type: string
+                - name: known
+                  type:
+                    optional: string
+                - name: commit
+                  type: string
+                - name: newBranch
+                  type:
+                    optional: string
+              answers: SearchedCommits
+          betterleaks:
+            directory: dataDir
+      - kind: writeFile
+        spec:
+          directory: dataDir
       - kind: writeFile
         spec:
           directory: homeDir
@@ -127,9 +251,15 @@ controllers:
         spec:
           directory: homeDir
     methods:
+      apply:
+        input: NewResources
+        changes: true
       describe:
         input: DescribedName
         answer: Text
+      restore:
+        input: RestoredCommit
+        changes: true
       setup:
         input: Choices
         changes: true
@@ -157,13 +287,16 @@ controllers:
         input: Query
         answer:
           list: Resource
+        failAfter: true
       grep:
         input: Search
         answer:
           list: FoundLine
+        failAfter: true
       render:
         input: Selection
         answer: Text
+        failAfter: true
   Validation:
     ports:
       - kind: readProgramOutput
@@ -202,20 +335,54 @@ errors:
     message: cannot choose a file, "{name}" is defined in {paths}. Open one of these files in your editor
   anotherConfigFile:
     message: vib setup changes only ~/.config/vib/config.yaml, but your config comes from another file. Start the command without --config-file and VIB_CONFIG_FILE
+  brokenFile:
+    message: cannot use every resource file, {mistake} Repair the mistake, or go on without the broken files with {command} --force
+  brokenRepository:
+    message: cannot use the repository {namespace}, {mistake} Repair the mistake, or go on without this repository with {command} --force
+  fileInGitLfs:
+    message: cannot commit or push {path} in commit {commit}, because Git LFS uploads the content of this file and vib cannot search it. Add the file without Git LFS, or keep it outside of the repository
   fileOfAnotherKind:
     message: cannot use a file name with the {kind} "{name}", only a doc set, a file set or a script set contains files
   invalidAddress:
     message: invalid address, an address cannot start with -
+  keyStore:
+    message: cannot commit or push {path} in commit {commit}, because this type of file contains keys and does not belong in the repository. Keep the file outside of the repository
+  linkedAllowedSigners:
+    message: |-
+      cannot use ~/.config/vib/allowed_signers, because it leads into the repository {repository}. Everybody who can push to this repository could then add a key. Read the list first:
+        cat ~/.config/vib/allowed_signers
+      Replace the link with a copy with this command:
+        {command}
+      If you do not know a key, remove its line from the copy before you run vib again
+  repositoryWithAllowedSigners:
+    message: cannot use the repository in {repository}, because it contains ~/.config/vib/allowed_signers. Everybody who can push to this repository could then add a key. Move the repository to another directory
   invalidFile:
     message: invalid file {mistake}
   invalidNamespace:
     message: invalid namespace "{namespace}", expected a name such as team-a that matches the pattern ^[a-z][a-z0-9]+(-[a-z0-9]+)*$
   invalidPattern:
     message: invalid regular expression "{pattern}", {reason}
+  mergeFailed:
+    message: cannot merge the changes of another machine into {namespace}, {reason}. Commit your changes and merge {commit} with git in ~/.local/share/vib/{namespace}, then run vib sync again
+  mistakeInOldCommit:
+    message: cannot use the content of commit {commit}, {mistake}
+  mistakeOfAnotherMachine:
+    message: cannot take the changes of another machine, {mistake}
+  missingAllowedSigners:
+    message: cannot verify signatures without the file ~/.config/vib/allowed_signers, it lists the SSH keys that may sign commits. Add your key with echo "you@example.com $(cat ~/.ssh/id_ed25519.pub)" >> ~/.config/vib/allowed_signers
+  missingBranch:
+    message: cannot sync {namespace}, somebody deleted or renamed branch {branch} on the server. Ask why before you push it again, because a push brings back every commit of this machine, also a removed password
+  missingCommit:
+    message: missing commit, use vib restore COMMIT. Run git -C ~/.local/share/vib/{namespace} log --oneline to see your commits
   missingDefaultNamespace:
     message: missing defaultNamespace in the config file, vib uses the shellFile of the profile in this namespace
   missingFlags:
     message: missing {flags}, use vib setup --namespace=NAMESPACE --repository=ADDRESS --profile=PROFILE. If the repository exists only on this computer, use --local-only instead of --repository
+  missingKeys:
+    message: |-
+      cannot sign or verify commits yet. Set your SSH key with this command:
+        {commands}
+      The last choice is vib setup with --insecure-skip-signature-verify. vib then installs scripts of everybody who can push to your repository
   missingKind:
     message: missing kind, expected all, docset, expressionset, fileset, profile, resolver or scriptset
   missingName:
@@ -228,6 +395,8 @@ errors:
     message: missing name or path, use vib describe NAME or vib describe PATH
   missingResourceName:
     message: missing name of the resource, use vib edit NAME
+  nameInEveryNamespace:
+    message: cannot use a name with --all-namespaces, use --namespace
   nameOfEveryKind:
     message: cannot use a name with all, use vib get KIND NAME
   noNamespace:
@@ -240,15 +409,52 @@ errors:
     message: no profile installs "{name}", and no resource has this name
   resourceNotFound:
     message: cannot find {kind} "{name}" in namespace "{namespace}"{suggestion}
+  resourceWithNeighbors:
+    message: cannot replace the {kind} "{name}", because {path} contains other resources too. Change it with vib edit {name}
+  restoreWithoutAddress:
+    message: cannot restore {namespace}, because it has no address in the config file and vib uses git only for a repository with an address
+  rewrittenHistory:
+    message: |-
+      cannot sync {namespace}, the server has a new history of branch {branch}. The newest commit on the server is now {commit}. Ask the owner of the repository first whether this change is right.
+      The number of commits that only this machine has is {count}. Keep them with this command:
+        mv ~/.local/share/vib/{namespace} ~/.local/share/vib/{namespace}-old
+      Then clone the repository again with this command:
+        git clone {address} ~/.local/share/vib/{namespace}
+      Then run vib sync, and copy your own changes from the old directory
+  secretInChanges:
+    message: cannot commit {namespace}, betterleaks found a possible secret in {places}. Move the secret to a file outside of the repository. If it is no secret, add the comment betterleaks:allow to the line, or add the SHA-256 hash of the text to {namespace}/.betterleaksignore
+  secretInOldCommit:
+    message: cannot push {namespace}, betterleaks found a possible secret in {places}. Take the secret out of this commit before you run vib sync again, because a push sends every commit
+  secretInRestoredContent:
+    message: cannot restore {commit}, betterleaks found a possible secret in {places}. Restore only the files without it, for example with vib restore COMMIT PATH
+  secretInTheBranch:
+    message: cannot push {namespace}, betterleaks found a possible secret in the name of its branch by the rule {rule}. Rename the branch in ~/.local/share/vib/{namespace} with git branch -m NEW_NAME
+  unsearchedFile:
+    message: cannot search {path} for secrets, because the file is {reason}. If it contains no secret, add the line {line} to {namespace}/.gitattributes. git then shows no changed lines for this file
   unknownConfigForm:
     message: cannot add the repository to ~/.config/vib/config.yaml, write each repository as a list entry with namespace, address and profile on separate lines
+  unknownKey:
+    message: |-
+      cannot trust key {key} of commit {commit} in {namespace}, {reason}. The owner of a known key can install programs on this machine, so add only the key of a person that you know.
+      Run this command on the machine with the key, and add the printed line to ~/.config/vib/allowed_signers on this machine:
+        echo "you@example.com $(cat ~/.ssh/id_ed25519.pub)"
+      These changes can install programs on this machine, so read all of them first:
+        git -C ~/.local/share/vib/{namespace} log --no-color --patch --text -m {range} | LC_ALL=C sed 's/[^[:print:]\t]/?/g' | more
+      {nextStep}:
+        git -C ~/.local/share/vib/{namespace} {command}
   unknownKind:
     message: unknown kind "{kind}", expected {expected}
   unreadableDirectory:
     message: cannot list the files of {directory}, {reason}
   unknownNamespace:
     message: unknown namespace "{namespace}", expected {known}
+  untrustedCommit:
+    message: |-
+      cannot trust commit {commit} in {namespace}, {reason}. {commits} no known signature. Such a commit can install programs on this machine, so read all changes first:
+        git -C ~/.local/share/vib/{namespace} log --no-color --patch --text -m {range} | LC_ALL=C sed 's/[^[:print:]\t]/?/g' | more
+      {nextStep}:
+        git -C ~/.local/share/vib/{namespace} {command}
   userInAddress:
-    message: cannot use an address with a user name or a password, use an SSH address or the credential helper of git
+    message: cannot use an address with a user name, a password or a token, use an SSH address or the credential helper of git
   wordAsAddress:
     message: invalid address, use an address such as git@github.com:you/your-setup.git, or --local-only if the repository exists only on this computer

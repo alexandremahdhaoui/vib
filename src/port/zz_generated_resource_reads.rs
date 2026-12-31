@@ -25,4 +25,8 @@ pub trait ResourceReads: Send + Sync {
         &self,
         request: ReadTypedDocuments,
     ) -> Result<Vec<TypedDocument<crate::types::resource::Resource>>, Cause>;
+    fn read_typed_documents_of(
+        &self,
+        files: Vec<NamedFile>,
+    ) -> Result<Vec<TypedDocument<crate::types::resource::Resource>>, Cause>;
 }

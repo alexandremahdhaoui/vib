@@ -48,5 +48,6 @@ pub trait Run: Send + Sync {
 #[cfg_attr(test, mockall::automock)]
 pub trait CheckedRun: Send {
     fn show(&self) -> Vec<ShownChange>;
+    fn failures(&self) -> Vec<String>;
     fn perform(self: Box<Self>) -> Result<RunReport, RunError>;
 }

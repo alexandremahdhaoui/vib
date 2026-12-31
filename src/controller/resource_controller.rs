@@ -13,6 +13,8 @@
 // limitations under the License.
 
 use std::collections::BTreeMap;
+use std::error::Error;
+use std::iter::successors;
 use std::sync::Arc;
 
 use regex::Regex;
@@ -20,6 +22,7 @@ use regex::Regex;
 use crate::controller::{ControllerError, ResourceControllerImpl, ResourceMethods, ResourcePorts};
 use crate::types::edited_resource::EditedResource;
 use crate::types::expression_set::ExpressionSet;
+use crate::types::failures::Failures;
 use crate::types::found_line::FoundLine;
 use crate::types::profile::Profile;
 use crate::types::query::Query;
@@ -28,7 +31,7 @@ use crate::types::repository::Repository;
 use crate::types::resolver::Resolver;
 use crate::types::resolver_spec::ResolverSpec;
 use crate::types::resource::Resource;
-use crate::types::run::{EditFile, ReadFiles, ReadTypedDocuments, TypedDocument};
+use crate::types::run::{EditFile, NamedFile, ReadFiles, ReadTypedDocuments, TypedDocument};
 use crate::types::search::Search;
 use crate::types::selection::Selection;
 use crate::types::text::Text;
@@ -104,7 +107,7 @@ impl ResourceMethods for ResourceControllerImpl {
         ports
             .reads
             .edit_file_in_data_dir(EditFile { path: path.clone() })?;
-        self.store(ports, namespace)?;
+        store_of(ports, namespace)?;
 
         let next = match resource.kind.as_str() {
             "docset" => "",
@@ -116,7 +119,12 @@ impl ResourceMethods for ResourceControllerImpl {
         })
     }
 
-    fn get(&self, ports: &ResourcePorts, input: Query) -> Result<Vec<Resource>, ControllerError> {
+    fn get(
+        &self,
+        ports: &ResourcePorts,
+        input: Query,
+        failures: &mut Failures,
+    ) -> Result<Vec<Resource>, ControllerError> {
         let kind = input.kind.to_lowercase();
 
         if kind.is_empty() {
@@ -132,25 +140,40 @@ impl ResourceMethods for ResourceControllerImpl {
             }
         };
 
+        let selected = |store: &Store| -> Result<Vec<Resource>, ControllerError> {
+            let mut found = Vec::new();
+
+            for kind in kinds {
+                found.extend(store.selected(kind, &input.names)?);
+            }
+
+            Ok(found)
+        };
+
+        if input.all_namespaces {
+            return self.get_in_every_namespace(ports, &input, failures, selected);
+        }
+
         let namespace = chosen(
             &input.namespace,
             &input.default_namespace,
             &input.repositories,
         )?;
-        let store = self.store(ports, namespace)?;
-        let mut found = Vec::new();
+        let repository = SearchedRepository {
+            ports,
+            namespace,
+            command: "vib get",
+            is_forced: input.force,
+        };
 
-        for kind in kinds {
-            found.extend(store.selected(kind, &input.names)?);
-        }
-
-        Ok(found)
+        repository.answer(failures, selected)
     }
 
     fn grep(
         &self,
         ports: &ResourcePorts,
         input: Search,
+        failures: &mut Failures,
     ) -> Result<Vec<FoundLine>, ControllerError> {
         let pattern = Regex::new(&input.pattern).map_err(|error| {
             let text = error.to_string();
@@ -164,7 +187,13 @@ impl ResourceMethods for ResourceControllerImpl {
             &input.default_namespace,
             &input.repositories,
         )?;
-        let mut texts = self.store(ports, namespace)?.texts;
+        let repository = SearchedRepository {
+            ports,
+            namespace,
+            command: "vib grep",
+            is_forced: input.force,
+        };
+        let mut texts = repository.answer(failures, |store| Ok(store.texts.clone()))?;
 
         for directory in DIRECTORIES_WITH_TEXT {
             texts.extend(texts_below(ports, &format!("{namespace}/{directory}"))?);
@@ -187,11 +216,16 @@ impl ResourceMethods for ResourceControllerImpl {
         Ok(lines.collect())
     }
 
-    fn render(&self, ports: &ResourcePorts, input: Selection) -> Result<Text, ControllerError> {
+    fn render(
+        &self,
+        ports: &ResourcePorts,
+        input: Selection,
+        failures: &mut Failures,
+    ) -> Result<Text, ControllerError> {
         let kind = input.kind.to_lowercase();
 
         match kind.as_str() {
-            "" if input.name.is_empty() => return self.text_of_the_config(ports, &input),
+            "" if input.name.is_empty() => return self.text_of_the_config(ports, &input, failures),
             "expressionset" | "profile" if input.name.is_empty() => {
                 return Err(ControllerError::missing_name(kind));
             }
@@ -209,23 +243,82 @@ impl ResourceMethods for ResourceControllerImpl {
             &input.default_namespace,
             &input.repositories,
         )?;
-        let store = self.store(ports, namespace)?;
-
-        let text = if kind == "profile" {
-            store.text_of_profile(&input.name)?
-        } else {
-            store.text_of_the_set_named(&input.name)?
+        let repository = SearchedRepository {
+            ports,
+            namespace,
+            command: "vib render",
+            is_forced: input.force,
         };
+        let text = repository.answer(failures, |store| {
+            if kind == "profile" {
+                store.text_of_profile(&input.name)
+            } else {
+                store.text_of_the_set_named(&input.name)
+            }
+        })?;
 
         Ok(Text { text })
     }
 }
 
 impl ResourceControllerImpl {
+    fn get_in_every_namespace(
+        &self,
+        ports: &ResourcePorts,
+        input: &Query,
+        failures: &mut Failures,
+        selected: impl Fn(&Store) -> Result<Vec<Resource>, ControllerError>,
+    ) -> Result<Vec<Resource>, ControllerError> {
+        if !input.names.is_empty() {
+            return Err(ControllerError::name_in_every_namespace());
+        }
+
+        if input.repositories.is_empty() {
+            return Err(ControllerError::no_repositories());
+        }
+
+        refuse_an_invalid_namespace(&input.repositories)?;
+
+        let mut found = Vec::new();
+        let mut broken = Vec::new();
+
+        for Repository { namespace, .. } in &input.repositories {
+            let repository = SearchedRepository {
+                ports,
+                namespace,
+                command: "vib get",
+                is_forced: input.force,
+            };
+            let resources = if input.force {
+                repository.answer(failures, &selected)
+            } else {
+                store_of(ports, namespace).and_then(|store| selected(&store))
+            };
+
+            match resources {
+                Ok(resources) => found.push((namespace, resources)),
+                Err(error) => broken.push((namespace, error)),
+            }
+        }
+
+        let is_useful = !found.is_empty();
+        refuse_or_leave_out(broken, is_useful, input.force, "vib get", failures)?;
+
+        Ok(found
+            .into_iter()
+            .flat_map(|(namespace, resources)| {
+                resources
+                    .into_iter()
+                    .map(|resource| in_namespace(resource, namespace))
+            })
+            .collect())
+    }
+
     fn text_of_the_config(
         &self,
         ports: &ResourcePorts,
         input: &Selection,
+        failures: &mut Failures,
     ) -> Result<Text, ControllerError> {
         refuse_an_invalid_namespace(&input.repositories)?;
 
@@ -233,34 +326,160 @@ impl ResourceControllerImpl {
             chosen(&input.namespace, "", &input.repositories)?;
         }
 
-        let texts: Result<Vec<String>, ControllerError> = input
+        let selected = input
             .repositories
             .iter()
-            .filter(|entry| input.namespace.is_empty() || entry.namespace == input.namespace)
-            .map(|entry| {
-                self.store(ports, &entry.namespace)?
-                    .text_of_profile(&entry.profile)
-            })
-            .collect();
+            .filter(|entry| input.namespace.is_empty() || entry.namespace == input.namespace);
+        let mut texts = Vec::new();
+        let mut broken = Vec::new();
+
+        for entry in selected {
+            let store = store_of(ports, &entry.namespace);
+
+            match store.and_then(|store| store.text_of_profile(&entry.profile)) {
+                Ok(text) => texts.push(text),
+                Err(error) => broken.push((&entry.namespace, error)),
+            }
+        }
+
+        let is_useful = !texts.is_empty();
+        refuse_or_leave_out(broken, is_useful, input.force, "vib render", failures)?;
 
         Ok(Text {
-            text: texts?.join("\n"),
+            text: texts.join("\n"),
         })
     }
+}
 
-    fn store(&self, ports: &ResourcePorts, namespace: &str) -> Result<Store, ControllerError> {
-        let documents = ports
+fn refuse_or_leave_out(
+    mut broken: Vec<(&String, ControllerError)>,
+    is_useful: bool,
+    is_forced: bool,
+    command: &str,
+    failures: &mut Failures,
+) -> Result<(), ControllerError> {
+    if !is_useful && !broken.is_empty() {
+        return Err(broken.remove(0).1);
+    }
+
+    for (namespace, error) in &broken {
+        let mistake = mistakes_in_one_line(error);
+
+        if !is_forced {
+            return Err(ControllerError::broken_repository(
+                namespace,
+                sentence(mistake),
+                command,
+            ));
+        }
+
+        failures.fail_after(format!("left out {namespace}, {mistake}"));
+    }
+
+    Ok(())
+}
+
+fn in_namespace(mut resource: Resource, namespace: &str) -> Resource {
+    let metadata = match &mut resource {
+        Resource::DocSet(set) => &mut set.metadata,
+        Resource::ExpressionSet(set) => &mut set.metadata,
+        Resource::FileSet(set) => &mut set.metadata,
+        Resource::Profile(profile) => &mut profile.metadata,
+        Resource::Resolver(resolver) => &mut resolver.metadata,
+        Resource::ScriptSet(set) => &mut set.metadata,
+    };
+    metadata.namespace = Some(namespace.to_string());
+
+    resource
+}
+
+fn store_of(ports: &ResourcePorts, namespace: &str) -> Result<Store, ControllerError> {
+    let documents = ports
+        .reads
+        .read_typed_documents_in_data_dir(ReadTypedDocuments {
+            path: format!("{namespace}/resources"),
+        })
+        .map_err(|cause| {
+            cause.during(format!(
+                "reading the repository of namespace \"{namespace}\""
+            ))
+        })?;
+
+    Store::of(namespace, documents)
+}
+
+struct SearchedRepository<'a> {
+    ports: &'a ResourcePorts<'a>,
+    namespace: &'a str,
+    command: &'a str,
+    is_forced: bool,
+}
+
+impl SearchedRepository<'_> {
+    fn answer<Answer>(
+        &self,
+        failures: &mut Failures,
+        answer_from: impl Fn(&Store) -> Result<Answer, ControllerError>,
+    ) -> Result<Answer, ControllerError> {
+        let error = match store_of(self.ports, self.namespace) {
+            Ok(store) => return answer_from(&store),
+            Err(error) => error,
+        };
+        let (healthy, mistakes) = self.healthy_files();
+        let healthy = Store::of(self.namespace, healthy);
+
+        let Ok(answer) = healthy.and_then(|healthy| answer_from(&healthy)) else {
+            return Err(error);
+        };
+
+        if mistakes.is_empty() {
+            return Err(error);
+        }
+
+        if !self.is_forced {
+            return Err(ControllerError::broken_file(
+                sentence(mistakes.join(", ")),
+                self.command,
+            ));
+        }
+
+        for mistake in mistakes {
+            failures.fail_after(mistake);
+        }
+
+        Ok(answer)
+    }
+
+    fn healthy_files(&self) -> (Vec<TypedDocument<Resource>>, Vec<String>) {
+        let (ports, namespace) = (self.ports, self.namespace);
+        let path = format!("{namespace}/resources");
+        let files = ports
             .reads
-            .read_typed_documents_in_data_dir(ReadTypedDocuments {
-                path: format!("{namespace}/resources"),
-            })
-            .map_err(|cause| {
-                cause.during(format!(
-                    "reading the repository of namespace \"{namespace}\""
-                ))
-            })?;
+            .read_files_in_data_dir(ReadFiles { path: path.clone() });
+        let mut healthy = Vec::new();
+        let mut mistakes = Vec::new();
 
-        Store::of(namespace, documents)
+        for file in files.ok().flatten().unwrap_or_default() {
+            if !is_a_resource_file(&file.path) {
+                continue;
+            }
+
+            let file = NamedFile {
+                path: format!("{path}/{}", file.path),
+                ..file
+            };
+            let documents = ports.reads.read_typed_documents_of(vec![file]);
+
+            match documents
+                .map_err(ControllerError::from)
+                .and_then(|documents| Store::of(namespace, documents.clone()).map(|_| documents))
+            {
+                Ok(documents) => healthy.extend(documents),
+                Err(error) => mistakes.push(mistakes_in_one_line(&error)),
+            }
+        }
+
+        (healthy, mistakes)
     }
 }
 
@@ -360,6 +579,10 @@ impl Store {
         }
 
         Ok(codes)
+    }
+
+    pub(super) fn texts(&self) -> &BTreeMap<String, Arc<str>> {
+        &self.texts
     }
 
     pub(super) fn profile(&self, name: &str) -> Result<(&str, &Profile), ControllerError> {
@@ -577,6 +800,33 @@ impl Form<'_> {
     }
 }
 
+pub(super) fn is_a_resource_file(path: &str) -> bool {
+    path.ends_with(".yaml") || path.ends_with(".yml")
+}
+
+pub(super) fn with_every_cause(error: &dyn Error) -> String {
+    let texts: Vec<String> = successors(Some(error), |error| (*error).source())
+        .map(ToString::to_string)
+        .collect();
+
+    texts.join(": ")
+}
+
+pub(super) fn mistakes_in_one_line(error: &dyn Error) -> String {
+    let text = with_every_cause(error);
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+
+    lines.join(", ").replace(":, ", ": ")
+}
+
+pub(super) fn sentence(text: String) -> String {
+    if text.ends_with('?') {
+        text
+    } else {
+        text + "."
+    }
+}
+
 fn texts_below(
     ports: &ResourcePorts,
     directory: &str,
@@ -605,7 +855,7 @@ fn resource_to_edit(
     let texts: Vec<(String, ResourceText)> = files
         .unwrap_or_default()
         .iter()
-        .filter(|file| file.path.ends_with(".yaml") || file.path.ends_with(".yml"))
+        .filter(|file| is_a_resource_file(&file.path))
         .map(|file| {
             let path = format!("{directory}/{}", file.path);
 
@@ -765,6 +1015,7 @@ mod tests {
             annotations: None,
             labels: None,
             name: name.to_string(),
+            namespace: None,
         }
     }
 
@@ -797,6 +1048,7 @@ mod tests {
             kind: String::new(),
             metadata: metadata(name),
             spec: ProfileSpec {
+                push: false,
                 refs,
                 shell_file: None,
             },
@@ -888,6 +1140,7 @@ mod tests {
     fn rendered(resources: Vec<Resource>, kind: &str, name: &str) -> Result<String, String> {
         let selection = Selection {
             default_namespace: "private".to_string(),
+            force: false,
             kind: kind.to_string(),
             name: name.to_string(),
             namespace: String::new(),
@@ -895,7 +1148,7 @@ mod tests {
         };
 
         vib(resources, "")
-            .render(selection)
+            .render(selection, &mut Failures::default())
             .map(|answer| answer.text)
             .map_err(|error| error.to_string())
     }
@@ -915,16 +1168,20 @@ mod tests {
             ];
 
             vib_with_repositories(repositories, "")
-                .render(Selection {
-                    default_namespace: "private".to_string(),
-                    kind: String::new(),
-                    name: String::new(),
-                    namespace: namespace.to_string(),
-                    repositories: vec![
-                        repository("team-a", "laptop"),
-                        repository("private", "laptop"),
-                    ],
-                })
+                .render(
+                    Selection {
+                        default_namespace: "private".to_string(),
+                        force: false,
+                        kind: String::new(),
+                        name: String::new(),
+                        namespace: namespace.to_string(),
+                        repositories: vec![
+                            repository("team-a", "laptop"),
+                            repository("private", "laptop"),
+                        ],
+                    },
+                    &mut Failures::default(),
+                )
                 .map(|answer| answer.text)
                 .map_err(|error| error.to_string())
         };
@@ -1137,7 +1394,9 @@ mod tests {
             set("git", built_in("alias"), &[], &[]),
         ];
         let query = Query {
+            all_namespaces: false,
             default_namespace: "team".to_string(),
+            force: false,
             kind: kind.to_string(),
             names: names.iter().map(|name| name.to_string()).collect(),
             namespace: "private".to_string(),
@@ -1145,7 +1404,7 @@ mod tests {
         };
 
         vib(resources, "")
-            .get(query)
+            .get(query, &mut Failures::default())
             .map(|found| {
                 found
                     .iter()
@@ -1236,6 +1495,7 @@ mod tests {
     fn search(pattern: &str) -> Search {
         Search {
             default_namespace: "private".to_string(),
+            force: false,
             namespace: String::new(),
             pattern: pattern.to_string(),
             repositories: repositories(),
@@ -1250,7 +1510,7 @@ mod tests {
                 vec![profile("laptop", vec![])],
                 "# gs: git status\n# gp: git push\n",
             )
-            .grep(search(pattern))
+            .grep(search(pattern), &mut Failures::default())
             .map_err(|error| error.to_string())
         };
 
@@ -1268,7 +1528,7 @@ mod tests {
 
         assert_eq!(
             vib(vec![profile("laptop", vec![])], text)
-                .grep(search("git"))
+                .grep(search("git"), &mut Failures::default())
                 .map_err(|error| error.to_string()),
             Err("invalid file all.yaml:5:13: set \"git\" is listed twice".to_string())
         );

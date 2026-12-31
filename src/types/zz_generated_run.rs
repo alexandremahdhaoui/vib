@@ -14,7 +14,42 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommittedFile {
+    pub executable: bool,
+    pub content: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuiltCommit {
+    pub commit: String,
+    pub files: BTreeMap<String, CommittedFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CommitContent {
+    WorkingDirectory,
+    OldCommit { commit: String, paths: Vec<String> },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fetched {
+    Fetched {
+        commit: String,
+    },
+    Empty,
+    NotSigned(UnsignedCommit),
+    Rewritten {
+        server_commit: Option<String>,
+        own_commits: usize,
+    },
+    Unreachable {
+        reason: String,
+    },
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileContent {
@@ -43,6 +78,18 @@ pub struct TypedDocument<T> {
     pub document: T,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnsignedCommit {
+    pub checked_commit: String,
+    pub is_checked_out: bool,
+    pub trusted_commits: Vec<String>,
+    pub count: usize,
+    pub commit: String,
+    pub date: String,
+    pub key: Option<String>,
+    pub reason: String,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct Variable {
     pub name: String,
@@ -56,8 +103,95 @@ impl std::fmt::Debug for Variable {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verified {
+    NoCommit,
+    NotSigned(UnsignedCommit),
+    Signed {
+        commit: String,
+        date: String,
+        key: String,
+    },
+    SignersInRepository {
+        repository: String,
+        link: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditFile {
     pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitBuildCommit {
+    pub path: String,
+    pub parent: String,
+    pub content: CommitContent,
+    pub message: String,
+    pub sign: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitBuildMerge {
+    pub path: String,
+    pub ours: String,
+    pub theirs: String,
+    pub message: String,
+    pub sign: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitFetch {
+    pub path: String,
+    pub address: String,
+    pub branch: String,
+    pub allowed_signers: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitMoveBranch {
+    pub path: String,
+    pub from: String,
+    pub to: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitMoveBranchChange {
+    pub directory: PathBuf,
+    pub program: PathBuf,
+    pub request: GitMoveBranch,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitPush {
+    pub path: String,
+    pub commit: String,
+    pub address: String,
+    pub branch: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitPushChange {
+    pub directory: PathBuf,
+    pub program: PathBuf,
+    pub request: GitPush,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitReadBranch {
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitReadSkippedFiles {
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitVerifyCommit {
+    pub path: String,
+    pub allowed_signers: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,7 +219,6 @@ pub struct ReadTypedDocuments {
 pub struct RemoveOtherManagedFiles {
     pub keep: Vec<String>,
     pub owners: Vec<String>,
-    pub unchanged_owners: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,6 +258,11 @@ pub struct WriteManagedFileChange {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
     Announcement(String),
+    FailAfter(String),
+    Force(bool),
+    LeaveFilesOf { owner: String, hint: String },
+    GitMoveBranch(GitMoveBranchChange),
+    GitPush(GitPushChange),
     RemoveOtherManagedFiles(RemoveOtherManagedFilesChange),
     WriteFile(WriteFileChange),
     WriteManagedFile(WriteManagedFileChange),

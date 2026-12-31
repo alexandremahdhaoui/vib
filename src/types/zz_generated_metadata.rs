@@ -19,4 +19,5 @@ pub struct Metadata {
     pub annotations: Option<std::collections::BTreeMap<String, String>>,
     pub labels: Option<std::collections::BTreeMap<String, String>>,
     pub name: String,
+    pub namespace: Option<String>,
 }

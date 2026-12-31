@@ -16,6 +16,7 @@
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProfileSpec {
+    pub push: bool,
     pub refs: Vec<super::reference::Reference>,
     pub shell_file: Option<String>,
 }

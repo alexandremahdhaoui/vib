@@ -26,7 +26,7 @@ pub fn single_quoted(text: &str) -> String {
 }
 
 pub fn argument(text: &str) -> String {
-    let is_plain = |letter: char| letter.is_ascii_alphanumeric() || "_./+-".contains(letter);
+    let is_plain = |letter: char| letter.is_ascii_alphanumeric() || "_./+-:@".contains(letter);
 
     if !text.is_empty() && text.chars().all(is_plain) {
         text.to_string()
@@ -274,6 +274,21 @@ mod tests {
             ("", "''"),
         ] {
             assert_eq!(single_quoted(text), quoted);
+        }
+    }
+
+    #[test]
+    fn an_argument_gets_quotes_when_the_shell_would_change_it() {
+        for (text, written) in [
+            (
+                "git@github.com:you/your-setup.git",
+                "git@github.com:you/your-setup.git",
+            ),
+            ("/home/you/my server", "'/home/you/my server'"),
+            ("a; rm file", "'a; rm file'"),
+            ("", "''"),
+        ] {
+            assert_eq!(argument(text), written);
         }
     }
 

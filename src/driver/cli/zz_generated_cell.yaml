@@ -19,6 +19,25 @@ generator: cli-rust-clap (forge-dev-codegen)
 provides:
   tool:
     commands:
+    - calls: Machine.apply
+      changes: true
+      description: Save the resources of one YAML file in your repository and install
+        their files
+      force: Go on without a repository or resource file that has a mistake, and print
+        the mistake. setup and sync also overwrite installed files that you edited
+      input:
+      - filename
+      - insecureSkipSignatureVerify
+      - defaultNamespace
+      - namespace
+      - repositories
+      name: apply
+      parameters:
+      - defaultNamespace
+      - filename
+      - insecureSkipSignatureVerify
+      - namespace
+      - repositories
     - arguments:
       - name
       calls: Machine.describe
@@ -36,9 +55,12 @@ provides:
       - namespace
       - repositories
     - description: Show the changes of sync and change nothing
+      force: Go on without a repository or resource file that has a mistake, and print
+        the mistake. setup and sync also overwrite installed files that you edited
       name: diff
       parameters:
       - defaultNamespace
+      - insecureSkipSignatureVerify
       - namespace
       - repositories
       preview: sync
@@ -66,8 +88,13 @@ provides:
       - names
       calls: Resource.get
       description: List resources of one kind or of all kinds
+      force: Go on without a repository or resource file that has a mistake, and print
+        the mistake. setup and sync also overwrite installed files that you edited
       formatting:
         columns:
+        - name: NAMESPACE
+          shownWith: allNamespaces
+          value: metadata.namespace
         - name: NAME
           value: metadata.name
         - name: KIND
@@ -80,6 +107,7 @@ provides:
         - yaml
         selectedBy: names
       input:
+      - allNamespaces
       - kind
       - names
       - defaultNamespace
@@ -87,6 +115,7 @@ provides:
       - repositories
       name: get
       parameters:
+      - allNamespaces
       - defaultNamespace
       - kind
       - names
@@ -97,6 +126,8 @@ provides:
       calls: Resource.grep
       description: Search resource files, scripts, config files and notes with a regular
         expression
+      force: Go on without a repository or resource file that has a mistake, and print
+        the mistake. setup and sync also overwrite installed files that you edited
       input:
       - pattern
       - defaultNamespace
@@ -114,6 +145,8 @@ provides:
       calls: Resource.render
       description: Print the shell code of one resource, or of the profiles in your
         config file
+      force: Go on without a repository or resource file that has a mistake, and print
+        the mistake. setup and sync also overwrite installed files that you edited
       input:
       - kind
       - name
@@ -127,11 +160,38 @@ provides:
       - name
       - namespace
       - repositories
+    - arguments:
+      - commit
+      - paths
+      calls: Machine.restore
+      changes: true
+      description: Bring back the content of an old commit as a new commit and install
+        the files
+      force: Go on without a repository or resource file that has a mistake, and print
+        the mistake. setup and sync also overwrite installed files that you edited
+      input:
+      - insecureSkipSignatureVerify
+      - commit
+      - paths
+      - defaultNamespace
+      - namespace
+      - repositories
+      name: restore
+      parameters:
+      - commit
+      - defaultNamespace
+      - insecureSkipSignatureVerify
+      - namespace
+      - paths
+      - repositories
     - calls: Machine.setup
       changes: true
       description: Choose the repository and the profile of this machine and install
         everything
+      force: Go on without a repository or resource file that has a mistake, and print
+        the mistake. setup and sync also overwrite installed files that you edited
       input:
+      - insecureSkipSignatureVerify
       - localOnly
       - profile
       - repository
@@ -141,6 +201,7 @@ provides:
       name: setup
       parameters:
       - defaultNamespace
+      - insecureSkipSignatureVerify
       - localOnly
       - namespace
       - profile
@@ -148,15 +209,19 @@ provides:
       - repository
     - calls: Machine.sync
       changes: true
-      description: Install the scripts and files of your profiles and load them in
-        your shell
+      description: Share your repositories with your other machines, install the scripts
+        and files of your profiles and load them in your shell
+      force: Go on without a repository or resource file that has a mistake, and print
+        the mistake. setup and sync also overwrite installed files that you edited
       input:
+      - insecureSkipSignatureVerify
       - defaultNamespace
       - namespace
       - repositories
       name: sync
       parameters:
       - defaultNamespace
+      - insecureSkipSignatureVerify
       - namespace
       - repositories
     description: Manage your shell configuration in a Git repository
@@ -166,6 +231,14 @@ provides:
     - repositories
     name: vib
     parameters:
+      allNamespaces:
+        default: false
+        description: List the resources of every repository in your config file
+        type: boolean
+      commit:
+        default: ""
+        description: Commit to go back to, for example a hash from git log --oneline
+        type: string
       defaultNamespace:
         default: ""
         description: Namespace to use if you do not set --namespace
@@ -175,6 +248,18 @@ provides:
         description: File of the script set or file set, or the YAML file of the resource
           if you give no file
         type: string
+      filename:
+        description: YAML file with one or more resources, or - to read the standard
+          input
+        format: file
+        shortFlag: f
+        type: string
+      insecureSkipSignatureVerify:
+        default: false
+        description: Accept commits of other machines without a signature, and do
+          not sign your own commits. This is insecure, because vib then installs scripts
+          of everybody who can push to your repository
+        type: boolean
       kind:
         default: ""
         description: Kind of the resource, for example expressionset or profile. vib
@@ -200,6 +285,13 @@ provides:
         default: ""
         description: Namespace to use
         type: string
+      paths:
+        default: []
+        description: Files or directories in the repository to bring back, or everything
+          if you give no path
+        items:
+          type: string
+        type: array
       pattern:
         description: Regular expression to search for
         type: string

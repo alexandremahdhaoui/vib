@@ -17,6 +17,8 @@
 #[derive(Debug, Clone, PartialEq)]
 pub struct MachineConfig {
     pub default_namespace: String,
+    pub force: bool,
+    pub insecure_skip_signature_verify: bool,
     pub namespace: String,
     pub repositories: Vec<super::repository::Repository>,
 }

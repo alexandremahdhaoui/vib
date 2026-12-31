@@ -21,9 +21,11 @@
     clippy::disallowed_macros
 )]
 
+pub mod applied_resources;
 pub mod bash_mistakes;
 pub mod config_text;
 pub mod generated_shell_code;
+pub mod git_settings;
 pub mod installed_file;
 pub mod near_word;
 pub mod resource_mistakes;
@@ -31,3 +33,6 @@ pub mod resource_text;
 pub mod shell_block;
 pub mod shell_text;
 pub mod written_resource;
+pub mod zz_generated_addresses;
+
+pub use zz_generated_addresses as addresses;

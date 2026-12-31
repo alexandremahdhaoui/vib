@@ -17,6 +17,7 @@
 #[derive(Debug, Clone, PartialEq)]
 pub struct Selection {
     pub default_namespace: String,
+    pub force: bool,
     pub kind: String,
     pub name: String,
     pub namespace: String,

@@ -15,7 +15,9 @@
 // limitations under the License.
 
 use crate::port::failure::Cause;
-use crate::types::run::{ProgramOutput, ReadProgramOutput, ReadTypedDocuments, TypedDocument};
+use crate::types::run::{
+    NamedFile, ProgramOutput, ReadProgramOutput, ReadTypedDocuments, TypedDocument,
+};
 
 #[cfg_attr(test, mockall::automock)]
 pub trait ValidationReads: Send + Sync {
@@ -26,5 +28,9 @@ pub trait ValidationReads: Send + Sync {
     fn read_typed_documents_in_data_dir(
         &self,
         request: ReadTypedDocuments,
+    ) -> Result<Vec<TypedDocument<crate::types::resource::Resource>>, Cause>;
+    fn read_typed_documents_of(
+        &self,
+        files: Vec<NamedFile>,
     ) -> Result<Vec<TypedDocument<crate::types::resource::Resource>>, Cause>;
 }

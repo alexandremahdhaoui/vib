@@ -18,6 +18,7 @@ kind: Profile
 metadata:
   name: myprofile
 spec:
+  push: false
   refs:
     - name: env
     - name: alias
