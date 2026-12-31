@@ -27,6 +27,7 @@ pub struct Command {
     pub about: &'static str,
     pub arguments: &'static [Argument],
     pub flags: &'static [Flag],
+    pub takes_every_word: bool,
     pub force: Option<&'static str>,
     pub formats: &'static [&'static str],
     pub format: &'static str,

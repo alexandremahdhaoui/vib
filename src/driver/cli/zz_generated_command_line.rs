@@ -39,7 +39,7 @@ pub fn read(program: &'static Program, words: Vec<OsString>) -> Result<Invocatio
         return Err(2);
     }
 
-    let arguments: Vec<String> = words
+    let mut arguments: Vec<String> = words
         .into_iter()
         .filter_map(|word| word.into_string().ok())
         .collect();
@@ -47,6 +47,23 @@ pub fn read(program: &'static Program, words: Vec<OsString>) -> Result<Invocatio
     if has_dashes_in_front_of_the_command(program, &arguments) {
         eprintln!("{}: unknown argument \"--\", see --help", program.name);
         return Err(2);
+    }
+
+    join_the_words_of_the_command(program, &mut arguments)?;
+
+    if let Some((at, argument)) = place_of_every_word(program, &arguments) {
+        let own = arguments[at + 1..]
+            .iter()
+            .map(|word| format!("--{argument}={word}"));
+
+        return Ok(Invocation {
+            command: arguments[at].clone(),
+            arguments: general_flags(program, &arguments, at)?
+                .into_iter()
+                .chain(own)
+                .collect(),
+            ..Invocation::default()
+        });
     }
 
     let parse = |usage| {
@@ -114,6 +131,106 @@ pub fn read(program: &'static Program, words: Vec<OsString>) -> Result<Invocatio
     })
 }
 
+fn join_the_words_of_the_command(
+    program: &'static Program,
+    words: &mut Vec<String>,
+) -> Result<(), i32> {
+    let Some(at) = place_of_the_command(program, words) else {
+        return Ok(());
+    };
+
+    let behind: Vec<&str> = program
+        .commands
+        .iter()
+        .filter_map(|command| command.name.strip_prefix(&words[at])?.strip_prefix(' '))
+        .collect();
+    if behind.is_empty() {
+        return Ok(());
+    }
+
+    if let Some(command) = command_at(program, &words[at..]) {
+        words.splice(at..at + 2, [command.name.to_string()]);
+        return Ok(());
+    }
+
+    if words
+        .get(at + 1)
+        .is_some_and(|word| word == "--help" || word == "-h")
+    {
+        *words = vec!["--help".to_string()];
+        return Ok(());
+    }
+
+    eprintln!(
+        "{}: {} needs one of these words behind it: {}",
+        program.name,
+        words[at],
+        behind.join(", ")
+    );
+
+    Err(2)
+}
+
+fn place_of_every_word(
+    program: &'static Program,
+    words: &[String],
+) -> Option<(usize, &'static str)> {
+    let at = place_of_the_command(program, words)?;
+    let command = program
+        .commands
+        .iter()
+        .find(|command| command.takes_every_word && command.name == words[at])?;
+
+    Some((at, command.arguments.first()?.name))
+}
+
+fn general_flags(
+    program: &'static Program,
+    words: &[String],
+    at: usize,
+) -> Result<Vec<String>, i32> {
+    let matches = tool(program, Usage::Parsed)
+        .subcommand_required(false)
+        .arg_required_else_help(false)
+        .try_get_matches_from(
+            std::iter::once(program.name).chain(words[..at].iter().map(String::as_str)),
+        )
+        .map_err(|error| explain(program, words, &error))?;
+
+    Ok(program
+        .flags
+        .iter()
+        .flat_map(|flag| given(flag.name, &matches))
+        .collect())
+}
+
+fn place_of_the_command(program: &'static Program, words: &[String]) -> Option<usize> {
+    let flags: Vec<&'static Flag> = program.flags.iter().collect();
+    let mut at = 0;
+
+    while let Some((name, has_value)) = flag_of(&flags, words.get(at)?) {
+        let flag = flags.iter().find(|flag| flag.name == name)?;
+        at += if flag.switch || has_value { 1 } else { 2 };
+    }
+
+    Some(at)
+}
+
+fn command_at<Word: AsRef<str>>(
+    program: &'static Program,
+    words: &[Word],
+) -> Option<&'static Command> {
+    let first = words.first()?.as_ref();
+    let both = words
+        .get(1)
+        .map(|second| format!("{first} {}", second.as_ref()));
+
+    program
+        .commands
+        .iter()
+        .find(|command| command.name == first || Some(command.name) == both.as_deref())
+}
+
 fn chosen_format(command: &Command, words: &clap::ArgMatches) -> String {
     if command.formats.is_empty() {
         return String::new();
@@ -175,13 +292,7 @@ fn called(program: &'static Program, words: &[&str]) -> Option<(usize, &'static 
         at += if takes_a_word && !has_value { 2 } else { 1 };
     }
 
-    Some((
-        at,
-        program
-            .commands
-            .iter()
-            .find(|command| command.name == words[at])?,
-    ))
+    Some((at, command_at(program, &words[at..])?))
 }
 
 fn misplaced(program: &'static Program, words: &[&str]) -> Option<(&'static str, &'static str)> {
