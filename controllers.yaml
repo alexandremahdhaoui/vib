@@ -368,6 +368,9 @@ controllers:
       - kind: runProgram
         spec:
           program: forgeProgram
+      - kind: runProgram
+        spec:
+          program: gitProgram
       - kind: writeCronTable
         spec:
           program: crontabProgram

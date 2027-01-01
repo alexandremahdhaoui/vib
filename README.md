@@ -80,7 +80,7 @@ There are nine kinds of resources.
 | `FileSet` | Files for your home directory. The files are in `files/NAME` |
 | `ForgeWorkspace` | A workspace of the build tool forge that vib clones into your home directory |
 | `Profile` | The sets for one type of machine |
-| `Repository` | A Git repository that vib clones into your home directory |
+| `Repository` | A Git repository that vib clones into your home directory and updates after a question |
 | `Resolver` | A template that turns a name and a value into shell code |
 
 `NAME` is the name of the set.

@@ -49,6 +49,80 @@ impl ClonedDirectory {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct StateOfClone {
+    pub own_commits: usize,
+    pub new_commits: usize,
+    pub has_local_changes: bool,
+    pub branch: String,
+    pub branch_of_the_server: String,
+    pub newest: String,
+}
+
+impl StateOfClone {
+    pub fn read(counts: &str, status: &str, newest_and_branch: &str) -> Option<Self> {
+        let (own, new) = counts.trim().split_once('\t')?;
+        let (newest, branch_of_the_server) = newest_and_branch.trim().split_once(' ')?;
+        let branch = status
+            .lines()
+            .find_map(|line| line.strip_prefix("# branch.head "))?;
+
+        Some(Self {
+            own_commits: own.parse().ok()?,
+            new_commits: new.parse().ok()?,
+            has_local_changes: status.lines().any(|line| !line.starts_with('#')),
+            branch: branch.to_string(),
+            branch_of_the_server: branch_of_the_server.strip_prefix("origin/")?.to_string(),
+            newest: newest.to_string(),
+        })
+    }
+
+    fn obstacle(&self) -> Option<(&'static str, String)> {
+        if self.has_local_changes {
+            return Some(("has", "local changes".to_string()));
+        }
+
+        if self.own_commits > 0 {
+            let commits = number_of_commits(self.own_commits);
+
+            return Some(("has", format!("{commits} that the server does not have")));
+        }
+
+        (self.branch != self.branch_of_the_server).then(|| {
+            (
+                "is",
+                format!("not on the branch {}", self.branch_of_the_server),
+            )
+        })
+    }
+
+    pub fn reason_to_stay(&self) -> Option<String> {
+        self.obstacle()
+            .map(|(verb, obstacle)| format!("it {verb} {obstacle}"))
+    }
+
+    pub fn text(&self) -> String {
+        let new = match self.new_commits {
+            0 => String::new(),
+            count => format!(", {} behind", number_of_commits(count)),
+        };
+        let next = match self.obstacle() {
+            Some((_, obstacle)) => format!(", {obstacle}"),
+            None if self.new_commits > 0 => ", run vib sync".to_string(),
+            None => String::new(),
+        };
+
+        format!("cloned{new}{next}")
+    }
+}
+
+pub fn number_of_commits(count: usize) -> String {
+    match count {
+        1 => "1 commit".to_string(),
+        _ => format!("{count} commits"),
+    }
+}
+
 pub fn mistake_in_address(address: &str) -> Option<String> {
     if has_a_user_or_a_password(address) {
         return Some("cannot use an address with a user name, a password or a token, use an SSH address or the credential helper of git".to_string());
@@ -92,6 +166,76 @@ pub fn do_overlap(one: &str, other: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_clone_moves_forward_only_without_changes_and_commits_of_the_user() {
+        let clean = "# branch.oid a1\n# branch.head main\n# branch.ab +0 -3\n";
+
+        for (counts, status, reason, text) in [
+            ("0\t0\n", clean, None, "cloned"),
+            (
+                "0\t3\n",
+                clean,
+                None,
+                "cloned, 3 commits behind, run vib sync",
+            ),
+            (
+                "0\t1\n",
+                "# branch.head main\n1 .M N... 100644 100644 100644 a1 a1 notes\n",
+                Some("it has local changes"),
+                "cloned, 1 commit behind, local changes",
+            ),
+            (
+                "0\t0\n",
+                "# branch.head main\n? new\n",
+                Some("it has local changes"),
+                "cloned, local changes",
+            ),
+            (
+                "2\t3\n",
+                clean,
+                Some("it has 2 commits that the server does not have"),
+                "cloned, 3 commits behind, 2 commits that the server does not have",
+            ),
+            (
+                "0\t3\n",
+                "# branch.head trial\n",
+                Some("it is not on the branch main"),
+                "cloned, 3 commits behind, not on the branch main",
+            ),
+            (
+                "0\t3\n",
+                "# branch.head (detached)\n",
+                Some("it is not on the branch main"),
+                "cloned, 3 commits behind, not on the branch main",
+            ),
+        ] {
+            let state = StateOfClone::read(counts, status, "b2 origin/main\n").unwrap();
+
+            assert_eq!(
+                state.reason_to_stay().as_deref(),
+                reason,
+                "{counts}{status}"
+            );
+            assert_eq!(state.text(), text);
+            assert_eq!(state.newest, "b2");
+        }
+    }
+
+    #[test]
+    fn an_incomplete_answer_of_git_gives_no_state() {
+        let status = "# branch.head main\n";
+
+        for (counts, status, newest) in [
+            ("", status, "b2 origin/main\n"),
+            ("0 3\n", status, "b2 origin/main\n"),
+            ("0\t3\n", "", "b2 origin/main\n"),
+            ("0\t3\n", status, ""),
+            ("0\t3\n", status, "b2 \n"),
+        ] {
+            assert_eq!(StateOfClone::read(counts, status, newest), None);
+        }
+    }
 
     #[test]
     fn a_correct_address_and_a_correct_path_have_no_mistake() {

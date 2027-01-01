@@ -10298,13 +10298,14 @@ sync_never_starts_forge_for_an_existing_directory:
   expect:
     stdout: |
       Nothing to do
-sync_clones_a_missing_repository_once_and_never_changes_it_afterwards:
+sync_clones_a_missing_repository_once_and_moves_it_to_new_commits_after_a_question:
   steps:
     - program:
         - sh
         - -e
       stdin: |
         cd "$HOME"
+        export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
         git config --global user.name ada
         git config --global user.email ada@example.org
         git init --quiet --initial-branch=main server
@@ -10370,17 +10371,6 @@ sync_clones_a_missing_repository_once_and_never_changes_it_afterwards:
           Done
         files:
           homeDir/.tmux/plugins/plugin: "first\n"
-    - program:
-        - sh
-        - -e
-      stdin: |
-        cd "$HOME"
-        cat .tmux/plugins/plugin
-        echo own > .tmux/plugins/plugin
-        rm -r server
-      expect:
-        stdout: |
-          first
     - run:
         - sync
       expect:
@@ -10401,10 +10391,312 @@ sync_clones_a_missing_repository_once_and_never_changes_it_afterwards:
         - sh
         - -e
       stdin: |
+        cd "$HOME/server"
+        export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
+        for text in second third; do
+          echo "$text" > plugin
+          git commit --quiet --all --message "$text"
+        done
+        git rev-parse HEAD
+      expect:
+        stdout: |
+          01274fa41e40399af53507699bc1603670dd36a6
+    - run:
+        - diff
+      expect:
+        stdout: |
+          info: update the repository "tmux-plugins", 2 commits
+          start {gitProgram} -C {homeDir}/.tmux/plugins merge --quiet --ff-only --no-overwrite-ignore 01274fa41e40399af53507699bc1603670dd36a6
+    - run:
+        - describe
+        - tmux-plugins
+      expect:
+        stdout: |
+          Kind         Repository
+          Name         tmux-plugins
+          Description  Clones {homeDir}/server into ~/.tmux/plugins
+          Source       private/resources/all.yaml
+          Profile      laptop
+          State        cloned, 2 commits behind, run vib sync
+    - run:
+        - sync
+      stdin: "n\n"
+      expect:
+        exit: 1
+        stdout: "info: update the repository \"tmux-plugins\", 2 commits\nstart {gitProgram} -C {homeDir}/.tmux/plugins merge --quiet --ff-only --no-overwrite-ignore 01274fa41e40399af53507699bc1603670dd36a6\nPerform this change? [y/N] "
+        stderr: |
+          vib: Canceled, this change was not made
+    - program:
+        - sh
+        - -e
+      stdin: |
         cat "$HOME/.tmux/plugins/plugin"
       expect:
         stdout: |
+          first
+    - run:
+        - sync
+      stdin: "y\n"
+      expect:
+        stdout: "info: update the repository \"tmux-plugins\", 2 commits\nstart {gitProgram} -C {homeDir}/.tmux/plugins merge --quiet --ff-only --no-overwrite-ignore 01274fa41e40399af53507699bc1603670dd36a6\nPerform this change? [y/N] Done\n"
+        files:
+          homeDir/.tmux/plugins/plugin: "third\n"
+    - run:
+        - sync
+      expect:
+        stdout: |
+          Nothing to do
+sync_keeps_a_clone_that_has_changes_or_another_branch_or_another_address:
+  steps:
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$HOME"
+        git config --global user.name ada
+        git config --global user.email ada@example.org
+        git init --quiet --initial-branch=main server
+        echo first > server/plugin
+        git -C server add plugin
+        git -C server commit --quiet --message first
+        git clone --quiet "$HOME/server" .tmux/plugins
+        echo second > server/plugin
+        git -C server commit --quiet --all --message second
+        git -C .tmux/plugins switch --quiet --create trial
+        git -C .tmux/plugins branch --format='%(refname:short)'
+      expect:
+        stdout: |
+          main
+          trial
+    - run:
+        - sync
+        - --force
+      files:
+        homeDir/.config/vib/config.yaml: |
+          defaultNamespace: private
+          insecureSkipSignatureVerify: true
+          repositories:
+            - namespace: private
+              profile: laptop
+        dataDir/private/resources/all.yaml: |
+          apiVersion: vib.amahdha.com/v1alpha1
+          kind: Profile
+          metadata:
+            name: laptop
+          spec:
+            push: false
+            refs:
+              - name: tmux-plugins
+          ---
+          apiVersion: vib.amahdha.com/v1alpha1
+          kind: Repository
+          metadata:
+            name: tmux-plugins
+          spec:
+            address: "{homeDir}/server"
+            path: .tmux/plugins
+        gitProgram: "#!/bin/sh\nexec git \"$@\"\n"
+        shellProgram: "#!/bin/sh\nexec sh \"$@\"\n"
+      expect:
+        stdout: |
+          info: the repository "tmux-plugins" stays as it is, because it is not on the branch main
+          Nothing to do
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$HOME/.tmux/plugins"
+        git log --format=%s
+        git switch --quiet main
+        echo own > plugin
+      expect:
+        stdout: |
+          first
+    - run:
+        - sync
+        - --force
+      expect:
+        stdout: |
+          info: the repository "tmux-plugins" stays as it is, because it has local changes
+          Nothing to do
+    - run:
+        - describe
+        - tmux-plugins
+      expect:
+        stdout: |
+          Kind         Repository
+          Name         tmux-plugins
+          Description  Clones {homeDir}/server into ~/.tmux/plugins
+          Source       private/resources/all.yaml
+          Profile      laptop
+          State        cloned, 1 commit behind, local changes
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$HOME/.tmux/plugins"
+        cat plugin
+        for text in one two; do
+          echo "$text" > plugin
+          git commit --quiet --all --message "$text"
+        done
+      expect:
+        stdout: |
           own
+    - run:
+        - sync
+        - --force
+      expect:
+        stdout: |
+          info: the repository "tmux-plugins" stays as it is, because it has 2 commits that the server does not have
+          Nothing to do
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$HOME/.tmux/plugins"
+        git log --format=%s
+        git remote set-url origin "$HOME/other"
+      expect:
+        stdout: |
+          two
+          one
+          first
+    - run:
+        - sync
+        - --force
+      expect:
+        stdout: |
+          info: the repository "tmux-plugins" stays as it is, because its directory is not a clone of {homeDir}/server
+          Nothing to do
+    - run:
+        - describe
+        - tmux-plugins
+      expect:
+        stdout: |
+          Kind         Repository
+          Name         tmux-plugins
+          Description  Clones {homeDir}/server into ~/.tmux/plugins
+          Source       private/resources/all.yaml
+          Profile      laptop
+          State        not cloned, because the directory is not a clone of {homeDir}/server
+sync_moves_the_other_clone_when_one_server_does_not_answer:
+  steps:
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$HOME"
+        export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
+        git config --global user.name ada
+        git config --global user.email ada@example.org
+        git init --quiet --initial-branch=main notes-server
+        echo first > notes-server/plugin
+        git -C notes-server add plugin
+        git -C notes-server commit --quiet --message first
+        git clone --quiet notes-server server
+        git clone --quiet "$HOME/notes-server" notes
+        git clone --quiet "$HOME/server" .tmux/plugins
+        echo second > notes-server/plugin
+        git -C notes-server commit --quiet --all --message second
+        rm -r server
+        git init --quiet
+        git remote add origin "$HOME/other-server"
+        mkdir other
+        cat notes/plugin
+      expect:
+        stdout: |
+          first
+    - run:
+        - sync
+        - --force
+      files:
+        homeDir/.config/vib/config.yaml: |
+          defaultNamespace: private
+          insecureSkipSignatureVerify: true
+          repositories:
+            - namespace: private
+              profile: laptop
+        dataDir/private/resources/all.yaml: |
+          apiVersion: vib.amahdha.com/v1alpha1
+          kind: Profile
+          metadata:
+            name: laptop
+          spec:
+            push: false
+            refs:
+              - name: notes
+              - name: other
+              - name: tmux-plugins
+          ---
+          apiVersion: vib.amahdha.com/v1alpha1
+          kind: Repository
+          metadata:
+            name: notes
+          spec:
+            address: "{homeDir}/notes-server"
+            path: notes
+          ---
+          apiVersion: vib.amahdha.com/v1alpha1
+          kind: Repository
+          metadata:
+            name: other
+          spec:
+            address: "{homeDir}/other-server"
+            path: other
+          ---
+          apiVersion: vib.amahdha.com/v1alpha1
+          kind: Repository
+          metadata:
+            name: tmux-plugins
+          spec:
+            address: "{homeDir}/server"
+            path: .tmux/plugins
+        gitProgram: "#!/bin/sh\nexec git \"$@\"\n"
+        shellProgram: "#!/bin/sh\nexec sh \"$@\"\n"
+      expect:
+        exit: 1
+        stdout: |
+          info: update the repository "notes", 1 commit
+          info: the repository "other" stays as it is, because its directory is not a clone of {homeDir}/other-server
+          error: cannot update the repository "tmux-plugins": fatal: '{homeDir}/server' does not appear to be a git repository fatal: Could not read from remote repository. Please make sure you have the correct access rights and the repository exists.
+          error: the repository "tmux-plugins" stays as it is, run vib sync again later
+          start {gitProgram} -C {homeDir}/notes merge --quiet --ff-only --no-overwrite-ignore a9ccc1273709930e51eccefd871f39910aad5ad8
+          Done
+        stderr: |
+          vib: the repository "tmux-plugins" was not updated
+        files:
+          homeDir/notes/plugin: "second\n"
+sync_makes_the_other_changes_when_the_server_of_a_clone_is_silent:
+  after: setup_names_a_repository_that_is_not_cloned_yet
+  files:
+    dataDir/private/scripts/common/morning: "echo good morning\n"
+    gitProgram: |
+      #!/bin/sh
+      if [ "$3" = config ]; then
+        echo "{homeDir}/server"
+      else
+        exec sleep 30
+      fi
+    homeDir/.tmux/plugins/plugin: "first\n"
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stdout: |
+      error: cannot update the repository "tmux-plugins": {gitProgram} gave no complete answer within 10 seconds, and the program was stopped
+      error: the repository "tmux-plugins" stays as it is, run vib sync again later
+      change managed {homeDir}/.local/bin/morning
+        - echo hello
+        + echo good morning
+      Done
+    stderr: |
+      vib: the repository "tmux-plugins" was not updated
+    files:
+      homeDir/.local/bin/morning: "echo good morning\n"
+    modes:
+      homeDir/.local/bin/morning: "555"
 sync_refuses_to_clone_into_a_directory_with_an_installed_file:
   after: setup_names_a_repository_that_is_not_cloned_yet
   files:

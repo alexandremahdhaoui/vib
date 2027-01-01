@@ -52,7 +52,9 @@ use crate::util::bash_mistakes::{
     mistakes_printed_by, ADVICE_FOR_EXTGLOB, FIRST_MISTAKE_OF_ALL_CODES_TOGETHER,
     FIRST_MISTAKE_OF_EACH_CODE, WITHOUT_EXTGLOB, WITH_EXTGLOB,
 };
-use crate::util::cloned_directory::{do_overlap, ClonedDirectory, ClonedKind};
+use crate::util::cloned_directory::{
+    do_overlap, number_of_commits, ClonedDirectory, ClonedKind, StateOfClone,
+};
 use crate::util::config_text::{
     entries_in, mistakes_in_config, with_entry, with_skipped_signatures, Entry,
 };
@@ -560,11 +562,12 @@ impl MachineMethods for MachineControllerImpl {
 
         install(ports, &selected, &parts, &left_out, changes)?;
 
-        let (workspaces, repositories): (Vec<&ClonedDirectory>, Vec<&ClonedDirectory>) =
-            missing_clones(ports, &selected, &parts)?
-                .into_iter()
-                .filter(|clone| is_ready_to_clone(ports, clone, changes))
-                .partition(|clone| clone.kind == ClonedKind::ForgeWorkspace);
+        let (missing, existing) = missing_and_existing_clones(ports, &selected, &parts)?;
+        let moves = moves_of_clones(ports, &existing, changes)?;
+        let (workspaces, repositories): (Vec<&ClonedDirectory>, Vec<&ClonedDirectory>) = missing
+            .into_iter()
+            .filter(|clone| is_ready_to_clone(ports, clone, changes))
+            .partition(|clone| clone.kind == ClonedKind::ForgeWorkspace);
 
         for clone in repositories {
             let (title, address) = (clone.title(), &clone.address);
@@ -580,6 +583,10 @@ impl MachineMethods for MachineControllerImpl {
             if let Some(merged) = &part.merged {
                 merged.push(part.is_pushed, changes);
             }
+        }
+
+        for request in moves {
+            changes.run_program_git_program(request);
         }
 
         start_forge_for_each(ports, &workspaces, changes)
@@ -1684,11 +1691,13 @@ fn missing_paths(ports: &MachinePorts, paths: Vec<String>) -> Result<Vec<String>
     Ok(printed.lines().map(String::from).collect())
 }
 
-fn missing_clones<'a>(
+type Clones<'a> = Vec<&'a ClonedDirectory>;
+
+fn missing_and_existing_clones<'a>(
     ports: &MachinePorts,
     selected: &Selected,
     parts: &'a [Part],
-) -> Result<Vec<&'a ClonedDirectory>, ControllerError> {
+) -> Result<(Clones<'a>, Clones<'a>), ControllerError> {
     let clones: Vec<&ClonedDirectory> = parts
         .iter()
         .filter(|part| selected.is_synced(&part.repository.namespace))
@@ -1698,7 +1707,202 @@ fn missing_clones<'a>(
     let missing = missing_paths(ports, paths)?;
     let is_missing = |clone: &&ClonedDirectory| missing.contains(&clone.path);
 
-    Ok(clones.into_iter().filter(is_missing).collect())
+    Ok(clones.into_iter().partition(is_missing))
+}
+
+fn moves_of_clones(
+    ports: &MachinePorts,
+    existing: &[&ClonedDirectory],
+    changes: &mut MachineChanges,
+) -> Result<Vec<RunProgram>, ControllerError> {
+    let repositories: Vec<&ClonedDirectory> = existing
+        .iter()
+        .copied()
+        .filter(|clone| clone.kind == ClonedKind::Repository)
+        .collect();
+
+    if repositories.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let home = home_directory(ports)?;
+    let mut moves = Vec::new();
+
+    for clone in repositories {
+        let title = clone.title();
+        let git = GitOfClone {
+            ports,
+            home: &home,
+            path: &clone.path,
+        };
+
+        if !git.is_clone_of(&clone.address) {
+            changes.announce(format!(
+                "info: {title} stays as it is, because its directory is not a clone of {}",
+                clone.address
+            ));
+            continue;
+        }
+
+        let state = match git.fetch().and_then(|()| git.state()) {
+            Ok(state) => state,
+            Err(reason) => {
+                changes.announce(format!("error: cannot update {title}: {reason}"));
+                changes.announce(format!(
+                    "error: {title} stays as it is, run vib sync again later"
+                ));
+                changes.fail_after(format!("{title} was not updated"));
+                continue;
+            }
+        };
+
+        if state.new_commits == 0 {
+            continue;
+        }
+
+        if let Some(reason) = state.reason_to_stay() {
+            changes.announce(format!("info: {title} stays as it is, because {reason}"));
+            continue;
+        }
+
+        let commits = number_of_commits(state.new_commits);
+
+        changes.announce(format!("info: update {title}, {commits}"));
+        moves.push(RunProgram {
+            arguments: [
+                "-C",
+                &format!("{home}/{}", clone.path),
+                "merge",
+                "--quiet",
+                "--ff-only",
+                "--no-overwrite-ignore",
+                &state.newest,
+            ]
+            .map(String::from)
+            .to_vec(),
+            environment: Vec::new(),
+        });
+    }
+
+    Ok(moves)
+}
+
+struct GitOfClone<'a> {
+    ports: &'a MachinePorts<'a>,
+    home: &'a str,
+    path: &'a str,
+}
+
+impl GitOfClone<'_> {
+    fn is_clone_of(&self, address: &str) -> bool {
+        self.answer(&["config", "--local", "--get", "remote.origin.url"])
+            .is_ok_and(|found| found.trim_end_matches('\n') == address)
+    }
+
+    fn fetch(&self) -> Result<(), String> {
+        self.answer(&["fetch", "--quiet", "--no-recurse-submodules", "origin"])
+            .map(drop)
+    }
+
+    fn state(&self) -> Result<StateOfClone, String> {
+        let counts = self.answer(&[
+            "rev-list",
+            "--left-right",
+            "--count",
+            "HEAD...refs/remotes/origin/HEAD",
+        ])?;
+        let status = self.answer(&[
+            "--no-optional-locks",
+            "status",
+            "--porcelain=v2",
+            "--branch",
+        ])?;
+        let newest_and_branch = self.answer(&[
+            "for-each-ref",
+            "--format=%(objectname) %(symref:short)",
+            "refs/remotes/origin/HEAD",
+        ])?;
+
+        StateOfClone::read(&counts, &status, &newest_and_branch)
+            .ok_or_else(|| "git gave an incomplete answer".to_string())
+    }
+
+    fn answer(&self, words: &[&str]) -> Result<String, String> {
+        let directory = format!("{}/{}", self.home, self.path);
+        let parent = match directory.rsplit_once('/') {
+            Some((parent, _)) => parent.to_string(),
+            None => String::new(),
+        };
+        let output = self
+            .ports
+            .reads
+            .read_output_of_git_program(ReadProgramOutput {
+                arguments: ["-C", &directory]
+                    .iter()
+                    .chain(words)
+                    .map(ToString::to_string)
+                    .collect(),
+                environment: vec![Variable {
+                    name: "GIT_CEILING_DIRECTORIES".to_string(),
+                    value: parent,
+                }],
+            })
+            .map_err(|error| mistakes_in_one_line(&error))?;
+
+        if output.exit_code == 0 {
+            Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        } else {
+            Err(in_one_line(&String::from_utf8_lossy(&output.stderr)))
+        }
+    }
+}
+
+fn state_of_the_clone(
+    ports: &MachinePorts,
+    clone: &ClonedDirectory,
+) -> Result<String, ControllerError> {
+    if !missing_paths(ports, vec![clone.path.clone()])?.is_empty() {
+        return Ok("not cloned, run vib sync".to_string());
+    }
+
+    if clone.kind == ClonedKind::ForgeWorkspace {
+        return Ok("cloned".to_string());
+    }
+
+    let home = home_directory(ports)?;
+    let git = GitOfClone {
+        ports,
+        home: &home,
+        path: &clone.path,
+    };
+
+    if !git.is_clone_of(&clone.address) {
+        return Ok(format!(
+            "not cloned, because the directory is not a clone of {}",
+            clone.address
+        ));
+    }
+
+    Ok(match git.state() {
+        Ok(state) => state.text(),
+        Err(reason) => format!("cloned, cannot read its state: {reason}"),
+    })
+}
+
+fn home_directory(ports: &MachinePorts) -> Result<String, ControllerError> {
+    let output = ports
+        .reads
+        .read_output_of_shell_program(ReadProgramOutput {
+            arguments: ["-c", "printf %s \"$HOME\""].map(String::from).to_vec(),
+            environment: Vec::new(),
+        })?;
+    let home = String::from_utf8_lossy(&output.stdout).into_owned();
+
+    if output.exit_code != 0 || home.is_empty() {
+        return Err(ControllerError::broken_shell());
+    }
+
+    Ok(home)
 }
 
 fn announce_missing_clones(
@@ -1707,7 +1911,7 @@ fn announce_missing_clones(
     parts: &[Part],
     changes: &mut MachineChanges,
 ) -> Result<(), ControllerError> {
-    for clone in missing_clones(ports, selected, parts)? {
+    for clone in missing_and_existing_clones(ports, selected, parts)?.0 {
         let title = clone.title();
 
         changes.announce(format!("info: {title} is not cloned yet, run vib sync"));
@@ -1762,17 +1966,7 @@ fn start_forge_for_each(
         return Ok(());
     }
 
-    let output = ports
-        .reads
-        .read_output_of_shell_program(ReadProgramOutput {
-            arguments: ["-c", "printf %s \"$HOME\""].map(String::from).to_vec(),
-            environment: Vec::new(),
-        })?;
-    let home = String::from_utf8_lossy(&output.stdout);
-
-    if output.exit_code != 0 || home.is_empty() {
-        return Err(ControllerError::broken_shell());
-    }
+    let home = home_directory(ports)?;
 
     for ClonedDirectory { address, path, .. } in workspaces {
         changes.announce(format!(
@@ -2129,13 +2323,7 @@ fn text_of_resource(
     }
 
     if let Some(clone) = &resource.clone {
-        let is_missing = !missing_paths(ports, vec![clone.path.clone()])?.is_empty();
-        let state = if is_missing {
-            "not cloned, run vib sync"
-        } else {
-            "cloned"
-        };
-        lines.push(("State", state.to_string()));
+        lines.push(("State", state_of_the_clone(ports, clone)?));
     }
 
     let Some(directory) = resource.directory else {

@@ -142,7 +142,7 @@ components:
             spec:
               $ref: "#/components/schemas/CloneSpec"
     ClonedRepository:
-      description: A Git repository that vib sync clones into your home directory when its directory is missing. vib never changes or deletes an existing directory.
+      description: A Git repository that vib sync clones into your home directory. vib sync asks before it moves the clone to new commits, and it never changes a clone with local changes or own commits.
       allOf:
         - $ref: "#/components/schemas/Head"
         - type: object

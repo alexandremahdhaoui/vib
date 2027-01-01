@@ -337,13 +337,21 @@ spec:
 Add the name of the repository to `refs` in your profile. `path` starts in your home
 directory.
 
-- Only `vib sync` clones, because the other commands use no network.
-- If something already exists at `path`, vib leaves it as it is. vib never updates and never
-  deletes a cloned repository.
-- If the server does not answer, `vib sync` makes all other changes, prints the name of the
-  repository and ends with exit code 1. Run `vib sync` again later.
+- If `path` is missing, `vib sync` clones the repository.
+- If the server has new commits, `vib sync` shows their number, asks, and moves your clone
+  to the newest commit with `git merge --ff-only`.
+- vib changes nothing in your clone when it has local changes or own commits, when it is not
+  on the default branch of the server, or when it is not a clone of `address`. `vib sync`
+  prints the reason. vib never deletes a cloned repository.
+- `vib diff` fetches too and shows the same list. `vib describe repository NAME` uses no
+  network and shows the state after the last fetch, for example
+  `cloned, 3 commits behind, run vib sync`.
+- If the server does not answer within 10 seconds, `vib sync` makes all other changes, prints
+  the name of the repository and ends with exit code 1. Run `vib sync` again later. If the
+  new commits need more than 10 seconds, run `git pull` in the clone.
 - vib does not check the signatures of a cloned repository, because vib installs nothing
-  from it.
+  from it. An update can bring new code of other people, so look at the address before you
+  say yes.
 
 ## Forge workspaces
 

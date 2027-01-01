@@ -121,6 +121,14 @@ impl MachineChanges {
         self.changes.push(Change::RunProgram(change));
     }
 
+    pub fn run_program_git_program(&mut self, request: RunProgram) {
+        let change = RunProgramChange {
+            program: self.settings.git_program.clone(),
+            request,
+        };
+        self.changes.push(Change::RunProgram(change));
+    }
+
     pub fn write_cron_table_with_crontab_program(&mut self, request: WriteCronTable) {
         let change = WriteCronTableChange {
             program: self.settings.crontab_program.clone(),
