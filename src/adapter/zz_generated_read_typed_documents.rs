@@ -245,7 +245,7 @@ fn findings_of(schema: &str, saved: Vec<Document>) -> Result<Vec<Finding>, Cause
         Arc::new(Saved(saved)),
         Arc::new(Described(described)),
     )
-    .check_project("", &|_, _| Some(Vec::new()))
+    .check_project("", &[], &|_, _| Some(Vec::new()))
     .map_err(|error| {
         Cause::of(
             format!("checking the {} files", schema.to_lowercase()),

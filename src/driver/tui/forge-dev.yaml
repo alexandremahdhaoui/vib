@@ -17,7 +17,7 @@ kind: tui
 version: 0.1.0
 description: Terminal screen of vib setup
 language: rust
-generator: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/tui-rust@v0.74.0
+generator: forge://github.com/alexandremahdhaoui/forge-dev-codegen/cmd/tui-rust@v0.77.0
 wiring:
   specPath: ./tui.yaml
 generate:

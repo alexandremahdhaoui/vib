@@ -369,6 +369,8 @@ struct VibFile {
     names: Option<Vec<String>>,
     #[serde(rename = "namespace", deserialize_with = "present")]
     namespace: Option<String>,
+    #[serde(rename = "only", deserialize_with = "present")]
+    only: Option<Vec<String>>,
     #[serde(rename = "paths", deserialize_with = "present")]
     paths: Option<Vec<String>>,
     #[serde(rename = "pattern", deserialize_with = "present")]
@@ -418,6 +420,8 @@ struct VibFileStrings {
     names: Option<Vec<String>>,
     #[serde(rename = "namespace", deserialize_with = "present")]
     namespace: Option<String>,
+    #[serde(rename = "only", deserialize_with = "present")]
+    only: Option<Vec<String>>,
     #[serde(rename = "paths", deserialize_with = "present")]
     paths: Option<Vec<String>>,
     #[serde(rename = "pattern", deserialize_with = "present")]
@@ -439,6 +443,29 @@ struct VibFileStrings {
 }
 
 impl VibFile {
+    #[allow(clippy::disallowed_methods)]
+    fn text_of(path: &str) -> std::io::Result<String> {
+        static PIPES: std::sync::Mutex<std::collections::BTreeMap<String, String>> =
+            std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+        if std::fs::metadata(path).map_or(true, |found| found.is_file()) {
+            return std::fs::read_to_string(path);
+        }
+
+        let mut pipes = PIPES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+        if let Some(text) = pipes.get(path) {
+            return Ok(text.clone());
+        }
+
+        let text = std::fs::read_to_string(path)?;
+        pipes.insert(path.to_string(), text.clone());
+
+        Ok(text)
+    }
+
     #[allow(clippy::disallowed_methods, clippy::single_element_loop)]
     fn read(path: &str, named: bool) -> Result<Self, ConfigError> {
         if path.is_empty() {
@@ -447,7 +474,7 @@ impl VibFile {
 
         let refuse = |cause: String| ConfigError::File(format!("{path:?}: {cause}"));
 
-        let text = match std::fs::read_to_string(path) {
+        let text = match Self::text_of(path) {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound && !named => {
                 return Ok(Self::default())
@@ -4935,6 +4962,8 @@ pub struct VibLintConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
+    /// Check only this file below the directory
+    pub only: Vec<String>,
     /// Directory to check
     pub project_dir: String,
     /// Repositories that vib reads, with the profile to use from each one
@@ -4955,6 +4984,7 @@ impl VibLintConfig {
         known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("namespace", false);
+        known.insert("only", false);
         known.insert("project-dir", false);
         known.insert("shell-program", false);
         known.insert("state-dir", false);
@@ -5088,6 +5118,18 @@ impl VibLintConfig {
 
             Ok(Some(()))
         });
+        let value_only = gather(&mut refused, || {
+            let from = Source {
+                key: "only",
+                flag: "only",
+                variable: "VIB_ONLY",
+                argument: false,
+            };
+            let raw = from.read_entries(&flags)?.or_else(|| file.only.clone());
+            let raw = raw.unwrap_or_default();
+
+            Ok(Some(raw))
+        });
         let value_project_dir = gather(&mut refused, || {
             let from = Source {
                 key: "projectDir",
@@ -5139,6 +5181,7 @@ impl VibLintConfig {
             true,
             Some(data_dir),
             Some(default_namespace),
+            Some(only),
             Some(project_dir),
             Some(repositories),
             Some(shell_program),
@@ -5146,6 +5189,7 @@ impl VibLintConfig {
             refused.is_empty(),
             value_data_dir,
             value_default_namespace,
+            value_only,
             value_project_dir,
             value_repositories,
             value_shell_program,
@@ -5157,6 +5201,7 @@ impl VibLintConfig {
         Ok(Self {
             data_dir,
             default_namespace,
+            only,
             project_dir,
             repositories,
             shell_program,
@@ -5165,13 +5210,14 @@ impl VibLintConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 5] = [
+        let mut pairs: [String; 6] = [
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
             format!(
                 "{}:\"{}\"",
                 "\"defaultNamespace\"",
                 json_escape(&self.default_namespace)
             ),
+            format!("{}:{}", "\"only\"", json_list(&self.only)),
             format!(
                 "{}:\"{}\"",
                 "\"projectDir\"",

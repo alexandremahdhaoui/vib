@@ -519,6 +519,14 @@ static PROGRAM: Program = Program {
                 },
             ],
             flags: &[
+        Flag {
+            name: "only",
+            short: None,
+            value: "TEXT",
+            switch: false,
+            secret: false,
+            help: "Check only this file below the directory [can be repeated] [env: VIB_ONLY]",
+        },
             ],
             takes_every_word: false,
             force: None,
@@ -1585,7 +1593,7 @@ fn run_lint(arguments: &[String]) -> anyhow::Result<i32> {
         bail!("reading the parameter projectDir: the directory {project:?} does not exist");
     }
 
-    let (lines, code) = driver.lint(&project.to_string_lossy())?;
+    let (lines, code) = driver.lint(&project.to_string_lossy(), &config.only)?;
 
     tool::screen::Screen::new(None).print(lines)?;
 

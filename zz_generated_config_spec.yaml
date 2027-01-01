@@ -255,6 +255,15 @@ components:
           - uninstall
           x-env: VIB_NAMESPACE
           x-general: true
+        only:
+          default: []
+          description: Check only this file below the directory
+          items:
+            type: string
+          type: array
+          x-commands:
+          - lint
+          x-env: VIB_ONLY
         paths:
           default: []
           description: Files or directories in the repository to bring back, or everything

@@ -40,7 +40,7 @@ clap = { workspace = true, optional = true }
 ratatui = { workspace = true, optional = true }
 regex = { workspace = true }
 rust-betterleaks = { git = "https://github.com/alexandremahdhaoui/rust-betterleaks", rev = "0e9663781224a3dd301da5d5c4191523aef26487", optional = true }
-rust-lsp-common = { git = "https://github.com/alexandremahdhaoui/rust-lsp-common", rev = "db01993" }
+rust-lsp-common = { git = "https://github.com/alexandremahdhaoui/rust-lsp-common", rev = "6b819db" }
 rustix = { workspace = true, features = ["fs", "process"], optional = true }
 serde = { workspace = true }
 serde-saphyr = { workspace = true }

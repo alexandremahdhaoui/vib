@@ -447,8 +447,8 @@ impl LspDriver {
         })
     }
 
-    pub fn lint(self, project: &str) -> Result<(String, i32), LanguageError> {
-        let findings = self.server().check(project)?;
+    pub fn lint(self, project: &str, only: &[String]) -> Result<(String, i32), LanguageError> {
+        let findings = self.server().check(project, only)?;
         let fails = findings
             .iter()
             .any(|finding| finding.severity == Severity::Error);
