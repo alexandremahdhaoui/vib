@@ -105,6 +105,13 @@ impl Field {
             return None;
         }
 
+        if step.is_some() && !range.contains('-') {
+            return Some(format!(
+                "the step of the {} needs a range, for example {}-{}/2",
+                self.title, self.first, self.last
+            ));
+        }
+
         let (start, end) = range.split_once('-').unwrap_or((range, range));
 
         match (self.value(start), self.value(end)) {
@@ -188,6 +195,10 @@ mod tests {
             (
                 "*/0 3 * * *",
                 "the step \"0\" of the minute must be a number above 0",
+            ),
+            (
+                "5/10 3 * * *",
+                "the step of the minute needs a range, for example 0-59/2",
             ),
             ("+5 3 * * *", "the minute must be 0 to 59"),
             (

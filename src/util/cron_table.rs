@@ -66,8 +66,10 @@ impl CronEntry {
         self.line
             .split_once(DIRECTORY_OF_SCRIPTS)
             .is_some_and(|(_, script)| {
-                line.split_whitespace()
-                    .any(|word| word.strip_prefix(DIRECTORY_OF_SCRIPTS) == Some(script))
+                let path = format!("/.local/bin/{script}");
+                let mut words = line.split_whitespace();
+
+                words.any(|word| word.trim_matches(['"', '\'']).ends_with(&path))
             })
     }
 
@@ -132,7 +134,10 @@ pub fn changed_table(
             .map(|(_, next)| next.trim_end_matches('\n'))
             .unwrap_or_default();
 
-        if found != present.line {
+        let job = wanted.iter().find(|job| job.is_the_job_of(&present));
+        let wanted_line = job.map_or("", |job| job.line.as_str());
+
+        if found != present.line && found != wanted_line {
             edited.push(EditedEntry {
                 namespace: present.namespace.clone(),
                 name: present.name.clone(),
@@ -140,7 +145,6 @@ pub fn changed_table(
             });
         }
 
-        let job = wanted.iter().find(|job| job.is_the_job_of(&present));
         let is_repeated = written.iter().any(|job| job.is_the_job_of(&present));
 
         if let Some(job) = job.filter(|_| !is_repeated) {
@@ -222,6 +226,8 @@ mod tests {
         for (line, rest) in [
             ("#0 3 * * * $HOME/.local/bin/backup", ""),
             ("30 4 * * * $HOME/.local/bin/backup", "2 2 * * * last\n"),
+            ("0 3 * * * /home/ada/.local/bin/backup", ""),
+            ("0 3 * * * \"${HOME}/.local/bin/backup\" -v", ""),
             ("", OF_THE_TEAM),
             ("", "2 2 * * * last\n"),
             ("", ""),
@@ -239,6 +245,26 @@ mod tests {
 
             assert_eq!(changed.text, format!("{BACKUP}{rest}"));
             assert_eq!(changed.edited, [edited]);
+        }
+    }
+
+    #[test]
+    fn an_edited_line_that_the_source_now_wants_too_is_no_conflict() {
+        let (mark, _) = BACKUP.split_once('\n').unwrap();
+        let moved = backup("30 4 * * *");
+
+        for (table, wanted, after) in [
+            (
+                format!("{mark}\n{}\n", moved.line),
+                vec![moved.clone()],
+                moved.text(),
+            ),
+            (format!("{mark}\ndate\n"), vec![], "date\n".to_string()),
+        ] {
+            let changed = changed(&table, &wanted);
+
+            assert_eq!(changed.text, after);
+            assert_eq!(changed.edited, []);
         }
     }
 
