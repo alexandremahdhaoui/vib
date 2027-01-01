@@ -32,6 +32,7 @@ pub trait MachineReads: Send + Sync {
         request: GitReadSkippedFiles,
     ) -> Result<Option<Vec<String>>, Cause>;
     fn git_verify_commit_in_data_dir(&self, request: GitVerifyCommit) -> Result<Verified, Cause>;
+    fn read_cron_table_with_crontab_program(&self) -> Result<Vec<u8>, Cause>;
     fn read_file_in_home_dir(&self, request: ReadFile) -> Result<Option<FileContent>, Cause>;
     fn read_files_in_data_dir(&self, request: ReadFiles) -> Result<Option<Vec<NamedFile>>, Cause>;
     fn read_output_of_git_program(

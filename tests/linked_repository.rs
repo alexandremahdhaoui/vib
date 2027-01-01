@@ -50,6 +50,7 @@ fn printed_by_vib(home: &Path, arguments: &[&str]) -> (Option<i32>, String) {
         .args(arguments)
         .env_clear()
         .env("HOME", home)
+        .env("VIB_CRONTAB_PROGRAM", "/missing/crontab")
         .output()
         .expect("vib starts");
     let printed = [output.stdout, output.stderr].concat();

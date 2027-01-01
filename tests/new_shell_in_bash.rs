@@ -105,6 +105,7 @@ impl Home {
             .env_clear()
             .env("HOME", &self.0)
             .env("PATH", "/usr/bin:/bin")
+            .env("VIB_CRONTAB_PROGRAM", "/missing/crontab")
             .stdin(Stdio::null());
 
         command

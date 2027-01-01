@@ -17,6 +17,7 @@
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Resource {
+    CronJob(super::cron_job::CronJob),
     DocSet(super::doc_set::DocSet),
     ExpressionSet(super::expression_set::ExpressionSet),
     FileSet(super::file_set::FileSet),

@@ -136,7 +136,8 @@ impl Machines {
             .env_clear()
             .env("PATH", path)
             .env("HOME", self.0.join(machine))
-            .env("GIT_CONFIG_NOSYSTEM", "1");
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("VIB_CRONTAB_PROGRAM", "/missing/crontab");
 
         command
     }

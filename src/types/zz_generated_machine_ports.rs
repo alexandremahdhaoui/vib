@@ -18,12 +18,13 @@ use std::path::PathBuf;
 
 use crate::types::run::{
     Change, GitMoveBranch, GitMoveBranchChange, GitPush, GitPushChange, RemoveFile,
-    RemoveFileChange, RemoveOtherManagedFiles, RemoveOtherManagedFilesChange, WriteFile,
-    WriteFileChange, WriteManagedFile, WriteManagedFileChange,
+    RemoveFileChange, RemoveOtherManagedFiles, RemoveOtherManagedFilesChange, WriteCronTable,
+    WriteCronTableChange, WriteFile, WriteFileChange, WriteManagedFile, WriteManagedFileChange,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MachineSettings {
+    pub crontab_program: PathBuf,
     pub data_dir: PathBuf,
     pub git_program: PathBuf,
     pub home_dir: PathBuf,
@@ -99,6 +100,14 @@ impl MachineChanges {
             request,
         };
         self.changes.push(Change::RemoveOtherManagedFiles(change));
+    }
+
+    pub fn write_cron_table_with_crontab_program(&mut self, request: WriteCronTable) {
+        let change = WriteCronTableChange {
+            program: self.settings.crontab_program.clone(),
+            request,
+        };
+        self.changes.push(Change::WriteCronTable(change));
     }
 
     pub fn write_file_in_data_dir(&mut self, request: WriteFile) {

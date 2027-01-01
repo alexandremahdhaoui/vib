@@ -38,6 +38,10 @@ impl Screen {
         }
     }
 
+    pub fn that_hides(self, secrets: Vec<String>) -> Self {
+        Self { secrets, ..self }
+    }
+
     pub fn print(&self, text: impl std::fmt::Display) -> Result<(), DriverError> {
         let text = self.hide(&text.to_string());
 

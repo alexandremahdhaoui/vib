@@ -24,6 +24,8 @@
 pub mod applied_resources;
 pub mod bash_mistakes;
 pub mod config_text;
+pub mod cron_schedule;
+pub mod cron_table;
 pub mod generated_shell_code;
 pub mod git_settings;
 pub mod installed_file;

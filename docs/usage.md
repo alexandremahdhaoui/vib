@@ -39,6 +39,7 @@ and `profile`.
 
 | `KIND` | Content |
 |---|---|
+| `cronjob` | Scripts that cron starts at fixed times |
 | `docset` | Your notes. vib never copies them to your home directory |
 | `expressionset` | Aliases, functions and other shell code |
 | `fileset` | Config files that vib installs in your home directory |
@@ -278,11 +279,50 @@ edited line and shows which lines get lost. Answer `n` to change nothing, and mo
 lines outside of the block. `vib sync --force` overwrites the block without a question
 and prints the lost lines.
 
+## Cron jobs
+
+The program cron starts commands at fixed times. Your cron table is the list of these
+commands. A `CronJob` adds one script to this table. This example starts the script
+`backup-notes` each night at 3:
+
+```yaml
+apiVersion: vib.amahdha.com/v1alpha1
+kind: CronJob
+metadata:
+  name: backup-notes
+spec:
+  schedule: "0 3 * * *"
+  script: backup-notes
+```
+
+Add the name of the cron job to `refs` in your profile. A script set of the same profile must
+contain the script.
+
+`schedule` has five fields: minute, hour, day, month and weekday. You can also write
+`@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly` or `@reboot`.
+
+`vib setup`, `vib sync` and `vib restore` write two lines for each cron job and keep every
+other line of the table:
+
+```text
+# Managed by vib. CronJob: private/backup-notes. Written line: 0 3 * * * $HOME/.local/bin/backup-notes
+0 3 * * * $HOME/.local/bin/backup-notes
+```
+
+- If no profile uses the cron job anymore, `vib sync` removes its two lines.
+- If you edited the second line with `crontab -e`, `vib sync` stops and shows the edited line.
+  Copy your change to the resource file. `vib sync --force` overwrites the edited line.
+- If you remove a repository from your config file, its cron jobs stay in the table. Remove
+  them with `crontab -e`.
+- cron uses a short `PATH`. A script that cron starts finds your other scripts only with
+  their path, for example `$HOME/.local/bin/morning`.
+
 ## Uninstall
 
-`vib uninstall` shows a list and asks before it removes these files:
+`vib uninstall` shows a list and asks before it removes these files and entries:
 
 - the vib block in `~/.bash_profile`, `~/.bashrc`, `~/.zshrc` and the `shellFile` of your profile
+- the cron jobs of the repositories in your config file
 - every file that vib installed
 - `~/.config/vib/config.yaml` and `~/.config/vib/allowed_signers`
 - the program `~/.local/bin/vib`

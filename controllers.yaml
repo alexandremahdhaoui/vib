@@ -13,6 +13,11 @@
 # limitations under the License.
 
 settings:
+  crontabProgram:
+    type: string
+    format: program
+    default: crontab
+    description: Program that reads and writes your cron table
   dataDir:
     type: string
     format: directory
@@ -302,6 +307,9 @@ controllers:
           directory: dataDir
           program: gitProgram
           signersDirectory: homeDir
+      - kind: readCronTable
+        spec:
+          program: crontabProgram
       - kind: readFile
         spec:
           directory: homeDir
@@ -345,6 +353,9 @@ controllers:
               answers: SearchedCommits
           betterleaks:
             directory: dataDir
+      - kind: writeCronTable
+        spec:
+          program: crontabProgram
       - kind: writeFile
         spec:
           directory: dataDir
@@ -474,6 +485,8 @@ errors:
     message: cannot use every resource file, {mistake} Repair the mistake, or go on without the broken files with {command} --force
   brokenRepository:
     message: cannot use the repository {namespace}, {mistake} Repair the mistake, or go on without this repository with {command} --force
+  editedCronJob:
+    message: the cron job "{name}" was edited in the cron table, {change}. Move your change to its resource file with vib edit {name}, or overwrite the entry with --force
   fileInGitLfs:
     message: cannot commit or push {path} in commit {commit}, because Git LFS uploads the content of this file and vib cannot search it. Add the file without Git LFS, or keep it outside of the repository
   fileOfAnotherKind:
@@ -519,7 +532,7 @@ errors:
         {commands}
       The last choice is vib setup with --insecure-skip-signature-verify. vib then installs scripts of everybody who can push to your repository
   missingKind:
-    message: missing kind, expected all, docset, expressionset, fileset, profile, resolver or scriptset
+    message: missing kind, expected all, cronjob, docset, expressionset, fileset, profile, resolver or scriptset
   missingName:
     message: missing name of the {kind}, use vib render {kind} NAME
   missingLocalRepository:
@@ -581,6 +594,8 @@ errors:
         git -C ~/.local/share/vib/{namespace} {command}
   unknownKind:
     message: unknown kind "{kind}", expected {expected}
+  unreadableCronTable:
+    message: cannot read line {line} of the cron table, {reason}. Repair the line with crontab -e
   unreadableDirectory:
     message: cannot list the files of {directory}, {reason}
   unknownNamespace:

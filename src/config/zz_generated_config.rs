@@ -341,6 +341,8 @@ struct VibFile {
     all_namespaces: Option<String>,
     #[serde(rename = "commit", deserialize_with = "present")]
     commit: Option<String>,
+    #[serde(rename = "crontabProgram", deserialize_with = "present")]
+    crontab_program: Option<String>,
     #[serde(rename = "dataDir", deserialize_with = "present")]
     data_dir: Option<String>,
     #[serde(rename = "defaultNamespace", deserialize_with = "present")]
@@ -390,6 +392,8 @@ struct VibFile {
 struct VibFileStrings {
     #[serde(rename = "commit", deserialize_with = "present")]
     commit: Option<String>,
+    #[serde(rename = "crontabProgram", deserialize_with = "present")]
+    crontab_program: Option<String>,
     #[serde(rename = "dataDir", deserialize_with = "present")]
     data_dir: Option<String>,
     #[serde(rename = "defaultNamespace", deserialize_with = "present")]
@@ -493,6 +497,12 @@ impl VibFile {
             parse_bool(raw).map_err(|error| refuse(format!("entry \"allNamespaces\": {error}")))?;
         }
 
+        if file.crontab_program.as_ref().is_some_and(String::is_empty) {
+            return Err(refuse(
+                "entry \"crontabProgram\": the value is empty".to_string(),
+            ));
+        }
+
         if file.data_dir.as_ref().is_some_and(String::is_empty) {
             return Err(refuse("entry \"dataDir\": the value is empty".to_string()));
         }
@@ -544,6 +554,8 @@ impl VibFile {
 /// Config for the command apply of vib.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VibApplyConfig {
+    /// Program that reads and writes your cron table
+    pub crontab_program: String,
     /// Directory where the repositories are stored
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
@@ -573,6 +585,7 @@ impl VibApplyConfig {
     pub fn load(args: &[String]) -> Result<Self, ConfigError> {
         let mut known: HashMap<&str, bool> = HashMap::new();
         known.insert("config-file", false);
+        known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
         known.insert("filename", false);
@@ -642,6 +655,23 @@ impl VibApplyConfig {
             return Err(together(refused));
         };
 
+        let value_crontab_program = gather(&mut refused, || {
+            let from = Source {
+                key: "crontabProgram",
+                flag: "crontab-program",
+                variable: "VIB_CRONTAB_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.crontab_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "crontab".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
         let value_data_dir = gather(&mut refused, || {
             let from = Source {
                 key: "dataDir",
@@ -806,6 +836,7 @@ impl VibApplyConfig {
 
         let (
             true,
+            Some(crontab_program),
             Some(data_dir),
             Some(default_namespace),
             Some(filename),
@@ -819,6 +850,7 @@ impl VibApplyConfig {
             Some(state_dir),
         ) = (
             refused.is_empty(),
+            value_crontab_program,
             value_data_dir,
             value_default_namespace,
             value_filename,
@@ -836,6 +868,7 @@ impl VibApplyConfig {
         };
 
         Ok(Self {
+            crontab_program,
             data_dir,
             default_namespace,
             filename,
@@ -852,7 +885,12 @@ impl VibApplyConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 11] = [
+        let mut pairs: [String; 12] = [
+            format!(
+                "{}:\"{}\"",
+                "\"crontabProgram\"",
+                json_escape(&self.crontab_program)
+            ),
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
             format!(
                 "{}:\"{}\"",
@@ -903,6 +941,8 @@ impl VibApplyConfig {
 /// Config for the command describe of vib.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VibDescribeConfig {
+    /// Program that reads and writes your cron table
+    pub crontab_program: String,
     /// Directory where the repositories are stored
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
@@ -911,7 +951,7 @@ pub struct VibDescribeConfig {
     pub git_program: String,
     /// Home directory of the user
     pub home_dir: String,
-    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin
+    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile cronjob Scripts that cron starts at fixed times docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin
     pub kind: String,
     /// Name of the resource. vib describe and vib edit also accept the name or path of an installed file
     pub name: String,
@@ -932,6 +972,7 @@ impl VibDescribeConfig {
     pub fn load(args: &[String]) -> Result<Self, ConfigError> {
         let mut known: HashMap<&str, bool> = HashMap::new();
         known.insert("config-file", false);
+        known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
         known.insert("git-program", false);
@@ -1001,6 +1042,23 @@ impl VibDescribeConfig {
             return Err(together(refused));
         };
 
+        let value_crontab_program = gather(&mut refused, || {
+            let from = Source {
+                key: "crontabProgram",
+                flag: "crontab-program",
+                variable: "VIB_CRONTAB_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.crontab_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "crontab".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
         let value_data_dir = gather(&mut refused, || {
             let from = Source {
                 key: "dataDir",
@@ -1156,6 +1214,7 @@ impl VibDescribeConfig {
 
         let (
             true,
+            Some(crontab_program),
             Some(data_dir),
             Some(default_namespace),
             Some(git_program),
@@ -1169,6 +1228,7 @@ impl VibDescribeConfig {
             Some(state_dir),
         ) = (
             refused.is_empty(),
+            value_crontab_program,
             value_data_dir,
             value_default_namespace,
             value_git_program,
@@ -1186,6 +1246,7 @@ impl VibDescribeConfig {
         };
 
         Ok(Self {
+            crontab_program,
             data_dir,
             default_namespace,
             git_program,
@@ -1202,7 +1263,12 @@ impl VibDescribeConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 11] = [
+        let mut pairs: [String; 12] = [
+            format!(
+                "{}:\"{}\"",
+                "\"crontabProgram\"",
+                json_escape(&self.crontab_program)
+            ),
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
             format!(
                 "{}:\"{}\"",
@@ -1250,6 +1316,8 @@ impl VibDescribeConfig {
 /// Config for the command diff of vib.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VibDiffConfig {
+    /// Program that reads and writes your cron table
+    pub crontab_program: String,
     /// Directory where the repositories are stored
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
@@ -1277,6 +1345,7 @@ impl VibDiffConfig {
     pub fn load(args: &[String]) -> Result<Self, ConfigError> {
         let mut known: HashMap<&str, bool> = HashMap::new();
         known.insert("config-file", false);
+        known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
         known.insert("git-program", false);
@@ -1345,6 +1414,23 @@ impl VibDiffConfig {
             return Err(together(refused));
         };
 
+        let value_crontab_program = gather(&mut refused, || {
+            let from = Source {
+                key: "crontabProgram",
+                flag: "crontab-program",
+                variable: "VIB_CRONTAB_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.crontab_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "crontab".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
         let value_data_dir = gather(&mut refused, || {
             let from = Source {
                 key: "dataDir",
@@ -1489,6 +1575,7 @@ impl VibDiffConfig {
 
         let (
             true,
+            Some(crontab_program),
             Some(data_dir),
             Some(default_namespace),
             Some(git_program),
@@ -1501,6 +1588,7 @@ impl VibDiffConfig {
             Some(state_dir),
         ) = (
             refused.is_empty(),
+            value_crontab_program,
             value_data_dir,
             value_default_namespace,
             value_git_program,
@@ -1517,6 +1605,7 @@ impl VibDiffConfig {
         };
 
         Ok(Self {
+            crontab_program,
             data_dir,
             default_namespace,
             git_program,
@@ -1532,7 +1621,12 @@ impl VibDiffConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 10] = [
+        let mut pairs: [String; 11] = [
+            format!(
+                "{}:\"{}\"",
+                "\"crontabProgram\"",
+                json_escape(&self.crontab_program)
+            ),
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
             format!(
                 "{}:\"{}\"",
@@ -1605,6 +1699,7 @@ impl VibEditConfig {
     pub fn load(args: &[String]) -> Result<Self, ConfigError> {
         let mut known: HashMap<&str, bool> = HashMap::new();
         known.insert("config-file", false);
+        known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
         known.insert("file", false);
@@ -1666,6 +1761,17 @@ impl VibEditConfig {
             return Err(together(refused));
         };
 
+        gather(&mut refused, || {
+            let from = Source {
+                key: "crontabProgram",
+                flag: "crontab-program",
+                variable: "VIB_CRONTAB_PROGRAM",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
+        });
         let value_data_dir = gather(&mut refused, || {
             let from = Source {
                 key: "dataDir",
@@ -1878,7 +1984,7 @@ pub struct VibGetConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
-    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin
+    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile cronjob Scripts that cron starts at fixed times docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin
     pub kind: String,
     /// Names of the resources to list, or all if you give no name
     pub names: Vec<String>,
@@ -1898,6 +2004,7 @@ impl VibGetConfig {
         let mut known: HashMap<&str, bool> = HashMap::new();
         known.insert("all-namespaces", true);
         known.insert("config-file", false);
+        known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
         known.insert("git-program", false);
@@ -1975,6 +2082,17 @@ impl VibGetConfig {
             parse_bool(&raw)
                 .map(Some)
                 .map_err(|error| from.refuse(&flags, error))
+        });
+        gather(&mut refused, || {
+            let from = Source {
+                key: "crontabProgram",
+                flag: "crontab-program",
+                variable: "VIB_CRONTAB_PROGRAM",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
         });
         let value_data_dir = gather(&mut refused, || {
             let from = Source {
@@ -2204,6 +2322,7 @@ impl VibGrepConfig {
     pub fn load(args: &[String]) -> Result<Self, ConfigError> {
         let mut known: HashMap<&str, bool> = HashMap::new();
         known.insert("config-file", false);
+        known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
         known.insert("git-program", false);
@@ -2264,6 +2383,17 @@ impl VibGrepConfig {
             return Err(together(refused));
         };
 
+        gather(&mut refused, || {
+            let from = Source {
+                key: "crontabProgram",
+                flag: "crontab-program",
+                variable: "VIB_CRONTAB_PROGRAM",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
+        });
         let value_data_dir = gather(&mut refused, || {
             let from = Source {
                 key: "dataDir",
@@ -2459,7 +2589,7 @@ pub struct VibRenderConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
-    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin
+    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile cronjob Scripts that cron starts at fixed times docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin
     pub kind: String,
     /// Name of the resource. vib describe and vib edit also accept the name or path of an installed file
     pub name: String,
@@ -2478,6 +2608,7 @@ impl VibRenderConfig {
     pub fn load(args: &[String]) -> Result<Self, ConfigError> {
         let mut known: HashMap<&str, bool> = HashMap::new();
         known.insert("config-file", false);
+        known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
         known.insert("git-program", false);
@@ -2539,6 +2670,17 @@ impl VibRenderConfig {
             return Err(together(refused));
         };
 
+        gather(&mut refused, || {
+            let from = Source {
+                key: "crontabProgram",
+                flag: "crontab-program",
+                variable: "VIB_CRONTAB_PROGRAM",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
+        });
         let value_data_dir = gather(&mut refused, || {
             let from = Source {
                 key: "dataDir",
@@ -2747,6 +2889,8 @@ impl VibRenderConfig {
 pub struct VibRestoreConfig {
     /// Commit to go back to, for example a hash from git log --oneline
     pub commit: String,
+    /// Program that reads and writes your cron table
+    pub crontab_program: String,
     /// Directory where the repositories are stored
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
@@ -2777,6 +2921,7 @@ impl VibRestoreConfig {
         let mut known: HashMap<&str, bool> = HashMap::new();
         known.insert("commit", false);
         known.insert("config-file", false);
+        known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
         known.insert("git-program", false);
@@ -2857,6 +3002,23 @@ impl VibRestoreConfig {
             let raw = match raw {
                 Some(v) => v,
                 None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_crontab_program = gather(&mut refused, || {
+            let from = Source {
+                key: "crontabProgram",
+                flag: "crontab-program",
+                variable: "VIB_CRONTAB_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.crontab_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "crontab".to_string(),
             };
 
             Ok(Some(raw))
@@ -3018,6 +3180,7 @@ impl VibRestoreConfig {
         let (
             true,
             Some(commit),
+            Some(crontab_program),
             Some(data_dir),
             Some(default_namespace),
             Some(git_program),
@@ -3032,6 +3195,7 @@ impl VibRestoreConfig {
         ) = (
             refused.is_empty(),
             value_commit,
+            value_crontab_program,
             value_data_dir,
             value_default_namespace,
             value_git_program,
@@ -3050,6 +3214,7 @@ impl VibRestoreConfig {
 
         Ok(Self {
             commit,
+            crontab_program,
             data_dir,
             default_namespace,
             git_program,
@@ -3066,8 +3231,13 @@ impl VibRestoreConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 12] = [
+        let mut pairs: [String; 13] = [
             format!("{}:\"{}\"", "\"commit\"", json_escape(&self.commit)),
+            format!(
+                "{}:\"{}\"",
+                "\"crontabProgram\"",
+                json_escape(&self.crontab_program)
+            ),
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
             format!(
                 "{}:\"{}\"",
@@ -3118,6 +3288,8 @@ impl VibRestoreConfig {
 /// Config for the command setup of vib.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VibSetupConfig {
+    /// Program that reads and writes your cron table
+    pub crontab_program: String,
     /// Directory where the repositories are stored
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
@@ -3151,6 +3323,7 @@ impl VibSetupConfig {
     pub fn load(args: &[String]) -> Result<Self, ConfigError> {
         let mut known: HashMap<&str, bool> = HashMap::new();
         known.insert("config-file", false);
+        known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
         known.insert("git-program", false);
@@ -3222,6 +3395,23 @@ impl VibSetupConfig {
             return Err(together(refused));
         };
 
+        let value_crontab_program = gather(&mut refused, || {
+            let from = Source {
+                key: "crontabProgram",
+                flag: "crontab-program",
+                variable: "VIB_CRONTAB_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.crontab_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "crontab".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
         let value_data_dir = gather(&mut refused, || {
             let from = Source {
                 key: "dataDir",
@@ -3413,6 +3603,7 @@ impl VibSetupConfig {
 
         let (
             true,
+            Some(crontab_program),
             Some(data_dir),
             Some(default_namespace),
             Some(git_program),
@@ -3428,6 +3619,7 @@ impl VibSetupConfig {
             Some(state_dir),
         ) = (
             refused.is_empty(),
+            value_crontab_program,
             value_data_dir,
             value_default_namespace,
             value_git_program,
@@ -3447,6 +3639,7 @@ impl VibSetupConfig {
         };
 
         Ok(Self {
+            crontab_program,
             data_dir,
             default_namespace,
             git_program,
@@ -3465,7 +3658,12 @@ impl VibSetupConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 13] = [
+        let mut pairs: [String; 14] = [
+            format!(
+                "{}:\"{}\"",
+                "\"crontabProgram\"",
+                json_escape(&self.crontab_program)
+            ),
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
             format!(
                 "{}:\"{}\"",
@@ -3518,6 +3716,8 @@ impl VibSetupConfig {
 /// Config for the command sync of vib.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VibSyncConfig {
+    /// Program that reads and writes your cron table
+    pub crontab_program: String,
     /// Directory where the repositories are stored
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
@@ -3545,6 +3745,7 @@ impl VibSyncConfig {
     pub fn load(args: &[String]) -> Result<Self, ConfigError> {
         let mut known: HashMap<&str, bool> = HashMap::new();
         known.insert("config-file", false);
+        known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
         known.insert("git-program", false);
@@ -3613,6 +3814,23 @@ impl VibSyncConfig {
             return Err(together(refused));
         };
 
+        let value_crontab_program = gather(&mut refused, || {
+            let from = Source {
+                key: "crontabProgram",
+                flag: "crontab-program",
+                variable: "VIB_CRONTAB_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.crontab_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "crontab".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
         let value_data_dir = gather(&mut refused, || {
             let from = Source {
                 key: "dataDir",
@@ -3757,6 +3975,7 @@ impl VibSyncConfig {
 
         let (
             true,
+            Some(crontab_program),
             Some(data_dir),
             Some(default_namespace),
             Some(git_program),
@@ -3769,6 +3988,7 @@ impl VibSyncConfig {
             Some(state_dir),
         ) = (
             refused.is_empty(),
+            value_crontab_program,
             value_data_dir,
             value_default_namespace,
             value_git_program,
@@ -3785,6 +4005,7 @@ impl VibSyncConfig {
         };
 
         Ok(Self {
+            crontab_program,
             data_dir,
             default_namespace,
             git_program,
@@ -3800,7 +4021,12 @@ impl VibSyncConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 10] = [
+        let mut pairs: [String; 11] = [
+            format!(
+                "{}:\"{}\"",
+                "\"crontabProgram\"",
+                json_escape(&self.crontab_program)
+            ),
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
             format!(
                 "{}:\"{}\"",
@@ -3850,6 +4076,8 @@ impl VibSyncConfig {
 /// Config for the command uninstall of vib.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VibUninstallConfig {
+    /// Program that reads and writes your cron table
+    pub crontab_program: String,
     /// Directory where the repositories are stored
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
@@ -3875,6 +4103,7 @@ impl VibUninstallConfig {
     pub fn load(args: &[String]) -> Result<Self, ConfigError> {
         let mut known: HashMap<&str, bool> = HashMap::new();
         known.insert("config-file", false);
+        known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
         known.insert("git-program", false);
@@ -3942,6 +4171,23 @@ impl VibUninstallConfig {
             return Err(together(refused));
         };
 
+        let value_crontab_program = gather(&mut refused, || {
+            let from = Source {
+                key: "crontabProgram",
+                flag: "crontab-program",
+                variable: "VIB_CRONTAB_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.crontab_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "crontab".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
         let value_data_dir = gather(&mut refused, || {
             let from = Source {
                 key: "dataDir",
@@ -4067,6 +4313,7 @@ impl VibUninstallConfig {
 
         let (
             true,
+            Some(crontab_program),
             Some(data_dir),
             Some(default_namespace),
             Some(git_program),
@@ -4078,6 +4325,7 @@ impl VibUninstallConfig {
             Some(state_dir),
         ) = (
             refused.is_empty(),
+            value_crontab_program,
             value_data_dir,
             value_default_namespace,
             value_git_program,
@@ -4093,6 +4341,7 @@ impl VibUninstallConfig {
         };
 
         Ok(Self {
+            crontab_program,
             data_dir,
             default_namespace,
             git_program,
@@ -4107,7 +4356,12 @@ impl VibUninstallConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 9] = [
+        let mut pairs: [String; 10] = [
+            format!(
+                "{}:\"{}\"",
+                "\"crontabProgram\"",
+                json_escape(&self.crontab_program)
+            ),
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
             format!(
                 "{}:\"{}\"",
@@ -4170,6 +4424,7 @@ impl VibLspConfig {
     pub fn load(args: &[String]) -> Result<Self, ConfigError> {
         let mut known: HashMap<&str, bool> = HashMap::new();
         known.insert("config-file", false);
+        known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
         known.insert("git-program", false);
@@ -4230,6 +4485,17 @@ impl VibLspConfig {
             return Err(together(refused));
         };
 
+        gather(&mut refused, || {
+            let from = Source {
+                key: "crontabProgram",
+                flag: "crontab-program",
+                variable: "VIB_CRONTAB_PROGRAM",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
+        });
         let value_data_dir = gather(&mut refused, || {
             let from = Source {
                 key: "dataDir",
@@ -4416,6 +4682,7 @@ impl VibLintConfig {
     pub fn load(args: &[String]) -> Result<Self, ConfigError> {
         let mut known: HashMap<&str, bool> = HashMap::new();
         known.insert("config-file", false);
+        known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
         known.insert("git-program", false);
@@ -4476,6 +4743,17 @@ impl VibLintConfig {
             return Err(together(refused));
         };
 
+        gather(&mut refused, || {
+            let from = Source {
+                key: "crontabProgram",
+                flag: "crontab-program",
+                variable: "VIB_CRONTAB_PROGRAM",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
+        });
         let value_data_dir = gather(&mut refused, || {
             let from = Source {
                 key: "dataDir",

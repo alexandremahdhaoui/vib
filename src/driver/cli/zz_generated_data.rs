@@ -16,6 +16,26 @@
 
 use crate::types::formatting::Data;
 
+impl From<crate::types::cron_job::CronJob> for Data {
+    fn from(value: crate::types::cron_job::CronJob) -> Self {
+        Self::record([
+            ("apiVersion", value.api_version.into()),
+            ("kind", value.kind.into()),
+            ("metadata", value.metadata.into()),
+            ("spec", value.spec.into()),
+        ])
+    }
+}
+
+impl From<crate::types::cron_job_spec::CronJobSpec> for Data {
+    fn from(value: crate::types::cron_job_spec::CronJobSpec) -> Self {
+        Self::record([
+            ("schedule", value.schedule.into()),
+            ("script", value.script.into()),
+        ])
+    }
+}
+
 impl From<crate::types::doc_set::DocSet> for Data {
     fn from(value: crate::types::doc_set::DocSet) -> Self {
         Self::record([
@@ -143,6 +163,7 @@ impl From<crate::types::resolver_spec::ResolverSpec> for Data {
 impl From<crate::types::resource::Resource> for Data {
     fn from(value: crate::types::resource::Resource) -> Self {
         match value {
+            crate::types::resource::Resource::CronJob(chosen) => chosen.into(),
             crate::types::resource::Resource::DocSet(chosen) => chosen.into(),
             crate::types::resource::Resource::ExpressionSet(chosen) => chosen.into(),
             crate::types::resource::Resource::FileSet(chosen) => chosen.into(),

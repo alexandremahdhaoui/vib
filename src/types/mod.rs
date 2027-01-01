@@ -23,6 +23,8 @@
 
 pub mod zz_generated_applied;
 pub mod zz_generated_choices;
+pub mod zz_generated_cron_job;
+pub mod zz_generated_cron_job_spec;
 pub mod zz_generated_described_name;
 pub mod zz_generated_doc_set;
 pub mod zz_generated_document;
@@ -89,6 +91,10 @@ pub mod zz_generated_validation_ports;
 pub use zz_generated_applied as applied;
 
 pub use zz_generated_choices as choices;
+
+pub use zz_generated_cron_job as cron_job;
+
+pub use zz_generated_cron_job_spec as cron_job_spec;
 
 pub use zz_generated_described_name as described_name;
 

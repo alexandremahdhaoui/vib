@@ -40,6 +40,8 @@ pub struct Spec {
     pub key_values: Vec<Entry>,
     pub refs: Vec<Reference>,
     pub fmt: Option<Template>,
+    pub schedule: Option<Word>,
+    pub script: Option<Word>,
     pub scripts: Vec<Word>,
     pub shell_file: Option<Word>,
 }
@@ -96,6 +98,8 @@ fn resource(document: &Node) -> Resource {
                 .filter_map(|node| reference(Some(node), start))
                 .collect(),
             fmt: template(part("fmt"), start),
+            schedule: word(part("schedule"), start),
+            script: word(part("script"), start),
             scripts: items(part("scripts"))
                 .iter()
                 .filter_map(|script| word(script.get("name"), start))

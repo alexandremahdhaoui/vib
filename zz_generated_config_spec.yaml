@@ -42,6 +42,21 @@ components:
           type: string
           x-env: VIB_CONFIG_FILE
           x-general: true
+        crontabProgram:
+          default: crontab
+          description: Program that reads and writes your cron table
+          minLength: 1
+          type: string
+          x-commands:
+          - apply
+          - describe
+          - diff
+          - restore
+          - setup
+          - sync
+          - uninstall
+          x-env: VIB_CRONTAB_PROGRAM
+          x-general: true
         dataDir:
           default: '{homeDir}/.local/share/vib'
           description: Directory where the repositories are stored
@@ -155,6 +170,7 @@ components:
           default: ""
           description: |
             Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile
+            cronjob        Scripts that cron starts at fixed times
             docset         Your notes. vib never copies them to your home directory
             expressionset  Aliases, functions and other shell code
             fileset        Config files that vib installs in your home directory

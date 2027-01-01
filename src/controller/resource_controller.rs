@@ -21,6 +21,7 @@ use regex::Regex;
 
 use crate::controller::{ControllerError, ResourceControllerImpl, ResourceMethods, ResourcePorts};
 use crate::port::failure::Cause;
+use crate::types::cron_job_spec::CronJobSpec;
 use crate::types::edited_resource::EditedResource;
 use crate::types::expression_set::ExpressionSet;
 use crate::types::failures::Failures;
@@ -41,9 +42,12 @@ use crate::types::selection::Selection;
 use crate::types::text::Text;
 use crate::util::bash_mistakes::turns_on_extglob;
 use crate::util::config_text::is_a_namespace;
+use crate::util::cron_table::CronEntry;
 use crate::util::installed_file::without_dots;
 use crate::util::near_word::suggestion;
-use crate::util::resource_mistakes::{mistakes_in, BUILT_IN_RESOLVERS, SYSTEM_NAMESPACE};
+use crate::util::resource_mistakes::{
+    mistakes_in, unknown_scripts, BUILT_IN_RESOLVERS, SYSTEM_NAMESPACE,
+};
 use crate::util::resource_text::{read, ResourceText};
 use crate::util::shell_text::filled_template;
 use crate::util::written_resource::{
@@ -55,7 +59,8 @@ const BINARY_MATCH: &str = "binary file matches";
 
 const EVERY_KIND: &str = "all";
 
-const KINDS_OF_GET: &str = "all, docset, expressionset, fileset, profile, resolver or scriptset";
+const KINDS_OF_GET: &str =
+    "all, cronjob, docset, expressionset, fileset, profile, resolver or scriptset";
 
 const KINDS_OF_RENDER: &str = "expressionset or profile";
 
@@ -83,6 +88,7 @@ pub(super) struct Store {
 
 pub(super) struct DescribedResource {
     pub(super) lines: Vec<(&'static str, String)>,
+    pub(super) cron_entry: Option<CronEntry>,
     pub(super) directory: Option<String>,
     pub(super) profiles: Vec<String>,
 }
@@ -260,7 +266,7 @@ impl ResourceMethods for ResourceControllerImpl {
                 return Err(ControllerError::missing_name(kind));
             }
             "expressionset" | "profile" => {}
-            "docset" | "fileset" | "resolver" | "scriptset" => {
+            "cronjob" | "docset" | "fileset" | "resolver" | "scriptset" => {
                 return Err(ControllerError::no_shell_code(readable(&kind)));
             }
             _ => {
@@ -411,6 +417,7 @@ fn refuse_or_leave_out(
 
 fn in_namespace(mut resource: Resource, namespace: &str) -> Resource {
     let metadata = match &mut resource {
+        Resource::CronJob(job) => &mut job.metadata,
         Resource::DocSet(set) => &mut set.metadata,
         Resource::ExpressionSet(set) => &mut set.metadata,
         Resource::FileSet(set) => &mut set.metadata,
@@ -650,6 +657,7 @@ impl Store {
             .filter(|document| is_wanted(identity(&document.document)))
             .map(|document| {
                 let (kind, description, directory) = facts_about(&document.document);
+                let cron_entry = self.cron_entry_of(&document.document);
                 let profiles = self.profiles_with(name);
                 let mut lines = vec![
                     ("Kind", kind.to_string()),
@@ -669,11 +677,46 @@ impl Store {
 
                 DescribedResource {
                     lines,
+                    cron_entry,
                     directory,
                     profiles,
                 }
             })
             .collect()
+    }
+
+    pub(super) fn cron_entry_of(&self, resource: &Resource) -> Option<CronEntry> {
+        let Resource::CronJob(job) = resource else {
+            return None;
+        };
+        let CronJobSpec { schedule, script } = &job.spec;
+
+        Some(CronEntry::new(
+            &self.namespace,
+            &job.metadata.name,
+            schedule,
+            script,
+        ))
+    }
+
+    pub(super) fn refuse_an_unknown_script(&self) -> Result<(), ControllerError> {
+        let texts: Vec<(&String, ResourceText)> = self
+            .texts
+            .iter()
+            .map(|(path, text)| (path, read(text)))
+            .collect();
+        let all: Vec<_> = texts.iter().flat_map(|(_, text)| &text.resources).collect();
+
+        for (path, text) in &texts {
+            if let Some(mistake) = unknown_scripts(&text.resources, &all).first() {
+                return Err(ControllerError::invalid_file(format!(
+                    "{path}:{}:{}: {}",
+                    mistake.line, mistake.column, mistake.message
+                )));
+            }
+        }
+
+        Ok(())
     }
 
     pub(super) fn names_of(&self, kind: &str) -> Vec<&str> {
@@ -1034,7 +1077,8 @@ fn sources_in<'a>(
                     DIRECTORY_OF_SCRIPTS,
                     Some(&set.spec.scripts),
                 ),
-                Resource::DocSet(_)
+                Resource::CronJob(_)
+                | Resource::DocSet(_)
                 | Resource::ExpressionSet(_)
                 | Resource::Profile(_)
                 | Resource::Resolver(_) => continue,
@@ -1151,6 +1195,7 @@ pub(super) fn chosen<'a>(
 
 fn identity(resource: &Resource) -> (&'static str, &str) {
     match resource {
+        Resource::CronJob(job) => ("cronjob", &job.metadata.name),
         Resource::DocSet(set) => ("docset", &set.metadata.name),
         Resource::ExpressionSet(set) => ("expressionset", &set.metadata.name),
         Resource::FileSet(set) => ("fileset", &set.metadata.name),
@@ -1175,6 +1220,12 @@ fn facts_about(resource: &Resource) -> (&'static str, String, Option<String>) {
             let description = format!("Installs each script of {directory} in ~/.local/bin");
 
             return ("ScriptSet", description, Some(directory));
+        }
+        Resource::CronJob(job) => {
+            let CronJobSpec { schedule, script } = &job.spec;
+            let description = format!("Starts the script {script} at {schedule}");
+
+            return ("CronJob", description, None);
         }
         Resource::DocSet(_) => (
             "DocSet",

@@ -534,7 +534,7 @@ grep_stops_when_one_resource_file_has_a_mistake:
   expect:
     exit: 1
     stderr: |
-      vib: cannot use every resource file, invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet. Repair the mistake, or go on without the broken files with vib grep --force
+      vib: cannot use every resource file, invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet. Repair the mistake, or go on without the broken files with vib grep --force
 grep_with_force_searches_the_other_files:
   after: grep_stops_when_one_resource_file_has_a_mistake
   run:
@@ -548,7 +548,7 @@ grep_with_force_searches_the_other_files:
       private/resources/sets.yaml:15:    - buy: echo milk
       private/scripts/common/morning:2:echo "Drink milk"
     stderr: |
-      vib: invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      vib: invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
 get_stops_when_one_resource_file_has_a_mistake:
   after: grep_stops_when_one_resource_file_has_a_mistake
   run:
@@ -558,7 +558,7 @@ get_stops_when_one_resource_file_has_a_mistake:
   expect:
     exit: 1
     stderr: |
-      vib: cannot use every resource file, invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet. Repair the mistake, or go on without the broken files with vib get --force
+      vib: cannot use every resource file, invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet. Repair the mistake, or go on without the broken files with vib get --force
 get_with_force_lists_the_resources_of_the_other_files:
   after: grep_stops_when_one_resource_file_has_a_mistake
   run:
@@ -571,7 +571,7 @@ get_with_force_lists_the_resources_of_the_other_files:
     stdout: |
       common
     stderr: |
-      vib: invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      vib: invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
 grep_also_searches_a_note_in_latin_1_and_reports_a_binary_file_once:
   after: grep_searches_resources_scripts_and_notes
   files:
@@ -696,7 +696,7 @@ get_of_every_namespace_stops_at_a_broken_repository:
   expect:
     exit: 1
     stderr: |
-      vib: cannot use the repository team-a, reading the repository of namespace "team-a": invalid resource files: {dataDir}/team-a/resources/broken.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet. Repair the mistake, or go on without this repository with vib get --force
+      vib: cannot use the repository team-a, reading the repository of namespace "team-a": invalid resource files: {dataDir}/team-a/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet. Repair the mistake, or go on without this repository with vib get --force
 get_of_every_namespace_with_force_leaves_out_only_the_broken_file:
   after: get_of_every_namespace_stops_at_a_broken_repository
   run:
@@ -712,7 +712,7 @@ get_of_every_namespace_with_force_leaves_out_only_the_broken_file:
       private     laptop   Profile
       team-a      notes    DocSet
     stderr: |
-      vib: invalid resource files: team-a/resources/broken.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      vib: invalid resource files: team-a/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
 get_refuses_a_namespace_in_a_file:
   after: get_lists_the_resources_of_every_namespace
   files:
@@ -2119,7 +2119,7 @@ get_refuses_a_missing_kind:
   expect:
     exit: 1
     stderr: |
-      vib: missing kind, expected all, docset, expressionset, fileset, profile, resolver or scriptset
+      vib: missing kind, expected all, cronjob, docset, expressionset, fileset, profile, resolver or scriptset
 render_refuses_a_config_without_repositories:
   run:
     - render
@@ -5640,7 +5640,7 @@ describe_refuses_an_unknown_kind:
   expect:
     exit: 1
     stderr: |
-      vib: unknown kind "files", expected docset, expressionset, fileset, profile, resolver or scriptset
+      vib: unknown kind "files", expected cronjob, docset, expressionset, fileset, profile, resolver or scriptset
 edit_opens_the_source_of_an_installed_path:
   after: sync_installs_the_scripts_and_files_of_the_profile
   files:
@@ -7699,9 +7699,9 @@ sync_with_force_keeps_the_owner_of_an_equal_file_of_a_broken_repository:
   expect:
     exit: 1
     stdout: |
-      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
       error: team stays as it is until you repair this mistake
-      error: {homeDir}/.local/bin/noon stays as it is, because it belongs to repository "team". Repair the mistake in team first, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      error: {homeDir}/.local/bin/noon stays as it is, because it belongs to repository "team". Repair the mistake in team first, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
       Nothing to do
     stderr: |
       vib: team was left out
@@ -7717,7 +7717,7 @@ sync_with_force_never_removes_an_installed_file_of_a_broken_repository:
   expect:
     exit: 1
     stdout: |
-      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
       error: team stays as it is until you repair this mistake
       Nothing to do
     stderr: |
@@ -8912,7 +8912,7 @@ apply_stops_when_another_repository_has_a_mistake:
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: cannot use the repository team, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet. Repair the mistake, or go on without this repository with vib apply --force
+      vib: Nothing changed: cannot use the repository team, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet. Repair the mistake, or go on without this repository with vib apply --force
 apply_with_force_installs_the_files_beside_a_broken_repository:
   after: apply_stops_when_another_repository_has_a_mistake
   run:
@@ -8923,7 +8923,7 @@ apply_with_force_installs_the_files_beside_a_broken_repository:
   expect:
     exit: 1
     stdout: |
-      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
       error: team stays as it is until you repair this mistake
       change {dataDir}/private/resources/my-scripts.yaml
         -   comment: none
@@ -8989,9 +8989,9 @@ apply_with_force_keeps_a_file_of_a_broken_repository_as_it_is:
   expect:
     exit: 1
     stdout: |
-      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
       error: team stays as it is until you repair this mistake
-      error: {homeDir}/.local/bin/noon stays as it is, because it belongs to repository "team". Repair the mistake in team first, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      error: {homeDir}/.local/bin/noon stays as it is, because it belongs to repository "team". Repair the mistake in team first, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
       create {dataDir}/private/resources/scriptset.extra.yaml
         + apiVersion: vib.amahdha.com/v1alpha1
         + kind: ScriptSet
@@ -9412,6 +9412,494 @@ uninstall_stops_when_a_removed_repository_still_has_installed_files:
     exit: 1
     stderr: |
       vib: Nothing changed: refusing the changes: cannot find repository "private", but its files are still installed. Add repository "private" again, or delete the files: {homeDir}/.tool.json
+sync_adds_a_cron_job_and_keeps_every_other_line:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    crontabProgram: |
+      #!/bin/sh
+      table="$HOME/cron-table"
+      if [ "$1" != -l ]; then
+        exec cp "$1" "$table"
+      fi
+      if [ -e "$table" ]; then
+        exec cat "$table"
+      fi
+      echo "no crontab for ada" >&2
+      exit 1
+    homeDir/cron-table: |
+      MAILTO=ada
+      */5 * * * * date
+    dataDir/private/resources/profile.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        refs:
+          - name: common
+          - name: claude
+          - name: tools
+          - name: wake-up
+    dataDir/private/resources/cron.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: CronJob
+      metadata:
+        name: wake-up
+      spec:
+        schedule: "0 7 * * mon-fri"
+        script: morning
+  run:
+    - sync
+  stdin: "y\n"
+  expect:
+    stdout: "change the cron table with {crontabProgram}\n  + # Managed by vib. CronJob: private/wake-up. Written line: 0 7 * * mon-fri $HOME/.local/bin/morning\n  + 0 7 * * mon-fri $HOME/.local/bin/morning\nPerform this change? [y/N] Done\n"
+    files:
+      homeDir/cron-table: |
+        MAILTO=ada
+        */5 * * * * date
+        # Managed by vib. CronJob: private/wake-up. Written line: 0 7 * * mon-fri $HOME/.local/bin/morning
+        0 7 * * mon-fri $HOME/.local/bin/morning
+sync_leaves_an_installed_cron_job_alone:
+  after: sync_adds_a_cron_job_and_keeps_every_other_line
+  run:
+    - sync
+  expect:
+    stdout: |
+      Nothing to do
+describe_shows_an_installed_cron_job:
+  after: sync_adds_a_cron_job_and_keeps_every_other_line
+  run:
+    - describe
+    - cronjob
+    - wake-up
+  expect:
+    stdout: |
+      Kind         CronJob
+      Name         wake-up
+      Description  Starts the script morning at 0 7 * * mon-fri
+      Source       private/resources/cron.yaml
+      Profile      laptop
+      State        up to date
+describe_shows_a_cron_job_that_is_not_installed:
+  after: sync_adds_a_cron_job_and_keeps_every_other_line
+  files:
+    homeDir/cron-table: |
+      MAILTO=ada
+  run:
+    - describe
+    - wake-up
+  expect:
+    stdout: |
+      Kind         CronJob
+      Name         wake-up
+      Description  Starts the script morning at 0 7 * * mon-fri
+      Source       private/resources/cron.yaml
+      Profile      laptop
+      State        not installed, run vib sync
+get_lists_the_cron_jobs:
+  after: sync_adds_a_cron_job_and_keeps_every_other_line
+  run:
+    - get
+    - cronjob
+    - --namespace=private
+    - -o
+    - name
+  expect:
+    stdout: |
+      wake-up
+sync_changes_a_cron_job_at_its_place:
+  after: sync_adds_a_cron_job_and_keeps_every_other_line
+  files:
+    homeDir/cron-table: |
+      MAILTO=ada
+      # Managed by vib. CronJob: private/wake-up. Written line: 0 7 * * mon-fri $HOME/.local/bin/morning
+      0 7 * * mon-fri $HOME/.local/bin/morning
+      */5 * * * * date
+    dataDir/private/resources/cron.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: CronJob
+      metadata:
+        name: wake-up
+      spec:
+        schedule: "@daily"
+        script: morning
+  run:
+    - sync
+    - --force
+  expect:
+    stdout: |
+      change the cron table with {crontabProgram}
+        - # Managed by vib. CronJob: private/wake-up. Written line: 0 7 * * mon-fri $HOME/.local/bin/morning
+        - 0 7 * * mon-fri $HOME/.local/bin/morning
+        + # Managed by vib. CronJob: private/wake-up. Written line: @daily $HOME/.local/bin/morning
+        + @daily $HOME/.local/bin/morning
+      Done
+    files:
+      homeDir/cron-table: |
+        MAILTO=ada
+        # Managed by vib. CronJob: private/wake-up. Written line: @daily $HOME/.local/bin/morning
+        @daily $HOME/.local/bin/morning
+        */5 * * * * date
+sync_removes_a_cron_job_that_left_the_profile:
+  after: sync_adds_a_cron_job_and_keeps_every_other_line
+  files:
+    dataDir/private/resources/profile.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        refs:
+          - name: common
+          - name: claude
+          - name: tools
+  run:
+    - sync
+    - --force
+  expect:
+    stdout: |
+      change the cron table with {crontabProgram}
+        - # Managed by vib. CronJob: private/wake-up. Written line: 0 7 * * mon-fri $HOME/.local/bin/morning
+        - 0 7 * * mon-fri $HOME/.local/bin/morning
+      Done
+    files:
+      homeDir/cron-table: |
+        MAILTO=ada
+        */5 * * * * date
+sync_refuses_to_overwrite_an_edited_cron_job:
+  after: sync_adds_a_cron_job_and_keeps_every_other_line
+  files:
+    homeDir/cron-table: |
+      # Managed by vib. CronJob: private/wake-up. Written line: 0 7 * * mon-fri $HOME/.local/bin/morning
+      30 8 * * * $HOME/.local/bin/morning
+      */5 * * * * date
+  run:
+    - sync
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: the cron job "wake-up" was edited in the cron table, its line is now: 30 8 * * * $HOME/.local/bin/morning. Move your change to its resource file with vib edit wake-up, or overwrite the entry with --force
+sync_with_force_overwrites_an_edited_cron_job:
+  after: sync_refuses_to_overwrite_an_edited_cron_job
+  run:
+    - sync
+    - --force
+  expect:
+    stdout: |
+      info: overwrite the cron job "wake-up", this line gets lost: 30 8 * * * $HOME/.local/bin/morning
+      change the cron table with {crontabProgram}
+        - 30 8 * * * $HOME/.local/bin/morning
+        + 0 7 * * mon-fri $HOME/.local/bin/morning
+      Done
+    files:
+      homeDir/cron-table: |
+        # Managed by vib. CronJob: private/wake-up. Written line: 0 7 * * mon-fri $HOME/.local/bin/morning
+        0 7 * * mon-fri $HOME/.local/bin/morning
+        */5 * * * * date
+sync_refuses_a_cron_table_with_a_broken_line_of_vib:
+  after: sync_adds_a_cron_job_and_keeps_every_other_line
+  files:
+    homeDir/cron-table: |
+      MAILTO=ada
+      # Managed by vib. CronJob: wake-up
+  run:
+    - sync
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: cannot read line 2 of the cron table, expected the text of vib. Repair the line with crontab -e
+sync_without_a_cron_job_accepts_every_cron_table:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    crontabProgram: "#!/bin/sh\nprintf '# \\344rger\\n'\n"
+  run:
+    - sync
+  expect:
+    stdout: |
+      Nothing to do
+sync_with_a_cron_job_names_a_line_that_is_not_utf_8:
+  after: sync_adds_a_cron_job_and_keeps_every_other_line
+  files:
+    crontabProgram: "#!/bin/sh\nprintf 'MAILTO=ada\\n# \\344rger\\n'\n"
+  run:
+    - sync
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: cannot read line 2 of the cron table, the line is not UTF-8. Repair the line with crontab -e
+uninstall_removes_the_cron_jobs_of_vib:
+  after: sync_adds_a_cron_job_and_keeps_every_other_line
+  run:
+    - uninstall
+    - --force
+  expect:
+    stdout: |
+      info: the vib program stays, because it is not in ~/.local/bin
+      info: your repositories in ~/.local/share/vib stay
+      change the cron table with {crontabProgram}
+        - # Managed by vib. CronJob: private/wake-up. Written line: 0 7 * * mon-fri $HOME/.local/bin/morning
+        - 0 7 * * mon-fri $HOME/.local/bin/morning
+      remove unused {homeDir}/.claude/settings.json
+        - {}
+      remove unused {homeDir}/.local/bin/morning
+        - #!/bin/sh
+        - # Managed by vib. Source: private/scripts/common/morning
+        - echo hello
+      remove unused {homeDir}/.tmux.conf
+        - # Managed by vib. Source: private/files/tools/.tmux.conf
+        - set -g mouse on
+      remove {homeDir}/.config/vib/config.yaml
+        - insecureSkipSignatureVerify: true
+        - repositories:
+        -   - namespace: private
+        -     profile: laptop
+      4 files will be removed
+      Done
+    files:
+      homeDir/.claude/settings.json: null
+      homeDir/.config/vib/config.yaml: null
+      homeDir/.local/bin/morning: null
+      homeDir/.tmux.conf: null
+      homeDir/cron-table: |
+        MAILTO=ada
+        */5 * * * * date
+setup_installs_the_cron_jobs_of_the_profile:
+  after: sync_adds_a_cron_job_and_keeps_every_other_line
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      insecureSkipSignatureVerify: true
+      repositories:
+        - namespace: private
+          profile: laptop
+    homeDir/cron-table: ""
+  run:
+    - setup
+    - --namespace=private
+    - --local-only
+    - --profile=laptop
+    - --force
+  expect:
+    stdout: |
+      change the cron table with {crontabProgram}
+        + # Managed by vib. CronJob: private/wake-up. Written line: 0 7 * * mon-fri $HOME/.local/bin/morning
+        + 0 7 * * mon-fri $HOME/.local/bin/morning
+      Done
+    files:
+      homeDir/cron-table: |
+        # Managed by vib. CronJob: private/wake-up. Written line: 0 7 * * mon-fri $HOME/.local/bin/morning
+        0 7 * * mon-fri $HOME/.local/bin/morning
+restore_brings_back_an_old_cron_job:
+  steps:
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$HOME"
+        git config --global user.name ada
+        git config --global user.email ada@example.org
+        mkdir -p "$VIB_DATA_DIR/private/resources" "$VIB_DATA_DIR/private/scripts/common"
+        cd "$VIB_DATA_DIR/private"
+        git init --quiet --initial-branch=main
+        cat > resources/all.yaml <<'END'
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: Profile
+        metadata:
+          name: laptop
+        spec:
+          push: false
+          refs:
+            - name: common
+            - name: wake-up
+        ---
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: ScriptSet
+        metadata:
+          name: common
+        spec:
+          comment: none
+          scripts:
+            - name: morning
+              description: Say hello
+        ---
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: CronJob
+        metadata:
+          name: wake-up
+        spec:
+          schedule: "@daily"
+          script: morning
+        END
+        echo 'echo hello' > scripts/common/morning
+        export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
+        git add --all
+        git commit --quiet --message first
+        git tag good
+        sed -i 's/@daily/@hourly/' resources/all.yaml
+        git commit --quiet --all --message second
+        cat > "$HOME/cron-table" <<'END'
+        # Managed by vib. CronJob: private/wake-up. Written line: @hourly $HOME/.local/bin/morning
+        @hourly $HOME/.local/bin/morning
+        END
+        git log --format=%s
+      expect:
+        stdout: |
+          second
+          first
+    - run:
+        - restore
+        - good
+        - --force
+      files:
+        crontabProgram: |
+          #!/bin/sh
+          if [ "$1" = -l ]; then
+            exec cat "$HOME/cron-table"
+          fi
+          exec cp "$1" "$HOME/cron-table"
+        gitProgram: "#!/bin/sh\nexport GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z\nexec git \"$@\"\n"
+        shellProgram: "#!/bin/sh\nexec sh \"$@\"\n"
+        homeDir/.config/vib/config.yaml: |
+          defaultNamespace: private
+          insecureSkipSignatureVerify: true
+          repositories:
+            - namespace: private
+              address: git@github.com:you/your-setup.git
+              profile: laptop
+      expect:
+        stdout: |
+          merge 1 commit into private, branch main
+          change tracked {dataDir}/private/resources/all.yaml
+            -   schedule: "@hourly"
+            +   schedule: "@daily"
+          create managed {homeDir}/.local/bin/morning
+            + echo hello
+          change the cron table with {crontabProgram}
+            - # Managed by vib. CronJob: private/wake-up. Written line: @hourly $HOME/.local/bin/morning
+            - @hourly $HOME/.local/bin/morning
+            + # Managed by vib. CronJob: private/wake-up. Written line: @daily $HOME/.local/bin/morning
+            + @daily $HOME/.local/bin/morning
+          Done
+        files:
+          dataDir/private/resources/all.yaml: |
+            apiVersion: vib.amahdha.com/v1alpha1
+            kind: Profile
+            metadata:
+              name: laptop
+            spec:
+              push: false
+              refs:
+                - name: common
+                - name: wake-up
+            ---
+            apiVersion: vib.amahdha.com/v1alpha1
+            kind: ScriptSet
+            metadata:
+              name: common
+            spec:
+              comment: none
+              scripts:
+                - name: morning
+                  description: Say hello
+            ---
+            apiVersion: vib.amahdha.com/v1alpha1
+            kind: CronJob
+            metadata:
+              name: wake-up
+            spec:
+              schedule: "@daily"
+              script: morning
+          homeDir/.local/bin/morning: "echo hello\n"
+          homeDir/cron-table: |
+            # Managed by vib. CronJob: private/wake-up. Written line: @daily $HOME/.local/bin/morning
+            @daily $HOME/.local/bin/morning
+        modes:
+          homeDir/.local/bin/morning: "555"
+apply_names_the_command_that_installs_a_cron_job:
+  after: sync_adds_a_cron_job_and_keeps_every_other_line
+  files:
+    homeDir/cron.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: CronJob
+      metadata:
+        name: wake-up
+      spec:
+        schedule: "@hourly"
+        script: morning
+  run:
+    - apply
+    - -f
+    - "{homeDir}/cron.yaml"
+    - --namespace=private
+    - --force
+  expect:
+    stdout: |
+      info: run vib sync to install the cron job wake-up
+      change {dataDir}/private/resources/cron.yaml
+        -   schedule: "0 7 * * mon-fri"
+        +   schedule: "@hourly"
+      Done
+    files:
+      dataDir/private/resources/cron.yaml: |
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: CronJob
+        metadata:
+          name: wake-up
+        spec:
+          schedule: "@hourly"
+          script: morning
+lint_finds_each_mistake_in_a_cron_job:
+  files:
+    dataDir/private/resources/profile.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        refs:
+          - name: nightly
+          - name: wake-up
+    dataDir/private/resources/scripts.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: "#"
+        scripts:
+          - name: morning
+            description: Print the tasks of the day
+    dataDir/private/scripts/common/morning: "echo hello\n"
+    dataDir/private/resources/cron.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: CronJob
+      metadata:
+        name: nightly
+      spec:
+        schedule: 0 25 * * *
+        script: mornin
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: CronJob
+      metadata:
+        name: wake-up
+      spec:
+        schedule: every day
+        script: morning
+    shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
+  run:
+    - lint
+    - "{dataDir}/private"
+  expect:
+    exit: 1
+    stdout: |
+      {dataDir}/private/resources/cron.yaml:6:13: invalid schedule "0 25 * * *", the hour must be 0 to 23
+      {dataDir}/private/resources/cron.yaml:7:11: cannot find script "mornin", did you mean "morning"?
+      {dataDir}/private/resources/cron.yaml:14:13: invalid schedule "every day", expected 5 fields with one space between them, for example "0 3 * * *", or one of @daily, @hourly, @monthly, @reboot, @weekly, @yearly
+      {dataDir}/private/resources/cron.yaml:15:11: the profile "laptop" does not install script "morning", add the script set "common" to its refs
 sync_without_repositories_removes_nothing:
   after: sync_installs_the_scripts_and_files_of_the_profile
   files:

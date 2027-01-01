@@ -150,6 +150,7 @@ fn every_command_of_the_readme_runs_and_prints_the_shown_output() {
             .current_dir(&home.0)
             .env_clear()
             .env("HOME", &home.0)
+            .env("VIB_CRONTAB_PROGRAM", "/missing/crontab")
             .env("PATH", format!("{}:/usr/bin:/bin", directory.display()))
             .output()
             .expect("bash starts");

@@ -38,7 +38,8 @@ use crate::types::run::{
     BuiltCommit, CommitContent, CommittedFile, Fetched, FileContent, GitBuildCommit, GitBuildMerge,
     GitFetch, GitMoveBranch, GitPush, GitReadBranch, GitReadSkippedFiles, GitVerifyCommit,
     NamedFile, ReadFile, ReadFiles, ReadProgramOutput, ReadTypedDocuments, RemoveFile,
-    RemoveOtherManagedFiles, UnsignedCommit, Variable, Verified, WriteFile, WriteManagedFile,
+    RemoveOtherManagedFiles, UnsignedCommit, Variable, Verified, WriteCronTable, WriteFile,
+    WriteManagedFile,
 };
 use crate::types::script_set::ScriptSet;
 use crate::types::searched_commits::SearchedCommits;
@@ -54,6 +55,7 @@ use crate::util::bash_mistakes::{
 use crate::util::config_text::{
     entries_in, mistakes_in_config, with_entry, with_skipped_signatures, Entry,
 };
+use crate::util::cron_table::{changed_table, has_an_entry, ChangedTable, CronEntry, EditedEntry};
 use crate::util::generated_shell_code::{content_of, loader_of, path_of, source_of, LOADER};
 use crate::util::git_settings::has_a_signing_key;
 use crate::util::installed_file::{
@@ -72,7 +74,8 @@ const CHECKED_OUT: &str = "HEAD";
 
 pub(super) const CONFIG_FILE: &str = ".config/vib/config.yaml";
 
-const KINDS_OF_DESCRIBE: &str = "docset, expressionset, fileset, profile, resolver or scriptset";
+const KINDS_OF_DESCRIBE: &str =
+    "cronjob, docset, expressionset, fileset, profile, resolver or scriptset";
 
 const LETTERS_OF_A_SHORT_HASH: usize = 12;
 
@@ -251,6 +254,12 @@ impl MachineMethods for MachineControllerImpl {
             let name = &resource.name;
 
             match (resource.kind.as_str(), resource.directory_of_files()) {
+                ("cronjob", _) if !is_used(name) => {
+                    changes.announce(format!(
+                        "info: the profile {} does not use {name}, so vib does not install this cron job",
+                        repository.profile
+                    ));
+                }
                 ("expressionset" | "fileset" | "scriptset", _) if !is_used(name) => {
                     changes.announce(format!(
                         "info: the profile {} does not use {name}, so vib installs no file of it",
@@ -259,6 +268,9 @@ impl MachineMethods for MachineControllerImpl {
                 }
                 ("expressionset" | "resolver", _) => may_change_shell_code = true,
                 (_, Some(directory)) => directories.push(format!("{namespace}/{directory}/")),
+                ("cronjob", _) if is_used(name) => {
+                    changes.announce(format!("info: run vib sync to install the cron job {name}"));
+                }
                 ("profile", _) if *name == repository.profile => {
                     changes.announce("info: run vib sync to install the files of the profile");
                 }
@@ -565,6 +577,13 @@ impl MachineMethods for MachineControllerImpl {
 
         change_shell_files(ports, None, shell_files.into_iter(), changes)?;
 
+        let namespaces = input
+            .repositories
+            .iter()
+            .map(|repository| repository.namespace.as_str())
+            .collect();
+        change_cron_table(ports, &[], &namespaces, input.force, changes)?;
+
         changes.force(input.force);
         changes.remove_other_managed_files_in_home_dir(RemoveOtherManagedFiles {
             keep: Vec::new(),
@@ -773,6 +792,7 @@ struct Part<'a> {
     shell_file: Option<String>,
     is_pushed: bool,
     files: Vec<(String, InstalledFile)>,
+    cron_entries: Vec<CronEntry>,
     shell_code: Vec<ShellCode>,
     infos: Vec<String>,
 }
@@ -819,7 +839,9 @@ impl<'a> Part<'a> {
     ) -> Result<Self, ControllerError> {
         let store = store_of(ports, repository, source)?;
         let (_, profile) = store.profile(&repository.profile)?;
+        store.refuse_an_unknown_script()?;
         let found = files_of(ports, repository, &store, source, git)?;
+        let sets = store.sets_of_profile(&repository.profile)?;
 
         if let Some(mistake) = found.mistakes.first() {
             return Err(ControllerError::invalid_file(mistake));
@@ -833,6 +855,10 @@ impl<'a> Part<'a> {
             is_pushed: profile.spec.push,
             infos: found.infos,
             files: found.files,
+            cron_entries: sets
+                .iter()
+                .filter_map(|set| store.cron_entry_of(&set.document))
+                .collect(),
             shell_code: store.shell_code_of_profile(&repository.profile)?,
         };
         refuse_invalid_shell_code(ports, repository, &part.shell_code)?;
@@ -1523,6 +1549,16 @@ fn install(
         .map(|part| owner_of_files(part.repository))
         .collect();
     let is_changed = |repository: &Repository| synced.contains(&owner_of_files(repository));
+    let synced_parts = parts.iter().filter(is_synced);
+    let entries: Vec<CronEntry> = synced_parts
+        .clone()
+        .flat_map(|part| part.cron_entries.iter().cloned())
+        .collect();
+    let namespaces: BTreeSet<&str> = synced_parts
+        .map(|part| part.repository.namespace.as_str())
+        .collect();
+
+    change_cron_table(ports, &entries, &namespaces, selected.is_forced, changes)?;
 
     changes.force(selected.is_forced);
     selected.leave_other_files(left_out, is_changed, changes);
@@ -1532,6 +1568,60 @@ fn install(
             .into_iter()
             .chain([OWNER_OF_SHELL_CODE.to_string()])
             .collect(),
+    });
+
+    Ok(())
+}
+
+fn change_cron_table(
+    ports: &MachinePorts,
+    wanted: &[CronEntry],
+    namespaces: &BTreeSet<&str>,
+    is_forced: bool,
+    changes: &mut MachineChanges,
+) -> Result<(), ControllerError> {
+    let known = match ports.reads.read_cron_table_with_crontab_program() {
+        Err(_) if wanted.is_empty() => return Ok(()),
+        known => known?,
+    };
+
+    if wanted.is_empty() && !has_an_entry(&known) {
+        return Ok(());
+    }
+
+    let text = std::str::from_utf8(&known).map_err(|error| {
+        let before = &known[..error.valid_up_to()];
+
+        ControllerError::unreadable_cron_table(
+            before.iter().filter(|byte| **byte == b'\n').count() + 1,
+            "the line is not UTF-8",
+        )
+    })?;
+    let ChangedTable { text, edited } =
+        changed_table(text, wanted, |namespace| namespaces.contains(namespace)).map_err(
+            |line| ControllerError::unreadable_cron_table(line.number, "expected the text of vib"),
+        )?;
+
+    for EditedEntry { name, line, .. } in edited {
+        let change = |present: &str| match line.as_str() {
+            "" => "its line is missing".to_string(),
+            line => format!("{present}: {line}"),
+        };
+
+        if !is_forced {
+            return Err(ControllerError::edited_cron_job(
+                name,
+                change("its line is now"),
+            ));
+        }
+
+        let change = change("this line gets lost");
+        changes.announce(format!("info: overwrite the cron job \"{name}\", {change}"));
+    }
+
+    changes.write_cron_table_with_crontab_program(WriteCronTable {
+        table: text.into_bytes(),
+        known,
     });
 
     Ok(())
@@ -1780,9 +1870,10 @@ fn text_of_resource(
     resource: DescribedResource,
 ) -> Result<String, ControllerError> {
     let mut lines = resource.lines;
-    let Some(directory) = resource.directory else {
+
+    if resource.directory.is_none() && resource.cron_entry.is_none() {
         return Ok(aligned(&lines));
-    };
+    }
 
     let Repository {
         namespace, profile, ..
@@ -1799,6 +1890,14 @@ fn text_of_resource(
 
         return Ok(aligned(&lines));
     }
+
+    if let Some(entry) = &resource.cron_entry {
+        lines.push(("State", state_of_the_cron_job(ports, entry)));
+    }
+
+    let Some(directory) = resource.directory else {
+        return Ok(aligned(&lines));
+    };
 
     let git = FilesOfGit::in_the_directory(ports, repository)?;
     let directory = format!("{namespace}/{directory}/");
@@ -1832,6 +1931,23 @@ fn text_of_resource(
     }
 
     Ok(format!("{}\n\n{}", aligned(&lines), table_of(&rows)))
+}
+
+fn state_of_the_cron_job(ports: &MachinePorts, entry: &CronEntry) -> String {
+    let table = match ports.reads.read_cron_table_with_crontab_program() {
+        Ok(table) => String::from_utf8_lossy(&table).into_owned(),
+        Err(error) => return with_every_cause(&error),
+    };
+
+    let state = if entry.is_up_to_date_in(&table) {
+        UP_TO_DATE
+    } else if entry.has_a_mark_in(&table) {
+        "different from its source, run vib diff"
+    } else {
+        "not installed, run vib sync"
+    };
+
+    state.to_string()
 }
 
 fn table_of(rows: &[[String; 3]]) -> String {
@@ -2375,7 +2491,8 @@ fn files_of(
 
                 (directory, left_out, DIRECTORY_OF_SCRIPTS, scripts)
             }
-            Resource::DocSet(_)
+            Resource::CronJob(_)
+            | Resource::DocSet(_)
             | Resource::ExpressionSet(_)
             | Resource::Profile(_)
             | Resource::Resolver(_) => continue,

@@ -26,6 +26,7 @@ components:
     Resource:
       description: A vib resource. The value of kind selects the schema.
       oneOf:
+        - $ref: "#/components/schemas/CronJob"
         - $ref: "#/components/schemas/DocSet"
         - $ref: "#/components/schemas/ExpressionSet"
         - $ref: "#/components/schemas/FileSet"
@@ -118,6 +119,29 @@ components:
             description: A name and its value
             additionalProperties:
               type: string
+    CronJob:
+      description: A script that cron starts at fixed times. vib adds it to your cron table and keeps every other line of the table.
+      allOf:
+        - $ref: "#/components/schemas/Head"
+        - type: object
+          required:
+            - spec
+          properties:
+            spec:
+              $ref: "#/components/schemas/CronJobSpec"
+    CronJobSpec:
+      type: object
+      required:
+        - schedule
+        - script
+      properties:
+        schedule:
+          type: string
+          description: Minute, hour, day, month and weekday, for example "0 3 * * *" for each night at 3. You can also write @hourly, @daily, @weekly, @monthly, @yearly or @reboot.
+        script:
+          type: string
+          description: Name of a script. A script set of the same profile must contain it.
+          pattern: "^[A-Za-z0-9_][A-Za-z0-9_.+-]*$"
     DocSet:
       description: Your notes. The files are in the directory docs/NAME of your repository. vib never copies them to your home directory.
       allOf:

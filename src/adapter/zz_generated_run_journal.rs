@@ -27,6 +27,7 @@ use crate::adapter::git_move_branch::GitIndex;
 use crate::adapter::run_files::{self, Found, Place};
 use crate::adapter::run_names::{quoted, quoted_path};
 use crate::adapter::run_programs::Programs;
+use crate::adapter::write_cron_table::CronTable;
 use crate::port::failure::Cause;
 use crate::port::run::RunError;
 use crate::types::run::{RunReport, ShownChange};
@@ -73,6 +74,7 @@ pub trait Tracked {
 pub enum State {
     GitBranch(GitBranch),
     GitIndex(GitIndex),
+    CronTable(CronTable),
 }
 
 impl State {
@@ -80,6 +82,7 @@ impl State {
         match self {
             Self::GitBranch(state) => state,
             Self::GitIndex(state) => state,
+            Self::CronTable(state) => state,
         }
     }
 }

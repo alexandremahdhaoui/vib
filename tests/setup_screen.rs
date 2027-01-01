@@ -119,6 +119,7 @@ impl Terminal {
             .env("HOME", &home.0)
             .env("PATH", "/usr/bin:/bin")
             .env("SHELL", "/bin/sh")
+            .env("VIB_CRONTAB_PROGRAM", "/missing/crontab")
             .current_dir(&home.0)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

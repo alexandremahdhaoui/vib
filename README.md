@@ -69,10 +69,11 @@ examples/resources/git.yaml:35:    - gP: git push
 
 ## Getting started
 
-There are six kinds of resources.
+There are seven kinds of resources.
 
 | Kind | Description |
 |---|---|
+| `CronJob` | A script that cron starts at fixed times |
 | `DocSet` | Your notes. The files are in `docs/NAME`, and vib never copies them |
 | `ExpressionSet` | A list of names and values, for example aliases |
 | `ScriptSet` | Scripts for `~/.local/bin`. The files are in `scripts/NAME` |

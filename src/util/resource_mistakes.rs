@@ -18,6 +18,7 @@ use std::slice::from_ref;
 use rust_lsp_common::types::document::Place;
 
 use super::bash_mistakes::turns_on_extglob;
+use super::cron_schedule::mistake_in_schedule;
 use super::near_word::suggestion;
 use super::resource_text::{Entry, Reference, Resource, Spec, Template, Word};
 use super::shell_text::{double_quoted, filled_template, open_function_body};
@@ -26,6 +27,8 @@ use super::written_resource::{doc_set_in_a_profile, group_of, same_name, Written
 pub const SYSTEM_NAMESPACE: &str = "vib-system";
 
 const SIGNS_IN_COMMAND_NAMES: &str = "_ - . , + : @ % ^ ! ~";
+
+const KINDS_IN_PROFILES: [&str; 2] = ["CronJob", "Set"];
 
 const MISSING_NAME: &str = "missing name, expected NAME: VALUE";
 
@@ -183,10 +186,20 @@ pub fn may_define_a_name_of(resources: &[Resource], text: &str) -> bool {
             let Resource {
                 kind, name, spec, ..
             } = resource;
-            let kind = if kind.ends_with("Set") { "Set" } else { kind };
+            let is_listed_in_profiles = group_of(&kind.to_lowercase()) == "set";
+            let kinds: &[&str] = if is_listed_in_profiles {
+                &KINDS_IN_PROFILES
+            } else {
+                &[kind.as_str()]
+            };
 
-            name.iter().any(|name| defines(kind, name))
-                || spec.refs.iter().any(|used| is_defined_here("Set", used))
+            name.iter()
+                .any(|name| kinds.iter().any(|kind| defines(kind, name)))
+                || spec.refs.iter().any(|used| {
+                    KINDS_IN_PROFILES
+                        .iter()
+                        .any(|kind| is_defined_here(kind, used))
+                })
                 || spec
                     .resolver_ref
                     .iter()
@@ -411,6 +424,7 @@ fn mistakes_of(spec: &Spec) -> Vec<Mistake> {
     let mut found = repeated("repeated-set", "set", sets);
     found.extend(repeated("repeated-script", "script", scripts));
     found.extend(spec.refs.iter().chain(other).filter_map(unread_namespace));
+    found.extend(spec.schedule.iter().filter_map(wrong_schedule));
     found.extend(spec.shell_file.iter().filter_map(wrong_shell_file));
     found.extend(spec.fmt.iter().filter_map(wrong_template));
     found.extend(spec.key_values.iter().filter_map(wrong_number_of_names));
@@ -482,6 +496,56 @@ fn repeated<'a>(
             )
         })
         .collect()
+}
+
+pub fn unknown_scripts(resources: &[Resource], all: &[&Resource]) -> Vec<Mistake> {
+    let named = |kind: &'static str| {
+        let of_the_kind = all.iter().filter(move |resource| resource.kind == kind);
+
+        of_the_kind.filter_map(|resource| Some((resource.name.as_ref()?.value.as_str(), *resource)))
+    };
+    let sets: Vec<(&str, &Resource)> = named("ScriptSet").collect();
+    let lists = |profile: &Resource, name: &str| {
+        profile.spec.refs.iter().any(|used| used.name.value == name)
+    };
+    let mistake_of = |job: &Resource| {
+        let script = job.spec.script.as_ref()?;
+        let name = &job.name.as_ref()?.value;
+        let with_the_script: Vec<&str> = sets
+            .iter()
+            .filter(|(_, set)| set.spec.scripts.iter().any(|one| one.value == script.value))
+            .map(|(set, _)| *set)
+            .collect();
+
+        let Some(set) = with_the_script.first() else {
+            let known = sets.iter().flat_map(|(_, set)| &set.spec.scripts);
+            let suggestion = suggestion(&script.value, known.map(|one| one.value.as_str()));
+            let message = format!("cannot find script \"{}\"{suggestion}", script.value);
+
+            return Some(mistake_at(script, "unknown-name", message));
+        };
+        let (profile, _) = named("Profile").find(|(_, profile)| {
+            lists(profile, name) && !with_the_script.iter().any(|set| lists(profile, set))
+        })?;
+        let message = format!(
+            "the profile \"{profile}\" does not install script \"{}\", add the script set \"{set}\" to its refs",
+            script.value
+        );
+
+        Some(mistake_at(script, "missing-script", message))
+    };
+
+    resources
+        .iter()
+        .filter(|resource| resource.kind == "CronJob")
+        .filter_map(mistake_of)
+        .collect()
+}
+
+fn wrong_schedule(schedule: &Word) -> Option<Mistake> {
+    let message = mistake_in_schedule(&schedule.value)?;
+
+    Some(mistake_at(schedule, "schedule", message))
 }
 
 fn wrong_shell_file(path: &Word) -> Option<Mistake> {

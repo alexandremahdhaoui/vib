@@ -22,6 +22,7 @@ use crate::adapter::git_fetch;
 use crate::adapter::git_read_branch;
 use crate::adapter::git_read_skipped_files;
 use crate::adapter::git_verify_commit;
+use crate::adapter::read_cron_table;
 use crate::adapter::read_file;
 use crate::adapter::read_files;
 use crate::adapter::read_program_output;
@@ -178,6 +179,10 @@ impl MachineReads for MachineReadsSystem {
                 )
             },
         )
+    }
+
+    fn read_cron_table_with_crontab_program(&self) -> Result<Vec<u8>, Cause> {
+        read_cron_table::read(&self.settings.crontab_program)
     }
 
     fn read_file_in_home_dir(&self, request: ReadFile) -> Result<Option<FileContent>, Cause> {

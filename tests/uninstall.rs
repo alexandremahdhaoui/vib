@@ -90,6 +90,7 @@ impl Home {
             .args(["--noprofile", "--norc", "-e", "-c", script])
             .env("HOME", &self.path)
             .env("PROGRAM", env!("CARGO_BIN_EXE_vib"))
+            .env("VIB_CRONTAB_PROGRAM", "/missing/crontab")
             .current_dir(&self.path)
             .output()
             .expect("bash starts");

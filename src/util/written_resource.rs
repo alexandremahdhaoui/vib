@@ -34,7 +34,8 @@ pub fn resources_written_in(path: &str, resources: &[Resource]) -> Vec<WrittenRe
         .collect()
 }
 
-pub const KINDS: [&str; 6] = [
+pub const KINDS: [&str; 7] = [
+    "cronjob",
     "docset",
     "expressionset",
     "fileset",
@@ -48,7 +49,7 @@ pub fn doc_set_in_a_profile(name: &str) -> String {
 }
 
 pub fn group_of(kind: &str) -> &str {
-    if kind.ends_with("set") {
+    if kind.ends_with("set") || kind == "cronjob" {
         "set"
     } else {
         kind
@@ -57,6 +58,7 @@ pub fn group_of(kind: &str) -> &str {
 
 pub fn readable(kind: &str) -> &str {
     match kind {
+        "cronjob" => "cron job",
         "docset" => "doc set",
         "expressionset" => "expression set",
         "fileset" => "file set",

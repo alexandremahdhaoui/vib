@@ -83,6 +83,7 @@ impl Home {
             .current_dir(&self.0)
             .env_clear()
             .env("HOME", &self.0)
+            .env("VIB_CRONTAB_PROGRAM", "/missing/crontab")
             .env("PATH", format!("{}:/usr/bin:/bin", directory.display()))
             .output()
             .expect("bash starts");

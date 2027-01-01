@@ -37,6 +37,7 @@ pub mod zz_generated_json_formatter;
 pub mod zz_generated_machine_reads_system;
 pub mod zz_generated_name_formatter;
 pub mod zz_generated_project_directory;
+pub mod zz_generated_read_cron_table;
 pub mod zz_generated_read_directory_names;
 pub mod zz_generated_read_file;
 pub mod zz_generated_read_files;
@@ -45,6 +46,7 @@ pub mod zz_generated_read_typed_documents;
 pub mod zz_generated_remove_file;
 pub mod zz_generated_remove_other_managed_files;
 pub mod zz_generated_resource_reads_system;
+pub mod zz_generated_run_cron;
 pub mod zz_generated_run_documents;
 pub mod zz_generated_run_files;
 pub mod zz_generated_run_git;
@@ -58,6 +60,7 @@ pub mod zz_generated_run_system;
 pub mod zz_generated_setup_reads_system;
 pub mod zz_generated_table_formatter;
 pub mod zz_generated_validation_reads_system;
+pub mod zz_generated_write_cron_table;
 pub mod zz_generated_write_file;
 pub mod zz_generated_write_managed_file;
 pub mod zz_generated_yaml_formatter;
@@ -94,6 +97,8 @@ pub use zz_generated_name_formatter as name_formatter;
 
 pub use zz_generated_project_directory as project_directory;
 
+pub use zz_generated_read_cron_table as read_cron_table;
+
 pub use zz_generated_read_directory_names as read_directory_names;
 
 pub use zz_generated_read_file as read_file;
@@ -109,6 +114,8 @@ pub use zz_generated_remove_file as remove_file;
 pub use zz_generated_remove_other_managed_files as remove_other_managed_files;
 
 pub use zz_generated_resource_reads_system as resource_reads_system;
+
+pub use zz_generated_run_cron as run_cron;
 
 pub use zz_generated_run_documents as run_documents;
 
@@ -135,6 +142,8 @@ pub use zz_generated_setup_reads_system as setup_reads_system;
 pub use zz_generated_table_formatter as table_formatter;
 
 pub use zz_generated_validation_reads_system as validation_reads_system;
+
+pub use zz_generated_write_cron_table as write_cron_table;
 
 pub use zz_generated_write_file as write_file;
 

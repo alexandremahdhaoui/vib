@@ -111,6 +111,7 @@ impl Home {
             .args(arguments)
             .env_clear()
             .env("HOME", &self.0)
+            .env("VIB_CRONTAB_PROGRAM", "/missing/crontab")
             .env("VIB_NAMESPACE", namespace)
             .output()
             .expect("vib starts");

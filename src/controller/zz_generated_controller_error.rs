@@ -84,6 +84,13 @@ impl ControllerError {
         })
     }
 
+    pub fn edited_cron_job(name: impl std::fmt::Display, change: impl std::fmt::Display) -> Self {
+        Self(Reason::Refused {
+            error_type: "editedCronJob",
+            message: format!("the cron job \"{}\" was edited in the cron table, {}. Move your change to its resource file with vib edit {}, or overwrite the entry with --force", escaped(&name), escaped(&change), escaped(&name)),
+        })
+    }
+
     pub fn file_in_git_lfs(path: impl std::fmt::Display, commit: impl std::fmt::Display) -> Self {
         Self(Reason::Refused {
             error_type: "fileInGitLfs",
@@ -219,7 +226,7 @@ impl ControllerError {
     pub fn missing_kind() -> Self {
         Self(Reason::Refused {
             error_type: "missingKind",
-            message: "missing kind, expected all, docset, expressionset, fileset, profile, resolver or scriptset".to_string(),
+            message: "missing kind, expected all, cronjob, docset, expressionset, fileset, profile, resolver or scriptset".to_string(),
         })
     }
 
@@ -485,6 +492,20 @@ impl ControllerError {
                 "unknown namespace \"{}\", expected {}",
                 escaped(&namespace),
                 escaped(&known)
+            ),
+        })
+    }
+
+    pub fn unreadable_cron_table(
+        line: impl std::fmt::Display,
+        reason: impl std::fmt::Display,
+    ) -> Self {
+        Self(Reason::Refused {
+            error_type: "unreadableCronTable",
+            message: format!(
+                "cannot read line {} of the cron table, {}. Repair the line with crontab -e",
+                escaped(&line),
+                escaped(&reason)
             ),
         })
     }

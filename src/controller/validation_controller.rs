@@ -33,8 +33,8 @@ use crate::util::config_text::mistakes_in_config;
 use crate::util::installed_file::source_in;
 use crate::util::resource_mistakes::{
     defined_names_in, invalid_shell_code, may_define_a_name_of, mistakes_in, repeated_names,
-    sets_with_files_in, shell_code_after_extglob, shell_code_in, unknown_names, DefinedName,
-    Mistake,
+    sets_with_files_in, shell_code_after_extglob, shell_code_in, unknown_names, unknown_scripts,
+    DefinedName, Mistake,
 };
 use crate::util::resource_text::{read, Resource as ResourceInText, ResourceText, Word};
 use crate::util::written_resource::{resources_written_in, WrittenResource};
@@ -307,6 +307,17 @@ fn mistakes_in_files(
 
     if !unknown_names(resources, &written).is_empty() {
         mistakes.extend(unknown_names_with_suggestions(resources, &texts));
+    }
+
+    if resources.iter().any(|resource| resource.kind == "CronJob") {
+        let files: Vec<ResourceText> = texts.values().map(|text| read(text)).collect();
+        let a_broken_file_may_define_the_script =
+            files.iter().any(|file| file.syntax_mistake.is_some());
+        let all: Vec<&ResourceInText> = files.iter().flat_map(|file| &file.resources).collect();
+
+        if !a_broken_file_may_define_the_script {
+            mistakes.extend(unknown_scripts(resources, &all));
+        }
     }
 
     for set in sets_with_files_in(resources) {
