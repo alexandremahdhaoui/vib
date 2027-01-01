@@ -25,6 +25,10 @@ build:
     src: ./src/driver/lsp
     engine: forge://forge-dev
 
+  - name: generate-tui
+    src: ./src/driver/tui
+    engine: forge://forge-dev
+
   - name: generate
     src: .
     engine: forge://forge-dev

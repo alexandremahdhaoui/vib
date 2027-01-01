@@ -66,6 +66,14 @@ pub fn entries_in(text: &str) -> Option<Vec<Entry>> {
     config_in(text).as_ref().map(entries_of)
 }
 
+pub fn default_namespace_in(text: &str) -> Option<String> {
+    Some(config_in(text)?.default_namespace?.value)
+}
+
+pub fn skips_signatures_in(text: &str) -> Option<bool> {
+    Some(config_in(text)?.insecure_skip_signature_verify?.value)
+}
+
 pub fn with_entry(text: &str, entry: &Entry) -> Option<String> {
     let config = config_in(text)?;
     let mut wanted = entries_of(&config);

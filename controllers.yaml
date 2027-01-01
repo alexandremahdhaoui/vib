@@ -29,6 +29,11 @@ settings:
     default: sh
     description: Shell that starts your editor, lists the files of a set and finds system commands
 types:
+  Applied:
+    enum:
+      - performed
+      - declined
+      - failed
   Choices:
     defaultNamespace: string
     force: boolean
@@ -52,6 +57,13 @@ types:
     text: string
     repositories:
       list: Repository
+  EditedDirectory:
+    enum:
+      - dataDir
+      - homeDir
+  EditedFile:
+    directory: EditedDirectory
+    path: string
   EditedResource:
     defaultNamespace: string
     file: string
@@ -77,6 +89,14 @@ types:
     path: string
     line: integer
     rule: string
+  Frame:
+    lines:
+      list: Line
+    selected: integer
+    keys:
+      list: KeyHelp
+    input:
+      optional: string
   InputFile:
     content: bytes
     path: string
@@ -86,6 +106,27 @@ types:
     namespace: string
     repositories:
       list: Repository
+  Key:
+    enum:
+      - back
+      - down
+      - edit
+      - fix
+      - "no"
+      - quit
+      - refresh
+      - select
+      - up
+      - "yes"
+  KeyHelp:
+    key: string
+    description: string
+  KeyPress:
+    key: Key
+    state: SetupState
+  Line:
+    parts:
+      list: Part
   MachineConfig:
     defaultNamespace: string
     force: boolean
@@ -101,6 +142,9 @@ types:
     namespace: string
     repositories:
       list: Repository
+  Part:
+    text: string
+    style: Style
   Query:
     allNamespaces: boolean
     defaultNamespace: string
@@ -158,7 +202,57 @@ types:
       - error
       - warning
       - info
+  SetupOptions:
+    defaultNamespace: string
+    insecureSkipSignatureVerify: boolean
+    localOnly: boolean
+    namespace: string
+    profile: string
+    repositories:
+      list: Repository
+    repository: string
+  SetupPage:
+    enum:
+      - overview
+      - repositories
+      - address
+      - profiles
+      - another
+      - complete
+  SetupState:
+    page: SetupPage
+    selected: integer
+    namespace: string
+    address: string
+    profile: string
+    changesSignatures: boolean
+    isLocal: boolean
+    isNew: boolean
+    message: string
+  Step:
+    frame: Frame
+    state: SetupState
+    ends: boolean
+    edits:
+      optional: EditedFile
+    applies:
+      optional: Choices
+  Style:
+    enum:
+      - plain
+      - strong
+      - quiet
+      - good
+      - warning
+      - bad
   Text:
+    text: string
+  Tick:
+    applied:
+      optional: Applied
+    state: SetupState
+  Typed:
+    state: SetupState
     text: string
   UnsearchedFile:
     commit: string
@@ -313,6 +407,31 @@ controllers:
         input: Selection
         answer: Text
         failAfter: true
+  Setup:
+    ports:
+      - kind: readDirectoryNames
+        spec:
+          directory: dataDir
+      - kind: readFile
+        spec:
+          directory: homeDir
+      - kind: readTypedDocuments
+        spec:
+          directory: dataDir
+          schema: Resource
+    methods:
+      begin:
+        input: SetupOptions
+        answer: Step
+      enter:
+        input: Typed
+        answer: Step
+      press:
+        input: KeyPress
+        answer: Step
+      tick:
+        input: Tick
+        answer: Step
   Validation:
     ports:
       - kind: readProgramOutput

@@ -80,7 +80,13 @@ repositories:
 | `address` | Address of the Git repository. `vib sync` fetches from this address and pushes to it, and ignores the remotes of git. Leave the key out for a repository that exists only on this machine |
 | `profile` | Name of the profile to use from this repository |
 
-`vib setup` changes this file for you:
+`vib setup` changes this file for you. In a terminal, the command opens a screen that shows
+the repository, the profile and the shell file of this machine and explains each mistake.
+Nothing changes before you press `y` below the list of changes. A flag of the command fills
+its value into the screen.
+
+With `--force`, or without a terminal, the command opens no screen and reads only the flags
+and the config file:
 
 | Goal | Command |
 |---|---|
@@ -349,7 +355,8 @@ Most files in `src` are generated. These are the files that you edit:
 | `controllers.yaml` | Settings, types, controllers and error messages |
 | `src/controller/resource_controller.rs` | `render`, `get`, `grep` and `edit` |
 | `src/controller/validation_controller.rs` | `lint` and the errors in the editor |
-| `src/controller/machine_controller.rs` | `setup`, `sync`, `diff` and `describe` |
+| `src/controller/machine_controller.rs` | `setup`, `sync`, `diff`, `describe`, `apply`, `restore` and `uninstall` |
+| `src/controller/setup_controller.rs` | Screen of `vib setup` |
 | `src/util/bash_mistakes.rs` | Command that finds invalid shell code with `bash -n` |
 | `src/util/config_text.rs` | Changes of the config file that keep all comments |
 | `src/util/generated_shell_code.rs` | Path and content of the shell code that new shells load |
@@ -359,8 +366,10 @@ Most files in `src` are generated. These are the files that you edit:
 | `src/util/written_resource.rs` | Kind and name of each resource in a file, also if the file is invalid |
 | `src/util/resource_mistakes.rs` | Checks that a schema cannot express |
 | `src/util/shell_text.rs` | Shell quoting and resolver templates |
+| `src/util/wrapped_text.rs` | Line breaks for long texts on the screen |
 | `src/driver/cli/cli.yaml` | Commands |
 | `src/driver/lsp/lsp.yaml` | File patterns of the language server |
+| `src/driver/tui/tui.yaml` | Keys of the screen |
 | `e2e/cases.yaml` | End-to-end tests |
 
 Run `forge build` after you change a YAML file.

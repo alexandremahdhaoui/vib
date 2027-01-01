@@ -627,6 +627,19 @@ impl Store {
             .ok_or_else(|| self.not_found("profile", name, None))
     }
 
+    pub(super) fn profiles(&self) -> Vec<&Profile> {
+        let profiles = self
+            .documents
+            .iter()
+            .filter_map(|document| match &document.document {
+                Resource::Profile(profile) => Some((&profile.metadata.name, profile)),
+                _ => None,
+            });
+        let by_name: BTreeMap<&String, &Profile> = profiles.collect();
+
+        by_name.into_values().collect()
+    }
+
     pub(super) fn resources_called(&self, kind: &str, name: &str) -> Vec<DescribedResource> {
         let documents = self.documents.iter();
         let is_wanted = |(known_kind, known_name): (&str, &str)| {

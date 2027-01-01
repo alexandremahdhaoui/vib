@@ -32,6 +32,7 @@ pub mod resource_mistakes;
 pub mod resource_text;
 pub mod shell_block;
 pub mod shell_text;
+pub mod wrapped_text;
 pub mod written_resource;
 pub mod zz_generated_addresses;
 

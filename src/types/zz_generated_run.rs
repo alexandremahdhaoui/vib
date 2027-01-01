@@ -326,3 +326,15 @@ impl RunReport {
         self == &Self::default()
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Review {
+    pub text: String,
+    pub changes: Vec<ShownChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Applied {
+    Done { text: String, has_problems: bool },
+    ListIsNew(Review),
+}

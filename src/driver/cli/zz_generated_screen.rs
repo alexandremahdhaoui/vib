@@ -84,18 +84,28 @@ impl Screen {
     }
 
     pub fn failure(&self, texts: &[String]) -> DriverError {
+        DriverError(self.text(texts))
+    }
+
+    pub fn text(&self, texts: &[String]) -> String {
         let lines: Vec<String> = self
             .hide(&texts.join("\n"))
             .lines()
             .map(printable)
             .collect();
 
-        DriverError(lines.join("\n"))
+        lines.join("\n")
     }
 
     pub fn show(&self, change: &ShownChange) -> Result<(), DriverError> {
+        let text = self.text_of(change);
+
+        self.write(&[&text, "\n"].concat())
+    }
+
+    pub fn text_of(&self, change: &ShownChange) -> String {
         if change.is_announcement() {
-            return self.write(&[&printable(&self.hide(&change.action)), "\n"].concat());
+            return printable(&self.hide(&change.action));
         }
 
         let mut lines = vec![printable(
@@ -155,7 +165,7 @@ impl Screen {
             }
         }
 
-        self.write(&[&lines.join("\n"), "\n"].concat())
+        lines.join("\n")
     }
 
     pub fn ask(&self, count: usize) -> Result<(), DriverError> {

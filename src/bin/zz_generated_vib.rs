@@ -26,9 +26,11 @@ use anyhow::{bail, Context};
 
 use vib::adapter::machine_reads_system::MachineReadsSystem;
 use vib::adapter::resource_reads_system::ResourceReadsSystem;
+use vib::adapter::setup_reads_system::SetupReadsSystem;
 use vib::adapter::validation_reads_system::ValidationReadsSystem;
 use vib::controller::{MachineController, MachineControllerPorts, MachineControllerWithPorts};
 use vib::controller::{ResourceController, ResourceControllerPorts, ResourceControllerWithPorts};
+use vib::controller::{SetupController, SetupControllerPorts, SetupControllerWithPorts};
 use vib::controller::{
     ValidationController, ValidationControllerPorts, ValidationControllerWithPorts,
 };
@@ -37,6 +39,7 @@ use vib::driver::cli::program::{Argument, Command, Flag, Program};
 use vib::port::secrets::Secrets;
 use vib::types::machine_ports::MachineSettings;
 use vib::types::resource_ports::ResourceSettings;
+use vib::types::setup_ports::SetupSettings;
 use vib::types::validation_ports::ValidationSettings;
 
 static PROGRAM: Program = Program {
@@ -535,7 +538,8 @@ async fn run_program() {
         &called.arguments,
         called.force,
         &called.format,
-    );
+    )
+    .await;
     let code = ended.unwrap_or_else(|error| {
         eprintln!(
             "{}",
@@ -559,11 +563,95 @@ fn error_chain(error: &dyn std::error::Error) -> String {
     parts.join(": ")
 }
 
+const STOP_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+fn stop_after_a_signal(
+    log_unfinished_work: impl FnOnce() + Send + 'static,
+) -> std::io::Result<tokio::sync::watch::Receiver<()>> {
+    let (stop, stopped) = tokio::sync::watch::channel(());
+    let (ready, prepared) = std::sync::mpsc::channel();
+
+    std::thread::spawn(move || {
+        let waiting = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .and_then(|runtime| {
+                let signal = runtime.block_on(async { stop_signal() })?;
+
+                Ok((runtime, signal))
+            });
+
+        match waiting {
+            Ok((runtime, signal)) => {
+                let _ = ready.send(Ok(()));
+
+                let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    runtime.block_on(signal);
+                    let _ = stop.send(());
+                    std::thread::sleep(STOP_LIMIT);
+                    log_unfinished_work();
+                }));
+
+                std::process::exit(i32::from(ended.is_err()));
+            }
+            Err(error) => {
+                let _ = ready.send(Err(error));
+            }
+        }
+    });
+
+    prepared.recv().map_err(std::io::Error::other)??;
+
+    Ok(stopped)
+}
+
+#[cfg(unix)]
+fn stop_signal() -> std::io::Result<impl std::future::Future<Output = ()>> {
+    use tokio::signal::unix::{signal, SignalKind};
+
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    let mut terminate = signal(SignalKind::terminate())?;
+
+    Ok(async move {
+        tokio::select! {
+            _ = interrupt.recv() => {}
+            _ = terminate.recv() => {}
+        }
+    })
+}
+
+#[cfg(windows)]
+fn stop_signal() -> std::io::Result<impl std::future::Future<Output = ()>> {
+    let mut interrupt = tokio::signal::windows::ctrl_c()?;
+
+    Ok(async move {
+        interrupt.recv().await;
+    })
+}
+
+async fn end_after_a_crash<T>(server: impl std::future::Future<Output = T>) -> T {
+    let mut server = std::pin::pin!(server);
+
+    std::future::poll_fn(|context| {
+        let polled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            server.as_mut().poll(context)
+        }));
+
+        polled.unwrap_or_else(|_| std::process::exit(1))
+    })
+    .await
+}
+
 fn directory(parameter: &str, path: &str) -> anyhow::Result<std::path::PathBuf> {
     std::path::absolute(path).with_context(|| format!("reading the parameter {parameter}"))
 }
 
-fn run(command: &str, arguments: &[String], force: bool, format: &str) -> anyhow::Result<i32> {
+async fn run(
+    command: &str,
+    arguments: &[String],
+    force: bool,
+    format: &str,
+) -> anyhow::Result<i32> {
     match command {
         "apply" => run_apply(arguments, force),
         "describe" => run_describe(arguments),
@@ -573,7 +661,7 @@ fn run(command: &str, arguments: &[String], force: bool, format: &str) -> anyhow
         "grep" => run_grep(arguments, force),
         "render" => run_render(arguments, force),
         "restore" => run_restore(arguments, force),
-        "setup" => run_setup(arguments, force),
+        "setup" => end_after_a_crash(run_setup(arguments, force)).await,
         "sync" => run_sync(arguments, force),
         "uninstall" => run_uninstall(arguments, force),
         "lsp" => run_lsp(arguments),
@@ -1046,7 +1134,114 @@ fn run_restore(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     Ok(0)
 }
 
-fn run_setup(arguments: &[String], force: bool) -> anyhow::Result<i32> {
+async fn show_setup(arguments: &[String]) -> anyhow::Result<i32> {
+    let config =
+        vib::config::VibSetupConfig::load(arguments).context("loading the configuration")?;
+
+    let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
+        "secrets_betterleaks" => Arc::new(
+            vib::adapter::secrets_betterleaks::new(
+                vib::adapter::secrets_betterleaks::SecretsBetterleaksConfig {
+                    directory: std::path::absolute(&config.data_dir)
+                        .context("reading the parameter data_dir")?,
+                },
+            )
+            .context("building the secrets_betterleaks adapter of vib")?,
+        ),
+        other => bail!("building Secrets: unknown adapter {other:?}, expected secrets_betterleaks"),
+    };
+
+    let machine_settings = MachineSettings {
+        data_dir: directory("dataDir", &config.data_dir)?,
+        git_program: config.git_program.clone().into(),
+        home_dir: directory("homeDir", &config.home_dir)?,
+        shell_program: config.shell_program.clone().into(),
+    };
+    let machine_controller: Arc<dyn MachineController + Send + Sync> =
+        Arc::new(MachineControllerWithPorts::new(MachineControllerPorts {
+            reads: Arc::new(MachineReadsSystem::new(machine_settings.clone())),
+            secrets: secrets.clone(),
+        }));
+
+    let setup_settings = SetupSettings {
+        data_dir: directory("dataDir", &config.data_dir)?,
+        home_dir: directory("homeDir", &config.home_dir)?,
+    };
+    let setup_controller: Arc<dyn SetupController + Send + Sync> =
+        Arc::new(SetupControllerWithPorts::new(SetupControllerPorts {
+            reads: Arc::new(SetupReadsSystem::new(setup_settings)),
+        }));
+
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
+        run.clone(),
+    ));
+    let changes = Arc::new(vib::controller::MachineSetupChangesImpl::new(
+        machine_controller.clone(),
+        run,
+        machine_settings,
+    ));
+    let review = tool::changes::ChangesDriver::new(
+        changes.clone(),
+        state.clone(),
+        tool::screen::Screen::new(None),
+    );
+    let apply = tool::changes::ChangesDriver::new(changes, state, tool::screen::Screen::new(None));
+
+    let editor = vib::adapter::editor_of_the_screen::EditorOfTheScreen::new(vec![
+        ("dataDir", directory("dataDir", &config.data_dir)?),
+        ("homeDir", directory("homeDir", &config.home_dir)?),
+    ]);
+
+    let mut driver = vib::driver::tui::TuiDriver::new(vib::driver::tui::TuiDriverParts {
+        config: vib::driver::tui::TuiDriverConfig::default(),
+        open_the_editor: Box::new(move |directory, path| editor.open(directory, path)),
+        setup_controller: setup_controller.clone(),
+        start: vib::types::setup_options::SetupOptions {
+            default_namespace: config.default_namespace.clone(),
+            insecure_skip_signature_verify: config.insecure_skip_signature_verify,
+            local_only: config.local_only,
+            namespace: config.namespace.clone(),
+            profile: config.profile.clone(),
+            repositories: config
+                .repositories
+                .iter()
+                .map(|entry| vib::types::repository::Repository {
+                    address: entry.address.clone(),
+                    namespace: entry.namespace.clone(),
+                    profile: entry.profile.clone(),
+                })
+                .collect(),
+            repository: config.repository.clone(),
+        },
+        review_the_changes: Box::new(move |input| {
+            review.review(input).map_err(|error| error.to_string())
+        }),
+        apply_the_changes: Box::new(move |input, approved| {
+            apply
+                .apply(input, approved)
+                .map_err(|error| error.to_string())
+        }),
+    });
+
+    let stopped = stop_after_a_signal(vib::driver::tui::restore_the_terminal)
+        .context("preparing the signals that stop vib")?;
+
+    driver.bind().await.context("opening the screen")?;
+    driver.stop_with(stopped);
+    driver.serve().await.context("showing the screen")?;
+
+    Ok(0)
+}
+
+async fn run_setup(arguments: &[String], force: bool) -> anyhow::Result<i32> {
+    if !force && vib::driver::tui::has_a_terminal() {
+        return show_setup(arguments).await;
+    }
+
     let config = vib::config::VibSetupConfig::load(arguments)?;
 
     let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(

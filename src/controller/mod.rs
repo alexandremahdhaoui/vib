@@ -36,6 +36,9 @@ pub mod zz_generated_port_errors;
 pub mod zz_generated_resource_controller;
 #[cfg(feature = "layer-controller")]
 pub mod zz_generated_resource_controller_impl;
+pub mod zz_generated_setup_controller;
+#[cfg(feature = "layer-controller")]
+pub mod zz_generated_setup_controller_impl;
 pub mod zz_generated_validation_controller;
 #[cfg(feature = "layer-controller")]
 pub mod zz_generated_validation_controller_impl;
@@ -45,6 +48,9 @@ mod machine_controller;
 
 #[cfg(feature = "layer-controller")]
 mod resource_controller;
+
+#[cfg(feature = "layer-controller")]
+mod setup_controller;
 
 #[cfg(feature = "layer-controller")]
 mod validation_controller;
@@ -81,6 +87,13 @@ pub use zz_generated_resource_controller::ResourceController;
 pub use zz_generated_resource_controller_impl::{
     ResourceControllerImpl, ResourceControllerPorts, ResourceControllerWithPorts, ResourceMethods,
     ResourcePorts,
+};
+
+pub use zz_generated_setup_controller::SetupController;
+
+#[cfg(feature = "layer-controller")]
+pub use zz_generated_setup_controller_impl::{
+    SetupControllerImpl, SetupControllerPorts, SetupControllerWithPorts, SetupMethods, SetupPorts,
 };
 
 pub use zz_generated_validation_controller::ValidationController;

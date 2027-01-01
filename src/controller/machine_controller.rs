@@ -70,7 +70,7 @@ const ALLOWED_SIGNERS: &str = ".config/vib/allowed_signers";
 
 const CHECKED_OUT: &str = "HEAD";
 
-const CONFIG_FILE: &str = ".config/vib/config.yaml";
+pub(super) const CONFIG_FILE: &str = ".config/vib/config.yaml";
 
 const KINDS_OF_DESCRIBE: &str = "docset, expressionset, fileset, profile, resolver or scriptset";
 
@@ -84,7 +84,7 @@ const PROGRAM: &str = ".local/bin/vib";
 
 const REASON_IN_THE_REFLOG: &str = "vib sync";
 
-const RESOURCES: &str = "resources";
+pub(super) const RESOURCES: &str = "resources";
 
 const COMMON_SHELL_FILES: [&str; 3] = [".bash_profile", ".bashrc", ".zshrc"];
 
@@ -1893,7 +1893,7 @@ fn aligned(lines: &[(&str, String)]) -> String {
     lines.join("\n")
 }
 
-fn first_text(one: &str, other: &str) -> String {
+pub(super) fn first_text(one: &str, other: &str) -> String {
     if one.is_empty() { other } else { one }.to_string()
 }
 
@@ -1948,7 +1948,7 @@ fn source(file: &NamedFile) -> SourceFile<'_> {
     }
 }
 
-fn refuse_an_unsafe_address(address: &str) -> Result<(), ControllerError> {
+pub(super) fn refuse_an_unsafe_address(address: &str) -> Result<(), ControllerError> {
     let is_an_option_for_git = address.starts_with('-');
 
     if is_an_option_for_git {
@@ -2129,7 +2129,7 @@ fn read_home_file(
     Ok(ports.reads.read_file_in_home_dir(ReadFile { path })?)
 }
 
-fn text_of(file: &FileContent) -> Option<&str> {
+pub(super) fn text_of(file: &FileContent) -> Option<&str> {
     std::str::from_utf8(&file.content).ok()
 }
 
@@ -2178,7 +2178,7 @@ fn announce_edits(action: &str, path: &str, edits: &[Edit], changes: &mut Machin
     }
 }
 
-fn missing_mark(path: &str, missing: &MissingMark) -> ControllerError {
+pub(super) fn missing_mark(path: &str, missing: &MissingMark) -> ControllerError {
     let MissingMark { line, mark } = missing;
 
     ControllerError::invalid_file(format!("~/{path}:{line}: missing \"{mark}\", delete the other lines of the vib block and start the command again"))

@@ -20,7 +20,7 @@ use super::zz_generated_screen::{DriverError, Screen};
 use crate::controller::changes::{
     ChangesController, ChangesError, CheckedChanges, StateController,
 };
-use crate::types::run::ShownChange;
+use crate::types::run::{Applied, Review, RunReport, ShownChange};
 
 pub struct ChangesDriver<Input: Send + Sync + 'static> {
     controller: Arc<dyn ChangesController<Input>>,
@@ -78,6 +78,78 @@ impl<Input: Send + Sync + 'static> ChangesDriver<Input> {
         self.fail(&checked.failures())
     }
 
+    pub fn review(&self, input: &Input) -> Result<Review, DriverError> {
+        let checked = self
+            .controller
+            .check(input)
+            .map_err(|error| self.failed(&error))?;
+
+        Ok(self.review_of(self.state.warning(), checked.as_ref()))
+    }
+
+    pub fn apply(&self, input: &Input, approved: &Review) -> Result<Applied, DriverError> {
+        let recovered = self.state.recover().map_err(|error| self.failed(&error))?;
+        let checked = self
+            .controller
+            .check(input)
+            .map_err(|error| self.failed(&error))?;
+        let first = undone_changes(&recovered)
+            .into_iter()
+            .chain(kept_files(&recovered.kept));
+        let review = self.review_of(first, checked.as_ref());
+
+        if review.changes != approved.changes {
+            return Ok(Applied::ListIsNew(review));
+        }
+
+        let end = (number_of_changes(checked.as_ref()) > 0).then(|| "Done".to_string());
+        let failures = checked.failures();
+        let done = checked.perform().map_err(|error| self.failed(&error))?;
+        let texts = [review.text]
+            .into_iter()
+            .chain(kept_files(&done.kept).map(|text| self.screen.text(&[text])))
+            .chain(end);
+
+        Ok(Applied::Done {
+            text: texts.collect::<Vec<_>>().join("\n"),
+            has_problems: !failures.is_empty() || !done.kept.is_empty(),
+        })
+    }
+
+    fn review_of(
+        &self,
+        first: impl IntoIterator<Item = String>,
+        checked: &dyn CheckedChanges,
+    ) -> Review {
+        let changes = checked.show();
+        let nothing = (number_of_changes(checked) == 0).then(|| "Nothing to do".to_string());
+        let texts: Vec<String> = first
+            .into_iter()
+            .map(|text| self.screen.text(&[text]))
+            .chain(changes.iter().map(|change| self.screen.text_of(change)))
+            .chain(removed_files(&changes))
+            .chain(nothing)
+            .chain(
+                checked
+                    .failures()
+                    .into_iter()
+                    .map(|text| self.screen.text(&[text])),
+            )
+            .collect();
+
+        Review {
+            text: texts.join("\n"),
+            changes,
+        }
+    }
+
+    fn failed(&self, error: &ChangesError) -> DriverError {
+        let reason = self.screen.error(None, error).to_string();
+        let texts: Vec<String> = kept_files(&error.kept).chain([reason]).collect();
+
+        self.screen.failure(&texts)
+    }
+
     fn fail(&self, failures: &[String]) -> Result<(), DriverError> {
         if failures.is_empty() {
             return Ok(());
@@ -98,16 +170,7 @@ impl<Input: Send + Sync + 'static> ChangesDriver<Input> {
             self.screen.show(change)?;
         }
 
-        let is_removed =
-            |change: &&ShownChange| change.mode_before.is_some() && change.mode_after.is_none();
-
-        match changes.iter().filter(is_removed).count() {
-            0 => {}
-            1 => self.screen.print("1 file will be removed")?,
-            count => self
-                .screen
-                .print(format!("{count} files will be removed"))?,
-        }
+        removed_files(&changes).map_or(Ok(()), |text| self.screen.print(text))?;
 
         Ok(checked)
     }
@@ -118,29 +181,48 @@ pub fn repair_a_stopped_run(
     screen: &Screen,
 ) -> Result<bool, DriverError> {
     let report = state.recover().map_err(|error| explain(screen, error))?;
-    let is_repaired = report.taken_back + report.finished > 0;
+    let repaired = undone_changes(&report);
+    let is_repaired = repaired.is_some();
 
-    if is_repaired {
-        screen.warn(Some(format!(
-            "The last command stopped before its end. Undone changes: {}. Completed changes: {}.",
-            report.taken_back, report.finished
-        )));
-    }
-
+    screen.warn(repaired);
     keep(screen, &report.kept);
 
     Ok(is_repaired)
 }
 
 fn keep(screen: &Screen, files: &[String]) {
-    for file in files {
-        screen.warn(Some(format!("Kept: {file}")));
+    for text in kept_files(files) {
+        screen.warn(Some(text));
     }
 }
 
 fn explain(screen: &Screen, error: ChangesError) -> DriverError {
     keep(screen, &error.kept);
     screen.error(None, &error)
+}
+
+fn undone_changes(report: &RunReport) -> Option<String> {
+    (report.taken_back + report.finished > 0).then(|| {
+        format!(
+            "The last command stopped before its end. Undone changes: {}. Completed changes: {}.",
+            report.taken_back, report.finished
+        )
+    })
+}
+
+fn kept_files(files: &[String]) -> impl Iterator<Item = String> + '_ {
+    files.iter().map(|file| format!("Kept: {file}"))
+}
+
+fn removed_files(changes: &[ShownChange]) -> Option<String> {
+    let is_removed =
+        |change: &&ShownChange| change.mode_before.is_some() && change.mode_after.is_none();
+
+    match changes.iter().filter(is_removed).count() {
+        0 => None,
+        1 => Some("1 file will be removed".to_string()),
+        count => Some(format!("{count} files will be removed")),
+    }
 }
 
 fn number_of_changes(checked: &dyn CheckedChanges) -> usize {

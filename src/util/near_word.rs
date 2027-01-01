@@ -15,15 +15,17 @@
 const MOST_CHANGED_LETTERS: usize = 2;
 
 pub fn suggestion<'a>(word: &str, known: impl IntoIterator<Item = &'a str>) -> String {
+    nearest(word, known).map_or_else(String::new, |name| format!(", did you mean \"{name}\"?"))
+}
+
+pub fn nearest<'a>(word: &str, known: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
     known
         .into_iter()
         .filter(|name| *name != word)
         .map(|name| (changed_letters(word, name), name))
         .min()
         .filter(|(changed, _)| *changed <= MOST_CHANGED_LETTERS && *changed < word.chars().count())
-        .map_or_else(String::new, |(_, name)| {
-            format!(", did you mean \"{name}\"?")
-        })
+        .map(|(_, name)| name)
 }
 
 fn changed_letters(left: &str, right: &str) -> usize {

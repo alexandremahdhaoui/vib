@@ -32,3 +32,4 @@ layout:
   cells:
     - driver/cli
     - driver/lsp
+    - driver/tui

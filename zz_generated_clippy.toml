@@ -154,7 +154,7 @@ disallowed-methods = [
   { path = "std::path::Path::is_file", allow-invalid = true, reason = "a port of the kind readFile does this" },
   { path = "std::path::Path::is_symlink", allow-invalid = true, reason = "only an adapter does this" },
   { path = "std::path::Path::metadata", allow-invalid = true, reason = "a port of the kind readFile does this" },
-  { path = "std::path::Path::read_dir", allow-invalid = true, reason = "only an adapter does this" },
+  { path = "std::path::Path::read_dir", allow-invalid = true, reason = "a port of the kind readDirectoryNames does this" },
   { path = "std::path::Path::read_link", allow-invalid = true, reason = "only an adapter does this" },
   { path = "std::path::Path::symlink_metadata", allow-invalid = true, reason = "a port of the kind readFile does this" },
   { path = "std::path::Path::try_exists", allow-invalid = true, reason = "a port of the kind readFile does this" },

@@ -21,7 +21,7 @@ but it uses a different directory layout.
 | `sync` | available | Commit, merge and push your repositories, install the scripts and files of your profiles and load them in your shell |
 | `diff` | available | Show the changes of `sync` and change nothing |
 | `edit` | available | Open a resource, one of its files or the source of an installed file in your editor and report invalid resources afterwards |
-| `setup` | available | Choose the repository and the profile of this machine and install everything. A terminal screen is planned |
+| `setup` | available | Choose the repository and the profile of this machine and install everything, on a screen in the terminal or with flags |
 | `apply` | available | Save the resources of one YAML file in your repository and install their files |
 | `restore` | available | Bring back the content of an old commit as a new commit and install the files |
 | `uninstall` | available | Remove vib and everything that vib installed on this machine, but keep your repositories |
