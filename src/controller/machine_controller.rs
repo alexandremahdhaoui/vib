@@ -53,7 +53,7 @@ use crate::util::bash_mistakes::{
     FIRST_MISTAKE_OF_EACH_CODE, WITHOUT_EXTGLOB, WITH_EXTGLOB,
 };
 use crate::util::cloned_directory::{
-    do_overlap, number_of_commits, ClonedDirectory, ClonedKind, StateOfClone,
+    do_overlap, is_without_a_commit, number_of_commits, ClonedDirectory, ClonedKind, StateOfClone,
 };
 use crate::util::config_text::{
     entries_in, mistakes_in_config, with_entry, with_skipped_signatures, Entry,
@@ -1744,9 +1744,13 @@ fn moves_of_clones(
             continue;
         }
 
-        let state = match git.fetch(&clone.address) {
-            Ok(None) => continue,
-            Ok(Some(state)) => state,
+        let state = match git.next_step(&clone.address) {
+            Ok(NextStep::Nothing) => continue,
+            Ok(NextStep::Stay(reason)) => {
+                changes.announce(format!("info: {title} stays as it is, because {reason}"));
+                continue;
+            }
+            Ok(NextStep::Move(state)) => state,
             Err(reason) => {
                 changes.announce(format!("error: cannot update {title}: {reason}"));
                 changes.announce(format!(
@@ -1757,18 +1761,17 @@ fn moves_of_clones(
             }
         };
 
-        if state.new_commits == 0 {
-            continue;
-        }
-
-        if let Some(reason) = state.reason_to_stay() {
-            changes.announce(format!("info: {title} stays as it is, because {reason}"));
-            continue;
-        }
-
         let commits = number_of_commits(state.new_commits);
 
         changes.announce(format!("info: update {title}, {commits}"));
+
+        if git.has_submodules() {
+            changes.announce(format!(
+                "info: vib does not update the submodules of {title}, run this command after the update: git -C ~/{} submodule update",
+                argument(&clone.path)
+            ));
+        }
+
         moves.push(RunProgram {
             arguments: [
                 "-C",
@@ -1788,6 +1791,12 @@ fn moves_of_clones(
     Ok(moves)
 }
 
+enum NextStep {
+    Nothing,
+    Stay(String),
+    Move(StateOfClone),
+}
+
 struct GitOfClone<'a> {
     ports: &'a MachinePorts<'a>,
     home: &'a str,
@@ -1800,20 +1809,45 @@ impl GitOfClone<'_> {
             .is_ok_and(|found| found.trim_end_matches('\n') == address)
     }
 
-    fn fetch(&self, address: &str) -> Result<Option<StateOfClone>, String> {
+    fn next_step(&self, address: &str) -> Result<NextStep, String> {
         let head = self.answer(&["ls-remote", "--quiet", "--symref", "--", address, "HEAD"])?;
 
         if head.is_empty() {
-            return Ok(None);
+            return Ok(NextStep::Nothing);
         }
 
-        let branch = head
-            .lines()
-            .find_map(|line| {
-                line.strip_prefix("ref: refs/heads/")?
-                    .strip_suffix("\tHEAD")
-            })
-            .ok_or("the server has no default branch")?;
+        let branch = head.lines().find_map(|line| {
+            line.strip_prefix("ref: refs/heads/")?
+                .strip_suffix("\tHEAD")
+        });
+        let Some(branch) = branch else {
+            return Ok(NextStep::Stay(
+                "its server has no default branch".to_string(),
+            ));
+        };
+
+        self.fetch(address, branch)?;
+
+        let Some(state) = self.state()?.filter(|state| state.new_commits > 0) else {
+            return Ok(NextStep::Nothing);
+        };
+
+        if let Some(reason) = state.reason_to_stay() {
+            return Ok(NextStep::Stay(reason));
+        }
+
+        if let Some(file) = self.ignored_file_in_the_way(&state)? {
+            return Ok(NextStep::Stay(format!(
+                "the new commits would overwrite its file {file:?}"
+            )));
+        }
+
+        self.try_to_move(&state)?;
+
+        Ok(NextStep::Move(state))
+    }
+
+    fn fetch(&self, address: &str, branch: &str) -> Result<(), String> {
         let fetched = self
             .ports
             .reads
@@ -1838,32 +1872,81 @@ impl GitOfClone<'_> {
         let reference = format!("refs/remotes/origin/{branch}");
 
         self.answer(&["update-ref", &reference, &newest])?;
-        self.answer(&["symbolic-ref", "refs/remotes/origin/HEAD", &reference])?;
-
-        self.state().map(Some)
+        self.answer(&["symbolic-ref", "refs/remotes/origin/HEAD", &reference])
+            .map(drop)
     }
 
-    fn state(&self) -> Result<StateOfClone, String> {
-        let counts = self.answer(&[
-            "rev-list",
-            "--left-right",
-            "--count",
-            "HEAD...refs/remotes/origin/HEAD",
-        ])?;
-        let status = self.answer(&[
-            "--no-optional-locks",
-            "status",
-            "--porcelain=v2",
-            "--branch",
-        ])?;
+    fn state(&self) -> Result<Option<StateOfClone>, String> {
         let newest_and_branch = self.answer(&[
             "for-each-ref",
             "--format=%(objectname) %(symref:short)",
             "refs/remotes/origin/HEAD",
         ])?;
 
+        if !newest_and_branch.contains(" origin/") {
+            return Ok(None);
+        }
+
+        let status = self.answer(&[
+            "--no-optional-locks",
+            "status",
+            "--porcelain=v2",
+            "--branch",
+        ])?;
+        let commits = if is_without_a_commit(&status) {
+            "refs/remotes/origin/HEAD"
+        } else {
+            "HEAD...refs/remotes/origin/HEAD"
+        };
+        let counts = self.answer(&["rev-list", "--left-right", "--count", commits])?;
+
         StateOfClone::read(&counts, &status, &newest_and_branch)
+            .map(Some)
             .ok_or_else(|| "git gave an incomplete answer".to_string())
+    }
+
+    fn ignored_file_in_the_way(&self, state: &StateOfClone) -> Result<Option<String>, String> {
+        if state.is_without_a_commit {
+            return Ok(None);
+        }
+
+        let added = self.answer(&[
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "--diff-filter=A",
+            "-z",
+            "HEAD",
+            &state.newest,
+        ])?;
+        let added: Vec<&str> = added.split_terminator('\0').collect();
+        let in_the_home_directory = |file: &&str| format!("{}/{file}", self.path);
+        let paths = added.iter().map(in_the_home_directory).collect();
+        let missing =
+            missing_paths(self.ports, paths).map_err(|error| mistakes_in_one_line(&error))?;
+        let missing: BTreeSet<&String> = missing.iter().collect();
+
+        Ok(added
+            .iter()
+            .find(|file| !missing.contains(&in_the_home_directory(file)))
+            .map(ToString::to_string))
+    }
+
+    fn try_to_move(&self, state: &StateOfClone) -> Result<(), String> {
+        let mut words = vec!["read-tree", "--dry-run", "-m", "-u"];
+
+        if !state.is_without_a_commit {
+            words.push("HEAD");
+        }
+
+        words.push(&state.newest);
+
+        self.answer(&words).map(drop)
+    }
+
+    fn has_submodules(&self) -> bool {
+        self.answer(&["config", "--local", "--get-regexp", r"^submodule\..*\.url$"])
+            .is_ok()
     }
 
     fn answer(&self, words: &[&str]) -> Result<String, String> {
@@ -1891,7 +1974,10 @@ impl GitOfClone<'_> {
         if output.exit_code == 0 {
             Ok(String::from_utf8_lossy(&output.stdout).into_owned())
         } else {
-            Err(in_one_line(&String::from_utf8_lossy(&output.stderr)))
+            let message = String::from_utf8_lossy(&output.stderr);
+            let (mistake, _advice) = message.split_once("\n\n").unwrap_or((&message, ""));
+
+            Err(in_one_line(mistake))
         }
     }
 }
@@ -1923,7 +2009,8 @@ fn state_of_the_clone(
     }
 
     Ok(match git.state() {
-        Ok(state) => state.text(),
+        Ok(Some(state)) => state.text(),
+        Ok(None) => "cloned".to_string(),
         Err(reason) => format!("cloned, cannot read its state: {reason}"),
     })
 }

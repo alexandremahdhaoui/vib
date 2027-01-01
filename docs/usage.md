@@ -341,8 +341,11 @@ directory.
 - If the server has new commits, `vib sync` shows their number, asks, and moves your clone
   to the newest commit with `git merge --ff-only`.
 - vib changes nothing in your clone when it has local changes or own commits, when it is not
-  on the default branch of the server, or when it is not a clone of `address`. `vib sync`
-  prints the reason. vib never deletes a cloned repository.
+  on the default branch of the server, when it is not a clone of `address`, or when the new
+  commits would overwrite a file that git ignores. `vib sync` prints the reason. vib never
+  deletes a cloned repository.
+- vib never changes a submodule, which is a second repository inside of your clone. If you
+  use submodules, `vib sync` prints the command that updates them.
 - `vib diff` fetches too and shows the same list. `vib describe repository NAME` uses no
   network and shows the state after the last fetch, for example
   `cloned, 3 commits behind, run vib sync`.

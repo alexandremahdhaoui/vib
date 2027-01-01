@@ -54,6 +54,7 @@ pub struct StateOfClone {
     pub own_commits: usize,
     pub new_commits: usize,
     pub has_local_changes: bool,
+    pub is_without_a_commit: bool,
     pub branch: String,
     pub branch_of_the_server: String,
     pub newest: String,
@@ -70,7 +71,8 @@ impl StateOfClone {
         Some(Self {
             own_commits: own.parse().ok()?,
             new_commits: new.parse().ok()?,
-            has_local_changes: status.lines().any(|line| !line.starts_with('#')),
+            has_local_changes: status.lines().any(is_local_change),
+            is_without_a_commit: is_without_a_commit(status),
             branch: branch.to_string(),
             branch_of_the_server: branch_of_the_server.strip_prefix("origin/")?.to_string(),
             newest: newest.to_string(),
@@ -114,6 +116,16 @@ impl StateOfClone {
 
         format!("cloned{new}{next}")
     }
+}
+
+fn is_local_change(line: &str) -> bool {
+    let is_a_submodule_on_another_commit = line.starts_with("1 .M SC.. ");
+
+    !line.starts_with('#') && !is_a_submodule_on_another_commit
+}
+
+pub fn is_without_a_commit(status: &str) -> bool {
+    status.lines().any(|line| line == "# branch.oid (initial)")
 }
 
 pub fn number_of_commits(count: usize) -> String {
@@ -190,6 +202,18 @@ mod tests {
                 "# branch.head main\n? new\n",
                 Some("it has local changes"),
                 "cloned, local changes",
+            ),
+            (
+                "0\t1\n",
+                "# branch.head main\n1 .M SC.. 160000 160000 160000 a1 a1 part\n",
+                None,
+                "cloned, 1 commit behind, run vib sync",
+            ),
+            (
+                "0\t1\n",
+                "# branch.head main\n1 .M SCM. 160000 160000 160000 a1 a1 part\n",
+                Some("it has local changes"),
+                "cloned, 1 commit behind, local changes",
             ),
             (
                 "2\t3\n",
