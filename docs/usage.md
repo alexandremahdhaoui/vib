@@ -347,8 +347,8 @@ directory.
   network and shows the state after the last fetch, for example
   `cloned, 3 commits behind, run vib sync`.
 - If the server does not answer within 10 seconds, `vib sync` makes all other changes, prints
-  the name of the repository and ends with exit code 1. Run `vib sync` again later. If the
-  new commits need more than 10 seconds, run `git pull` in the clone.
+  the name of the repository and ends with exit code 1. Run `vib sync` again later. The
+  download of the commits after this answer has no time limit.
 - vib does not check the signatures of a cloned repository, because vib installs nothing
   from it. An update can bring new code of other people, so look at the address before you
   say yes.

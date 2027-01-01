@@ -1744,8 +1744,9 @@ fn moves_of_clones(
             continue;
         }
 
-        let state = match git.fetch().and_then(|()| git.state()) {
-            Ok(state) => state,
+        let state = match git.fetch(&clone.address) {
+            Ok(None) => continue,
+            Ok(Some(state)) => state,
             Err(reason) => {
                 changes.announce(format!("error: cannot update {title}: {reason}"));
                 changes.announce(format!(
@@ -1799,9 +1800,47 @@ impl GitOfClone<'_> {
             .is_ok_and(|found| found.trim_end_matches('\n') == address)
     }
 
-    fn fetch(&self) -> Result<(), String> {
-        self.answer(&["fetch", "--quiet", "--no-recurse-submodules", "origin"])
-            .map(drop)
+    fn fetch(&self, address: &str) -> Result<Option<StateOfClone>, String> {
+        let head = self.answer(&["ls-remote", "--quiet", "--symref", "--", address, "HEAD"])?;
+
+        if head.is_empty() {
+            return Ok(None);
+        }
+
+        let branch = head
+            .lines()
+            .find_map(|line| {
+                line.strip_prefix("ref: refs/heads/")?
+                    .strip_suffix("\tHEAD")
+            })
+            .ok_or("the server has no default branch")?;
+        let fetched = self
+            .ports
+            .reads
+            .git_fetch_in_home_dir(GitFetch {
+                path: self.path.to_string(),
+                address: address.to_string(),
+                branch: branch.to_string(),
+                allowed_signers: None,
+            })
+            .map_err(|error| mistakes_in_one_line(&error))?;
+        let newest = match fetched {
+            Fetched::Fetched { commit }
+            | Fetched::Rewritten {
+                server_commit: Some(commit),
+                ..
+            } => commit,
+            Fetched::Unreachable { reason } => return Err(in_one_line(&reason)),
+            Fetched::Empty | Fetched::NotSigned(_) | Fetched::Rewritten { .. } => {
+                return Err(format!("the server has no branch {branch}"));
+            }
+        };
+        let reference = format!("refs/remotes/origin/{branch}");
+
+        self.answer(&["update-ref", &reference, &newest])?;
+        self.answer(&["symbolic-ref", "refs/remotes/origin/HEAD", &reference])?;
+
+        self.state().map(Some)
     }
 
     fn state(&self) -> Result<StateOfClone, String> {

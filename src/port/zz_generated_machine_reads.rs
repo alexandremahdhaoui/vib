@@ -26,6 +26,7 @@ pub trait MachineReads: Send + Sync {
     fn git_build_commit_in_data_dir(&self, request: GitBuildCommit) -> Result<BuiltCommit, Cause>;
     fn git_build_merge_in_data_dir(&self, request: GitBuildMerge) -> Result<BuiltCommit, Cause>;
     fn git_fetch_in_data_dir(&self, request: GitFetch) -> Result<Fetched, Cause>;
+    fn git_fetch_in_home_dir(&self, request: GitFetch) -> Result<Fetched, Cause>;
     fn git_read_branch_in_data_dir(&self, request: GitReadBranch) -> Result<String, Cause>;
     fn git_read_skipped_files_in_data_dir(
         &self,

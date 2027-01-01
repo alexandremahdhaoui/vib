@@ -43,6 +43,7 @@ pub struct MachineReadsSystem {
     git_build_commit_in_data_dir: Option<Kept<GitBuildCommit, BuiltCommit>>,
     git_build_merge_in_data_dir: Option<Kept<GitBuildMerge, BuiltCommit>>,
     git_fetch_in_data_dir: Option<Kept<GitFetch, Fetched>>,
+    git_fetch_in_home_dir: Option<Kept<GitFetch, Fetched>>,
     git_read_branch_in_data_dir: Option<Kept<GitReadBranch, String>>,
     git_read_skipped_files_in_data_dir: Option<Kept<GitReadSkippedFiles, Option<Vec<String>>>>,
     git_verify_commit_in_data_dir: Option<Kept<GitVerifyCommit, Verified>>,
@@ -62,6 +63,7 @@ impl MachineReadsSystem {
             git_build_commit_in_data_dir: None,
             git_build_merge_in_data_dir: None,
             git_fetch_in_data_dir: None,
+            git_fetch_in_home_dir: None,
             git_read_branch_in_data_dir: None,
             git_read_skipped_files_in_data_dir: None,
             git_verify_commit_in_data_dir: None,
@@ -79,6 +81,7 @@ impl MachineReadsSystem {
             git_build_commit_in_data_dir: Some(Kept::default()),
             git_build_merge_in_data_dir: Some(Kept::default()),
             git_fetch_in_data_dir: Some(Kept::default()),
+            git_fetch_in_home_dir: Some(Kept::default()),
             git_read_branch_in_data_dir: Some(Kept::default()),
             git_read_skipped_files_in_data_dir: Some(Kept::default()),
             git_verify_commit_in_data_dir: Some(Kept::default()),
@@ -135,6 +138,17 @@ impl MachineReads for MachineReadsSystem {
         read_or_reuse(self.git_fetch_in_data_dir.as_ref(), request, |request| {
             git_fetch::read(
                 &self.settings.data_dir,
+                &self.settings.git_program,
+                &self.settings.home_dir,
+                request,
+            )
+        })
+    }
+
+    fn git_fetch_in_home_dir(&self, request: GitFetch) -> Result<Fetched, Cause> {
+        read_or_reuse(self.git_fetch_in_home_dir.as_ref(), request, |request| {
+            git_fetch::read(
+                &self.settings.home_dir,
                 &self.settings.git_program,
                 &self.settings.home_dir,
                 request,

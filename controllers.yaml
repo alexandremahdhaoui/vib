@@ -295,6 +295,11 @@ controllers:
           directory: dataDir
           program: gitProgram
           signersDirectory: homeDir
+      - kind: gitFetch
+        spec:
+          directory: homeDir
+          program: gitProgram
+          signersDirectory: homeDir
       - kind: gitMoveBranch
         spec:
           directory: dataDir

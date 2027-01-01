@@ -10580,7 +10580,7 @@ sync_keeps_a_clone_that_has_changes_or_another_branch_or_another_address:
           Source       private/resources/all.yaml
           Profile      laptop
           State        not cloned, because the directory is not a clone of {homeDir}/server
-sync_moves_the_other_clone_when_one_server_does_not_answer:
+sync_moves_a_clone_after_a_slow_download_when_another_server_does_not_answer:
   steps:
     - program:
         - sh
@@ -10652,7 +10652,12 @@ sync_moves_the_other_clone_when_one_server_does_not_answer:
           spec:
             address: "{homeDir}/server"
             path: .tmux/plugins
-        gitProgram: "#!/bin/sh\nexec git \"$@\"\n"
+        gitProgram: |
+          #!/bin/sh
+          case " $* " in
+            *" fetch "*) sleep 11 ;;
+          esac
+          exec git "$@"
         shellProgram: "#!/bin/sh\nexec sh \"$@\"\n"
       expect:
         exit: 1
