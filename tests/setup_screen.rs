@@ -24,6 +24,7 @@ const COLUMNS: usize = 120;
 const DOWN: &str = "\u{1b}[B";
 const END_OF_A_FRAME: &str = "\u{1b}[?2026l";
 const ENTER: &str = "\r";
+const ESCAPE: &str = "\u{1b}";
 const LEAVE_THE_SCREEN: &str = "\u{1b}[?1049l";
 const PATIENCE: Duration = Duration::from_secs(60);
 const ROWS: usize = 40;
@@ -310,6 +311,72 @@ fn the_first_setup_asks_for_each_setting_and_changes_nothing_before_y() {
         "{overview}"
     );
     second.end();
+}
+
+fn page_of_the_profiles(home: &Home, wanted: &str) -> Terminal {
+    let mut terminal = Terminal::open(home, "false");
+
+    terminal.shows("0 of 3 settings ready");
+    terminal.press(ENTER);
+    terminal.shows("Which repository do you want to use on this machine?");
+    terminal.press(ENTER);
+    terminal.shows("Example: git@github.com:you/your-setup.git");
+    terminal.press(ENTER);
+    terminal.shows(wanted);
+
+    terminal
+}
+
+#[test]
+fn a_repository_without_a_profile_says_so_and_enter_and_escape_go_on() {
+    let home = Home::new("no-profile");
+    let (_, set) = PROFILES
+        .rsplit_once("---\n")
+        .expect("the set is the last document");
+    home.write(".local/share/vib/private/resources/all.yaml", set);
+
+    let wanted = "The repository private has no profile yet.";
+    let mut terminal = page_of_the_profiles(&home, wanted);
+    terminal.press(&format!("{ENTER}{DOWN}"));
+    terminal.press(ESCAPE);
+    terminal.shows("1 of 3 settings ready");
+    terminal.end();
+
+    assert_eq!(home.text_of(".config/vib/config.yaml"), None);
+}
+
+#[test]
+fn enter_on_the_page_of_a_broken_repository_keeps_the_screen_open() {
+    let home = Home::new("broken-repository");
+    let resources = ".local/share/vib/private/resources/all.yaml";
+    home.write(resources, "kind: [\n");
+
+    let mut terminal = page_of_the_profiles(&home, "unclosed bracket");
+    terminal.press(ENTER);
+    terminal.press(ESCAPE);
+    terminal.shows("1 of 3 settings ready");
+    terminal.end();
+}
+
+#[test]
+fn the_first_repository_of_a_config_without_a_default_namespace_chooses_the_shell_file() {
+    let home = Home::new("no-default-namespace");
+    home.write(
+        ".local/share/vib/team/resources/all.yaml",
+        &PROFILES.replace(".bashrc", ".zshrc"),
+    );
+    home.write(
+        ".config/vib/config.yaml",
+        "repositories:\n  - namespace: team\n    profile: laptop\n  - namespace: private\n    profile: laptop\n",
+    );
+    let mut terminal = Terminal::open(&home, "false");
+
+    terminal.shows("not set");
+    terminal.press(ENTER);
+    terminal.shows("> team");
+    terminal.press(&format!("{DOWN}{ENTER}"));
+    terminal.shows("~/.zshrc");
+    terminal.end();
 }
 
 #[test]

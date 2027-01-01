@@ -411,7 +411,9 @@ impl<'a> Screen<'a> {
     }
 
     fn with_the_selected_profile(&self, state: SetupState) -> Result<Step, ControllerError> {
-        let store = self.store(&state.namespace)?;
+        let Ok(store) = self.store(&state.namespace) else {
+            return self.shown(state);
+        };
         let selected = usize::try_from(state.selected).unwrap_or_default();
         let Some(profile) = store.profiles().get(selected).copied() else {
             return self.shown(state);
@@ -518,7 +520,10 @@ impl<'a> Screen<'a> {
 
             profile.spec.shell_file.clone()
         };
-        let default = self.disk.entry(&self.disk.default_namespace);
+        let default = match self.disk.default_namespace.as_str() {
+            "" => self.disk.entries.first(),
+            namespace => self.disk.entry(namespace),
+        };
 
         match default.filter(|default| default.namespace != state.namespace) {
             Some(default) => shell_file_in(&self.store(&default.namespace).ok()?, &default.profile),
@@ -856,7 +861,7 @@ fn another() -> Page {
     Page {
         lines: vec![vec![part(question, Style::Strong)]],
         choices: 0..0,
-        keys: vec![help("y", "yes"), help("n", "no")],
+        keys: vec![help("y", "yes"), help("n", "no"), help("q", "quit")],
         input: None,
     }
 }
@@ -891,7 +896,8 @@ fn list(title: Vec<Part>, question: &str, rows: Vec<Vec<Part>>) -> Page {
 }
 
 fn frame(page: Page, selected: usize) -> Frame {
-    let selected = page.choices.start + selected;
+    let last_line = page.lines.len().saturating_sub(1);
+    let selected = last_line.min(page.choices.start + selected);
     let marked = |(index, parts): (usize, Vec<Part>)| {
         let mark = match page.choices.contains(&index) {
             true if index == selected => Some(part("> ", Style::Strong)),
