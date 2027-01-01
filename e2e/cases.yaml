@@ -8010,6 +8010,18 @@ setup_leaves_out_a_file_that_git_ignores_and_describe_says_why:
           State        git ignores this file, so vib does not install it
     - run:
         - describe
+        - "{homeDir}/.plugin/settings"
+      files:
+        shellProgram: "#!/bin/sh\nexec /bin/sh \"$@\"\n"
+      expect:
+        stdout: |
+          Source       private/files/tools/.plugin/settings
+          Installed    ~/.plugin/settings
+          Set          tools
+          Profile      laptop
+          State        this file belongs to another git repository, so vib does not install it
+    - run:
+        - describe
         - tools
       expect:
         stdout: |
@@ -8021,7 +8033,7 @@ setup_leaves_out_a_file_that_git_ignores_and_describe_says_why:
           State        up to date
 
           FILE                                   INSTALLED            STATE
-          private/files/tools/.plugin/settings   ~/.plugin/settings   git ignores this file, so vib does not install it
+          private/files/tools/.plugin/settings   ~/.plugin/settings   this file belongs to another git repository, so vib does not install it
           private/files/tools/.token             ~/.token             git ignores this file, so vib does not install it
           private/files/tools/.tool              ~/.tool              up to date
 sync_stops_when_it_cannot_take_the_changes_of_another_machine:

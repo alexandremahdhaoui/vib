@@ -113,6 +113,9 @@ const SETTINGS_OF_SIGNATURES: [&str; 5] = [
 
 const IGNORED_BY_GIT: &str = "git ignores this file, so vib does not install it";
 
+const IN_ANOTHER_REPOSITORY: &str =
+    "this file belongs to another git repository, so vib does not install it";
+
 const NO_SYSTEM_COMMAND: i32 = 3;
 
 const SYSTEM_DIRECTORIES: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
@@ -366,15 +369,19 @@ impl MachineMethods for MachineControllerImpl {
 
             let every_file = FilesOfGit::NoRepository;
             let sources = files_of(ports, repository, &store, Source::Directory, &every_file)?;
+            let inner = &sources.inner_repositories;
             let files: Vec<InstalledFile> =
                 sources.files.into_iter().map(|(_, file)| file).collect();
 
             for file in files.iter().filter(|file| is_described(file)) {
-                texts.push(aligned(&lines_of_file(ports, repository, &store, file)?));
+                let lines = lines_of_file(ports, repository, &store, inner, file)?;
+                texts.push(aligned(&lines));
             }
 
             for resource in store.resources_called(&kind, name) {
-                texts.push(text_of_resource(ports, repository, &files, resource)?);
+                texts.push(text_of_resource(
+                    ports, repository, &files, inner, resource,
+                )?);
             }
 
             known.extend(store.names_of(&kind).into_iter().map(String::from));
@@ -1756,10 +1763,20 @@ fn inner_repository(path: &str) -> Option<&str> {
     Some(&path[..end])
 }
 
+fn repository_around<'a>(
+    inner_repositories: &'a BTreeSet<String>,
+    path: &str,
+) -> Option<&'a String> {
+    inner_repositories
+        .iter()
+        .find(|inner| path.starts_with(&format!("{inner}/")))
+}
+
 fn text_of_resource(
     ports: &MachinePorts,
     repository: &Repository,
     files: &[InstalledFile],
+    inner_repositories: &BTreeSet<String>,
     resource: DescribedResource,
 ) -> Result<String, ControllerError> {
     let mut lines = resource.lines;
@@ -1792,14 +1809,14 @@ fn text_of_resource(
             [
                 file.source.clone(),
                 format!("~/{}", file.path),
-                state_of(ports, &git, file),
+                state_of(ports, &git, inner_repositories, file),
             ]
         })
         .collect();
     let states: Vec<&str> = rows
         .iter()
         .map(|[_, _, state]| state.as_str())
-        .filter(|state| *state != IGNORED_BY_GIT)
+        .filter(|state| ![IGNORED_BY_GIT, IN_ANOTHER_REPOSITORY].contains(state))
         .collect();
     let outdated = states.iter().filter(|state| **state != UP_TO_DATE).count();
     let state = match (outdated, states.len()) {
@@ -1834,13 +1851,20 @@ fn table_of(rows: &[[String; 3]]) -> String {
     lines.join("\n")
 }
 
-fn state_of(ports: &MachinePorts, git: &FilesOfGit, file: &InstalledFile) -> String {
+fn state_of(
+    ports: &MachinePorts,
+    git: &FilesOfGit,
+    inner_repositories: &BTreeSet<String>,
+    file: &InstalledFile,
+) -> String {
     let is_left_out = file
         .source
         .split_once('/')
         .is_some_and(|(_, path)| git.leaves_out(path));
+    let other_repository = repository_around(inner_repositories, &file.source);
 
     let state = match read_home_file(ports, &file.path) {
+        _ if is_left_out && other_repository.is_some() => IN_ANOTHER_REPOSITORY,
         _ if is_left_out => IGNORED_BY_GIT,
         Err(error) => return with_every_cause(&error),
         Ok(None) => "not installed, run vib sync",
@@ -1858,12 +1882,13 @@ fn lines_of_file(
     ports: &MachinePorts,
     repository: &Repository,
     store: &Store,
+    inner_repositories: &BTreeSet<String>,
     file: &InstalledFile,
 ) -> Result<Vec<(&'static str, String)>, ControllerError> {
     let parts: Vec<&str> = file.source.splitn(4, '/').collect();
     let (set, name) = (parts[2], parts[3]);
     let git = FilesOfGit::in_the_directory(ports, repository)?;
-    let state = state_of(ports, &git, file);
+    let state = state_of(ports, &git, inner_repositories, file);
     let description = store.description_of(set, name);
 
     let mut lines = vec![
@@ -2257,37 +2282,27 @@ fn files_below(files: &BTreeMap<String, CommittedFile>, directory: &str) -> Vec<
 struct FoundFiles {
     files: Vec<(String, InstalledFile)>,
     infos: Vec<String>,
+    inner_repositories: BTreeSet<String>,
     mistakes: Vec<String>,
 }
 
 fn infos_about(
     left_out: &BTreeSet<String>,
+    inner_repositories: &BTreeSet<String>,
     directory: &str,
     target: &str,
     rest: &str,
 ) -> BTreeSet<String> {
-    let paths: Vec<String> = left_out.iter().map(|path| format!("/{path}")).collect();
-    let inner_repositories: BTreeSet<&str> = paths
-        .iter()
-        .filter_map(|path| inner_repository(path))
-        .collect();
     let info_about = |path: &String| {
-        let inner = inner_repositories
-            .iter()
-            .find(|inner| path.starts_with(&format!("{inner}/")));
+        let source = format!("{directory}/{path}");
 
-        match inner {
-            Some(inner) => {
-                format!("info: {directory}{inner} is another git repository, so vib {rest}")
-            }
-            None => format!(
-                "info: git ignores {directory}{path}, so vib does not install ~/{target}{}",
-                path.trim_start_matches('/')
-            ),
+        match repository_around(inner_repositories, &source) {
+            Some(inner) => format!("info: {inner} is another git repository, so vib {rest}"),
+            None => format!("info: git ignores {source}, so vib does not install ~/{target}{path}"),
         }
     };
 
-    paths.iter().map(info_about).collect()
+    left_out.iter().map(info_about).collect()
 }
 
 fn files_of(
@@ -2329,6 +2344,7 @@ fn files_of(
     let mut found = FoundFiles {
         files: Vec::new(),
         infos: Vec::new(),
+        inner_repositories: BTreeSet::new(),
         mistakes: Vec::new(),
     };
     let rest_of_an_inner_repository = if is_shared {
@@ -2373,9 +2389,15 @@ fn files_of(
                 .into_iter()
                 .map(|file| (document.path.clone(), file)),
         );
+        let directory = format!("{namespace}/{directory}");
+        let inner = left_out.iter().filter_map(|path| {
+            inner_repository(&format!("{directory}/{path}")).map(str::to_string)
+        });
+        found.inner_repositories.extend(inner);
         found.infos.extend(infos_about(
             &left_out,
-            &format!("{namespace}/{directory}"),
+            &found.inner_repositories,
+            &directory,
             target,
             &rest_of_an_inner_repository,
         ));
