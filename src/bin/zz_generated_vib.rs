@@ -577,6 +577,20 @@ fn run(command: &str, arguments: &[String], force: bool, format: &str) -> anyhow
 fn run_apply(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let config = vib::config::VibApplyConfig::load(arguments)?;
 
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
+        run.clone(),
+    ));
+
+    let screen = tool::screen::Screen::new(None);
+    let config = match tool::changes::repair_a_stopped_run(state.as_ref(), &screen)? {
+        true => vib::config::VibApplyConfig::load(arguments)?,
+        false => config,
+    };
+
     let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
         "secrets_betterleaks" => Arc::new(
             vib::adapter::secrets_betterleaks::new(
@@ -602,15 +616,6 @@ fn run_apply(arguments: &[String], force: bool) -> anyhow::Result<i32> {
             secrets: secrets.clone(),
         }));
 
-    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
-        "stateDir",
-        &config.state_dir,
-    )?));
-    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
-        run.clone(),
-    ));
-
-    let screen = tool::screen::Screen::new(None);
     let refusal = vib::adapter::file_of_the_user::refusal_of_the_standard_input(false, !force);
     let input = vib::types::new_resources::NewResources {
         default_namespace: config.default_namespace.clone(),
@@ -645,6 +650,13 @@ fn run_apply(arguments: &[String], force: bool) -> anyhow::Result<i32> {
 fn run_describe(arguments: &[String]) -> anyhow::Result<i32> {
     let config = vib::config::VibDescribeConfig::load(arguments)?;
 
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(run));
+
+    let screen = tool::screen::Screen::new(None);
     let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
         "secrets_betterleaks" => Arc::new(
             vib::adapter::secrets_betterleaks::new(
@@ -670,13 +682,6 @@ fn run_describe(arguments: &[String]) -> anyhow::Result<i32> {
             secrets: secrets.clone(),
         }));
 
-    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
-        "stateDir",
-        &config.state_dir,
-    )?));
-    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(run));
-
-    let screen = tool::screen::Screen::new(None);
     let input = vib::types::described_name::DescribedName {
         default_namespace: config.default_namespace.clone(),
         name: config.name.clone(),
@@ -700,6 +705,15 @@ fn run_describe(arguments: &[String]) -> anyhow::Result<i32> {
 fn run_diff(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let config = vib::config::VibDiffConfig::load(arguments)?;
 
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
+        run.clone(),
+    ));
+
+    let screen = tool::screen::Screen::new(None);
     let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
         "secrets_betterleaks" => Arc::new(
             vib::adapter::secrets_betterleaks::new(
@@ -725,15 +739,6 @@ fn run_diff(arguments: &[String], force: bool) -> anyhow::Result<i32> {
             secrets: secrets.clone(),
         }));
 
-    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
-        "stateDir",
-        &config.state_dir,
-    )?));
-    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
-        run.clone(),
-    ));
-
-    let screen = tool::screen::Screen::new(None);
     let input = vib::types::machine_config::MachineConfig {
         default_namespace: config.default_namespace.clone(),
         force,
@@ -765,6 +770,13 @@ fn run_diff(arguments: &[String], force: bool) -> anyhow::Result<i32> {
 fn run_edit(arguments: &[String]) -> anyhow::Result<i32> {
     let config = vib::config::VibEditConfig::load(arguments)?;
 
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(run));
+
+    let screen = tool::screen::Screen::new(None);
     let resource_settings = ResourceSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
         shell_program: config.shell_program.clone().into(),
@@ -774,13 +786,6 @@ fn run_edit(arguments: &[String]) -> anyhow::Result<i32> {
             reads: Arc::new(ResourceReadsSystem::new(resource_settings)),
         }));
 
-    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
-        "stateDir",
-        &config.state_dir,
-    )?));
-    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(run));
-
-    let screen = tool::screen::Screen::new(None);
     let input = vib::types::edited_resource::EditedResource {
         default_namespace: config.default_namespace.clone(),
         file: config.file.clone(),
@@ -805,6 +810,13 @@ fn run_edit(arguments: &[String]) -> anyhow::Result<i32> {
 fn run_get(arguments: &[String], force: bool, format: &str) -> anyhow::Result<i32> {
     let config = vib::config::VibGetConfig::load(arguments)?;
 
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(run));
+
+    let screen = tool::screen::Screen::new(None);
     let resource_settings = ResourceSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
         shell_program: config.shell_program.clone().into(),
@@ -814,13 +826,6 @@ fn run_get(arguments: &[String], force: bool, format: &str) -> anyhow::Result<i3
             reads: Arc::new(ResourceReadsSystem::new(resource_settings)),
         }));
 
-    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
-        "stateDir",
-        &config.state_dir,
-    )?));
-    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(run));
-
-    let screen = tool::screen::Screen::new(None);
     let input = vib::types::query::Query {
         all_namespaces: config.all_namespaces,
         default_namespace: config.default_namespace.clone(),
@@ -882,6 +887,13 @@ fn run_get(arguments: &[String], force: bool, format: &str) -> anyhow::Result<i3
 fn run_grep(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let config = vib::config::VibGrepConfig::load(arguments)?;
 
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(run));
+
+    let screen = tool::screen::Screen::new(None);
     let resource_settings = ResourceSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
         shell_program: config.shell_program.clone().into(),
@@ -891,13 +903,6 @@ fn run_grep(arguments: &[String], force: bool) -> anyhow::Result<i32> {
             reads: Arc::new(ResourceReadsSystem::new(resource_settings)),
         }));
 
-    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
-        "stateDir",
-        &config.state_dir,
-    )?));
-    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(run));
-
-    let screen = tool::screen::Screen::new(None);
     let input = vib::types::search::Search {
         default_namespace: config.default_namespace.clone(),
         force,
@@ -922,6 +927,13 @@ fn run_grep(arguments: &[String], force: bool) -> anyhow::Result<i32> {
 fn run_render(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let config = vib::config::VibRenderConfig::load(arguments)?;
 
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(run));
+
+    let screen = tool::screen::Screen::new(None);
     let resource_settings = ResourceSettings {
         data_dir: directory("dataDir", &config.data_dir)?,
         shell_program: config.shell_program.clone().into(),
@@ -931,13 +943,6 @@ fn run_render(arguments: &[String], force: bool) -> anyhow::Result<i32> {
             reads: Arc::new(ResourceReadsSystem::new(resource_settings)),
         }));
 
-    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
-        "stateDir",
-        &config.state_dir,
-    )?));
-    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(run));
-
-    let screen = tool::screen::Screen::new(None);
     let input = vib::types::selection::Selection {
         default_namespace: config.default_namespace.clone(),
         force,
@@ -962,6 +967,20 @@ fn run_render(arguments: &[String], force: bool) -> anyhow::Result<i32> {
 
 fn run_restore(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let config = vib::config::VibRestoreConfig::load(arguments)?;
+
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
+        run.clone(),
+    ));
+
+    let screen = tool::screen::Screen::new(None);
+    let config = match tool::changes::repair_a_stopped_run(state.as_ref(), &screen)? {
+        true => vib::config::VibRestoreConfig::load(arguments)?,
+        false => config,
+    };
 
     let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
         "secrets_betterleaks" => Arc::new(
@@ -988,15 +1007,6 @@ fn run_restore(arguments: &[String], force: bool) -> anyhow::Result<i32> {
             secrets: secrets.clone(),
         }));
 
-    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
-        "stateDir",
-        &config.state_dir,
-    )?));
-    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
-        run.clone(),
-    ));
-
-    let screen = tool::screen::Screen::new(None);
     let input = vib::types::restored_commit::RestoredCommit {
         commit: config.commit.clone(),
         default_namespace: config.default_namespace.clone(),
@@ -1030,6 +1040,20 @@ fn run_restore(arguments: &[String], force: bool) -> anyhow::Result<i32> {
 fn run_setup(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let config = vib::config::VibSetupConfig::load(arguments)?;
 
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
+        run.clone(),
+    ));
+
+    let screen = tool::screen::Screen::new(None);
+    let config = match tool::changes::repair_a_stopped_run(state.as_ref(), &screen)? {
+        true => vib::config::VibSetupConfig::load(arguments)?,
+        false => config,
+    };
+
     let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
         "secrets_betterleaks" => Arc::new(
             vib::adapter::secrets_betterleaks::new(
@@ -1055,15 +1079,6 @@ fn run_setup(arguments: &[String], force: bool) -> anyhow::Result<i32> {
             secrets: secrets.clone(),
         }));
 
-    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
-        "stateDir",
-        &config.state_dir,
-    )?));
-    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
-        run.clone(),
-    ));
-
-    let screen = tool::screen::Screen::new(None);
     let input = vib::types::choices::Choices {
         default_namespace: config.default_namespace.clone(),
         force,
@@ -1098,6 +1113,20 @@ fn run_setup(arguments: &[String], force: bool) -> anyhow::Result<i32> {
 fn run_sync(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let config = vib::config::VibSyncConfig::load(arguments)?;
 
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
+        run.clone(),
+    ));
+
+    let screen = tool::screen::Screen::new(None);
+    let config = match tool::changes::repair_a_stopped_run(state.as_ref(), &screen)? {
+        true => vib::config::VibSyncConfig::load(arguments)?,
+        false => config,
+    };
+
     let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
         "secrets_betterleaks" => Arc::new(
             vib::adapter::secrets_betterleaks::new(
@@ -1123,15 +1152,6 @@ fn run_sync(arguments: &[String], force: bool) -> anyhow::Result<i32> {
             secrets: secrets.clone(),
         }));
 
-    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
-        "stateDir",
-        &config.state_dir,
-    )?));
-    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
-        run.clone(),
-    ));
-
-    let screen = tool::screen::Screen::new(None);
     let input = vib::types::machine_config::MachineConfig {
         default_namespace: config.default_namespace.clone(),
         force,
@@ -1163,6 +1183,20 @@ fn run_sync(arguments: &[String], force: bool) -> anyhow::Result<i32> {
 fn run_uninstall(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let config = vib::config::VibUninstallConfig::load(arguments)?;
 
+    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
+        "stateDir",
+        &config.state_dir,
+    )?));
+    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
+        run.clone(),
+    ));
+
+    let screen = tool::screen::Screen::new(None);
+    let config = match tool::changes::repair_a_stopped_run(state.as_ref(), &screen)? {
+        true => vib::config::VibUninstallConfig::load(arguments)?,
+        false => config,
+    };
+
     let secrets: Arc<dyn Secrets + Send + Sync> = match config.secrets.as_str() {
         "secrets_betterleaks" => Arc::new(
             vib::adapter::secrets_betterleaks::new(
@@ -1188,15 +1222,6 @@ fn run_uninstall(arguments: &[String], force: bool) -> anyhow::Result<i32> {
             secrets: secrets.clone(),
         }));
 
-    let run = Arc::new(vib::adapter::run_system::RunSystem::new(directory(
-        "stateDir",
-        &config.state_dir,
-    )?));
-    let state = Arc::new(vib::controller::changes_run::StateControllerImpl::new(
-        run.clone(),
-    ));
-
-    let screen = tool::screen::Screen::new(None);
     let input = vib::types::installation::Installation {
         default_namespace: config.default_namespace.clone(),
         force,

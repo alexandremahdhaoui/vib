@@ -9109,7 +9109,7 @@ uninstall_changes_nothing_after_a_no:
   stdin: "n\n"
   expect:
     exit: 1
-    stdout: "info: your repositories in ~/.local/share/vib stay\nchange {homeDir}/.bashrc\n  - # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  - if [ -r \"$HOME/.local/state/vib/shell.sh\" ]; then\n  -   . \"$HOME/.local/state/vib/shell.sh\"\n  - fi\n  - # <<< vib <<<\nremove unused {homeDir}/.local/state/vib/shell/private.sh\n  - # Managed by vib. Source: private/resources\n  - alias gs='git status'\nremove unused {homeDir}/.local/state/vib/shell/team.sh\n  - # Managed by vib. Source: team/resources\n  - function hello() {\n  - echo hello\n  - }\nremove unused {homeDir}/.local/state/vib/shell.sh\n  - # Managed by vib. Source: ~/.config/vib/config.yaml\n  - {\n  -   if [ -r \"$HOME/.local/state/vib/shell/private.sh\" ]; then\n  -     . \"$HOME/.local/state/vib/shell/private.sh\"\n  -   fi\n  -   if [ -r \"$HOME/.local/state/vib/shell/team.sh\" ]; then\n  -     . \"$HOME/.local/state/vib/shell/team.sh\"\n  -   fi\n  - }\nremove {homeDir}/.config/vib/config.yaml\n  - defaultNamespace: private\n  - insecureSkipSignatureVerify: true\n  - repositories:\n  -   - namespace: private\n  -     profile: laptop\n  -   - namespace: team\n  -     profile: linux\nremove {homeDir}/.config/vib/allowed_signers\n  - you@example.com key\nremove {homeDir}/.local/bin/vib\n  - program\n6 files will be removed\nPerform these changes? [y/N] "
+    stdout: "info: your repositories in ~/.local/share/vib stay\nchange {homeDir}/.bashrc\n  - # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  - if [ -r \"$HOME/.local/state/vib/shell.sh\" ]; then\n  -   . \"$HOME/.local/state/vib/shell.sh\"\n  - fi\n  - # <<< vib <<<\nremove unused {homeDir}/.local/state/vib/shell/private.sh\n  - # Managed by vib. Source: private/resources\n  - alias gs='git status'\nremove unused {homeDir}/.local/state/vib/shell/team.sh\n  - # Managed by vib. Source: team/resources\n  - function hello() {\n  - echo hello\n  - }\nremove unused {homeDir}/.local/state/vib/shell.sh\n  - # Managed by vib. Source: ~/.config/vib/config.yaml\n  - {\n  -   if [ -r \"$HOME/.local/state/vib/shell/private.sh\" ]; then\n  -     . \"$HOME/.local/state/vib/shell/private.sh\"\n  -   fi\n  -   if [ -r \"$HOME/.local/state/vib/shell/team.sh\" ]; then\n  -     . \"$HOME/.local/state/vib/shell/team.sh\"\n  -   fi\n  - }\nremove {homeDir}/.config/vib/allowed_signers\n  - you@example.com key\nremove {homeDir}/.local/bin/vib\n  - program\nremove {homeDir}/.config/vib/config.yaml\n  - defaultNamespace: private\n  - insecureSkipSignatureVerify: true\n  - repositories:\n  -   - namespace: private\n  -     profile: laptop\n  -   - namespace: team\n  -     profile: linux\n6 files will be removed\nPerform these changes? [y/N] "
     stderr: |
       vib: Canceled, none of these changes were made
 uninstall_removes_everything_except_the_repositories:
@@ -9118,7 +9118,7 @@ uninstall_removes_everything_except_the_repositories:
     - uninstall
     - --force
   expect:
-    stdout: "info: your repositories in ~/.local/share/vib stay\nchange {homeDir}/.bashrc\n  - # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  - if [ -r \"$HOME/.local/state/vib/shell.sh\" ]; then\n  -   . \"$HOME/.local/state/vib/shell.sh\"\n  - fi\n  - # <<< vib <<<\nremove unused {homeDir}/.local/state/vib/shell/private.sh\n  - # Managed by vib. Source: private/resources\n  - alias gs='git status'\nremove unused {homeDir}/.local/state/vib/shell/team.sh\n  - # Managed by vib. Source: team/resources\n  - function hello() {\n  - echo hello\n  - }\nremove unused {homeDir}/.local/state/vib/shell.sh\n  - # Managed by vib. Source: ~/.config/vib/config.yaml\n  - {\n  -   if [ -r \"$HOME/.local/state/vib/shell/private.sh\" ]; then\n  -     . \"$HOME/.local/state/vib/shell/private.sh\"\n  -   fi\n  -   if [ -r \"$HOME/.local/state/vib/shell/team.sh\" ]; then\n  -     . \"$HOME/.local/state/vib/shell/team.sh\"\n  -   fi\n  - }\nremove {homeDir}/.config/vib/config.yaml\n  - defaultNamespace: private\n  - insecureSkipSignatureVerify: true\n  - repositories:\n  -   - namespace: private\n  -     profile: laptop\n  -   - namespace: team\n  -     profile: linux\nremove {homeDir}/.config/vib/allowed_signers\n  - you@example.com key\nremove {homeDir}/.local/bin/vib\n  - program\n6 files will be removed\nDone\n"
+    stdout: "info: your repositories in ~/.local/share/vib stay\nchange {homeDir}/.bashrc\n  - # >>> vib >>> managed by vib, run \"vib setup\" to change this block\n  - if [ -r \"$HOME/.local/state/vib/shell.sh\" ]; then\n  -   . \"$HOME/.local/state/vib/shell.sh\"\n  - fi\n  - # <<< vib <<<\nremove unused {homeDir}/.local/state/vib/shell/private.sh\n  - # Managed by vib. Source: private/resources\n  - alias gs='git status'\nremove unused {homeDir}/.local/state/vib/shell/team.sh\n  - # Managed by vib. Source: team/resources\n  - function hello() {\n  - echo hello\n  - }\nremove unused {homeDir}/.local/state/vib/shell.sh\n  - # Managed by vib. Source: ~/.config/vib/config.yaml\n  - {\n  -   if [ -r \"$HOME/.local/state/vib/shell/private.sh\" ]; then\n  -     . \"$HOME/.local/state/vib/shell/private.sh\"\n  -   fi\n  -   if [ -r \"$HOME/.local/state/vib/shell/team.sh\" ]; then\n  -     . \"$HOME/.local/state/vib/shell/team.sh\"\n  -   fi\n  - }\nremove {homeDir}/.config/vib/allowed_signers\n  - you@example.com key\nremove {homeDir}/.local/bin/vib\n  - program\nremove {homeDir}/.config/vib/config.yaml\n  - defaultNamespace: private\n  - insecureSkipSignatureVerify: true\n  - repositories:\n  -   - namespace: private\n  -     profile: laptop\n  -   - namespace: team\n  -     profile: linux\n6 files will be removed\nDone\n"
     files:
       homeDir/.bashrc: "PS1='$ '\n"
       homeDir/.config/vib/allowed_signers: null
@@ -9163,12 +9163,12 @@ uninstall_accepts_the_namespace_of_the_only_repository_and_never_starts_git:
   expect:
     stdout: |
       info: your repositories in ~/.local/share/vib stay
+      remove {homeDir}/.local/bin/vib
+        - program
       remove {homeDir}/.config/vib/config.yaml
         - repositories:
         -   - namespace: team
         -     profile: linux
-      remove {homeDir}/.local/bin/vib
-        - program
       2 files will be removed
       Done
     files:

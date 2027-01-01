@@ -552,7 +552,7 @@ impl MachineMethods for MachineControllerImpl {
                 .collect(),
         });
 
-        for path in [CONFIG_FILE, ALLOWED_SIGNERS, PROGRAM] {
+        for path in [ALLOWED_SIGNERS, PROGRAM, CONFIG_FILE] {
             match read_home_file(ports, path)? {
                 Some(known) => changes.remove_file_in_home_dir(RemoveFile {
                     path: path.to_string(),

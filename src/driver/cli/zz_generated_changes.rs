@@ -20,7 +20,7 @@ use super::zz_generated_screen::{DriverError, Screen};
 use crate::controller::changes::{
     ChangesController, ChangesError, CheckedChanges, StateController,
 };
-use crate::types::run::{RunReport, ShownChange};
+use crate::types::run::ShownChange;
 
 pub struct ChangesDriver<Input: Send + Sync + 'static> {
     controller: Arc<dyn ChangesController<Input>>,
@@ -42,8 +42,7 @@ impl<Input: Send + Sync + 'static> ChangesDriver<Input> {
     }
 
     pub fn perform(&self, input: &Input, force: bool) -> Result<(), DriverError> {
-        let recovered = self.state.recover().map_err(|error| self.explain(error))?;
-        self.report("The last command stopped before its end.", &recovered);
+        repair_a_stopped_run(self.state.as_ref(), &self.screen)?;
 
         let checked = self.show(input)?;
         let count = number_of_changes(checked.as_ref());
@@ -59,9 +58,9 @@ impl<Input: Send + Sync + 'static> ChangesDriver<Input> {
 
         let done = checked.perform().map_err(|error| {
             self.screen.warn(warn());
-            self.explain(error)
+            explain(&self.screen, error)
         })?;
-        self.keep(&done.kept);
+        keep(&self.screen, &done.kept);
         self.screen
             .print(if count == 0 { "Nothing to do" } else { "Done" })?;
         self.fail(&failures)
@@ -91,7 +90,7 @@ impl<Input: Send + Sync + 'static> ChangesDriver<Input> {
         let checked = self
             .controller
             .check(input)
-            .map_err(|error| self.explain(error))?;
+            .map_err(|error| explain(&self.screen, error))?;
 
         let changes = checked.show();
 
@@ -112,28 +111,36 @@ impl<Input: Send + Sync + 'static> ChangesDriver<Input> {
 
         Ok(checked)
     }
+}
 
-    fn report(&self, start: &str, report: &RunReport) {
-        if report.taken_back + report.finished > 0 {
-            self.screen.warn(Some(format!(
-                "{start} Undone changes: {}. Completed changes: {}.",
-                report.taken_back, report.finished
-            )));
-        }
+pub fn repair_a_stopped_run(
+    state: &dyn StateController,
+    screen: &Screen,
+) -> Result<bool, DriverError> {
+    let report = state.recover().map_err(|error| explain(screen, error))?;
+    let is_repaired = report.taken_back + report.finished > 0;
 
-        self.keep(&report.kept);
+    if is_repaired {
+        screen.warn(Some(format!(
+            "The last command stopped before its end. Undone changes: {}. Completed changes: {}.",
+            report.taken_back, report.finished
+        )));
     }
 
-    fn keep(&self, files: &[String]) {
-        for file in files {
-            self.screen.warn(Some(format!("Kept: {file}")));
-        }
-    }
+    keep(screen, &report.kept);
 
-    fn explain(&self, error: ChangesError) -> DriverError {
-        self.keep(&error.kept);
-        self.screen.error(None, &error)
+    Ok(is_repaired)
+}
+
+fn keep(screen: &Screen, files: &[String]) {
+    for file in files {
+        screen.warn(Some(format!("Kept: {file}")));
     }
+}
+
+fn explain(screen: &Screen, error: ChangesError) -> DriverError {
+    keep(screen, &error.kept);
+    screen.error(None, &error)
 }
 
 fn number_of_changes(checked: &dyn CheckedChanges) -> usize {
