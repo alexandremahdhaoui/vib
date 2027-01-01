@@ -38,8 +38,8 @@ use crate::types::run::{
     BuiltCommit, CommitContent, CommittedFile, Fetched, FileContent, GitBuildCommit, GitBuildMerge,
     GitClone, GitFetch, GitMoveBranch, GitPush, GitReadBranch, GitReadSkippedFiles,
     GitVerifyCommit, NamedFile, ReadFile, ReadFiles, ReadProgramOutput, ReadTypedDocuments,
-    RemoveFile, RemoveOtherManagedFiles, UnsignedCommit, Variable, Verified, WriteCronTable,
-    WriteFile, WriteManagedFile,
+    RemoveFile, RemoveOtherManagedFiles, RunProgram, UnsignedCommit, Variable, Verified,
+    WriteCronTable, WriteFile, WriteManagedFile,
 };
 use crate::types::script_set::ScriptSet;
 use crate::types::searched_commits::SearchedCommits;
@@ -52,7 +52,7 @@ use crate::util::bash_mistakes::{
     mistakes_printed_by, ADVICE_FOR_EXTGLOB, FIRST_MISTAKE_OF_ALL_CODES_TOGETHER,
     FIRST_MISTAKE_OF_EACH_CODE, WITHOUT_EXTGLOB, WITH_EXTGLOB,
 };
-use crate::util::cloned_directory::{do_overlap, ClonedDirectory};
+use crate::util::cloned_directory::{do_overlap, ClonedDirectory, ClonedKind};
 use crate::util::config_text::{
     entries_in, mistakes_in_config, with_entry, with_skipped_signatures, Entry,
 };
@@ -76,7 +76,7 @@ const CHECKED_OUT: &str = "HEAD";
 pub(super) const CONFIG_FILE: &str = ".config/vib/config.yaml";
 
 const KINDS_OF_DESCRIBE: &str =
-    "cronjob, docset, expressionset, fileset, profile, repository, resolver or scriptset";
+    "cronjob, docset, expressionset, fileset, profile, repository, resolver, scriptset or workspace";
 
 const PRINT_MISSING_PATHS: &str = r#"for path; do
   [ -e "$HOME/$path" ] || [ -L "$HOME/$path" ] || printf '%s\n' "$path"
@@ -274,14 +274,14 @@ impl MachineMethods for MachineControllerImpl {
                 }
                 ("expressionset" | "resolver", _) => may_change_shell_code = true,
                 (_, Some(directory)) => directories.push(format!("{namespace}/{directory}/")),
-                ("repository", _) if !is_used(name) => {
+                (kind @ ("repository" | "workspace"), _) if !is_used(name) => {
                     changes.announce(format!(
-                        "info: the profile {} does not use {name}, so vib does not clone this repository",
+                        "info: the profile {} does not use {name}, so vib does not clone this {kind}",
                         repository.profile
                     ));
                 }
-                ("repository", _) => {
-                    changes.announce(format!("info: run vib sync to clone the repository {name}"));
+                (kind @ ("repository" | "workspace"), _) => {
+                    changes.announce(format!("info: run vib sync to clone the {kind} {name}"));
                 }
                 ("cronjob", _) if is_used(name) => {
                     changes.announce(format!("info: run vib sync to install the cron job {name}"));
@@ -556,8 +556,20 @@ impl MachineMethods for MachineControllerImpl {
 
         install(ports, &selected, &parts, &left_out, changes)?;
 
-        for clone in missing_clones(ports, &selected, &parts)? {
-            clone_if_the_server_answers(ports, clone, changes)?;
+        let (workspaces, repositories): (Vec<&ClonedDirectory>, Vec<&ClonedDirectory>) =
+            missing_clones(ports, &selected, &parts)?
+                .into_iter()
+                .filter(|clone| is_ready_to_clone(ports, clone, changes))
+                .partition(|clone| clone.kind == ClonedKind::Workspace);
+
+        for clone in repositories {
+            let (title, address) = (clone.title(), &clone.address);
+
+            changes.announce(format!("info: clone {title} from {address}"));
+            changes.git_clone_in_home_dir(GitClone {
+                address: address.clone(),
+                path: clone.path.clone(),
+            });
         }
 
         for part in &parts {
@@ -566,7 +578,7 @@ impl MachineMethods for MachineControllerImpl {
             }
         }
 
-        Ok(())
+        start_forge_for_each(ports, &workspaces, changes)
     }
 
     fn uninstall(
@@ -1691,54 +1703,88 @@ fn announce_missing_clones(
     parts: &[Part],
     changes: &mut MachineChanges,
 ) -> Result<(), ControllerError> {
-    for ClonedDirectory { name, .. } in missing_clones(ports, selected, parts)? {
-        changes.announce(format!(
-            "info: the repository \"{name}\" is not cloned yet, run vib sync"
-        ));
+    for clone in missing_clones(ports, selected, parts)? {
+        let title = clone.title();
+
+        changes.announce(format!("info: {title} is not cloned yet, run vib sync"));
     }
 
     Ok(())
 }
 
-fn clone_if_the_server_answers(
+fn is_ready_to_clone(
     ports: &MachinePorts,
     clone: &ClonedDirectory,
     changes: &mut MachineChanges,
-) -> Result<(), ControllerError> {
-    let ClonedDirectory {
-        name,
-        address,
-        path,
-        ..
-    } = clone;
-    let output = ports.reads.read_output_of_git_program(ReadProgramOutput {
-        arguments: ["ls-remote", "--quiet", "--", address, "HEAD"]
-            .map(String::from)
-            .to_vec(),
+) -> bool {
+    let request = |words: &[&str]| ReadProgramOutput {
+        arguments: words.iter().copied().map(String::from).collect(),
         environment: Vec::new(),
-    })?;
+    };
+    let found_forge = match clone.kind {
+        ClonedKind::Repository => Ok(()),
+        ClonedKind::Workspace => ports
+            .reads
+            .read_output_of_forge_program(request(&["version"]))
+            .map(drop),
+    };
+    let answer = found_forge.and_then(|()| {
+        let question = ["ls-remote", "--quiet", "--", &clone.address, "HEAD"];
 
-    if output.exit_code == 0 {
-        changes.announce(format!(
-            "info: clone the repository \"{name}\" from {address}"
-        ));
-        changes.git_clone_in_home_dir(GitClone {
-            address: address.clone(),
-            path: path.clone(),
-        });
+        ports.reads.read_output_of_git_program(request(&question))
+    });
+    let reason = match answer {
+        Ok(output) if output.exit_code == 0 => return true,
+        Ok(output) => in_one_line(&String::from_utf8_lossy(&output.stderr)),
+        Err(error) => mistakes_in_one_line(&error),
+    };
+    let title = clone.title();
 
+    changes.announce(format!("error: cannot clone {title}: {reason}"));
+    changes.announce(format!(
+        "error: {title} will not be cloned, run vib sync again later"
+    ));
+    changes.fail_after(format!("{title} was not cloned"));
+
+    false
+}
+
+fn start_forge_for_each(
+    ports: &MachinePorts,
+    workspaces: &[&ClonedDirectory],
+    changes: &mut MachineChanges,
+) -> Result<(), ControllerError> {
+    if workspaces.is_empty() {
         return Ok(());
     }
 
-    let reason = in_one_line(&String::from_utf8_lossy(&output.stderr));
+    let output = ports
+        .reads
+        .read_output_of_shell_program(ReadProgramOutput {
+            arguments: ["-c", "printf %s \"$HOME\""].map(String::from).to_vec(),
+            environment: Vec::new(),
+        })?;
+    let home = String::from_utf8_lossy(&output.stdout);
 
-    changes.announce(format!(
-        "error: cannot clone the repository \"{name}\": {reason}"
-    ));
-    changes.announce(format!(
-        "error: the repository \"{name}\" will not be cloned, run vib sync again when the server answers"
-    ));
-    changes.fail_after(format!("the repository \"{name}\" was not cloned"));
+    if output.exit_code != 0 || home.is_empty() {
+        return Err(ControllerError::broken_shell());
+    }
+
+    for ClonedDirectory { address, path, .. } in workspaces {
+        changes.announce(format!(
+            "info: if forge stops before its end, run this command again: forge clone {} ~/{}",
+            argument(address),
+            argument(path)
+        ));
+        changes.run_program_forge_program(RunProgram {
+            arguments: vec![
+                "clone".to_string(),
+                address.clone(),
+                format!("{home}/{path}"),
+            ],
+            environment: Vec::new(),
+        });
+    }
 
     Ok(())
 }
@@ -2689,7 +2735,8 @@ fn files_of(
             | Resource::ExpressionSet(_)
             | Resource::Profile(_)
             | Resource::Repository(_)
-            | Resource::Resolver(_) => continue,
+            | Resource::Resolver(_)
+            | Resource::Workspace(_) => continue,
         };
         let installed = installed.map_err(|mistake| {
             ControllerError::invalid_file(format!("{}: {mistake}", document.path))

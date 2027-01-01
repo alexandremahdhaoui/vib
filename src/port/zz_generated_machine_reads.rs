@@ -35,6 +35,10 @@ pub trait MachineReads: Send + Sync {
     fn read_cron_table_with_crontab_program(&self) -> Result<Vec<u8>, Cause>;
     fn read_file_in_home_dir(&self, request: ReadFile) -> Result<Option<FileContent>, Cause>;
     fn read_files_in_data_dir(&self, request: ReadFiles) -> Result<Option<Vec<NamedFile>>, Cause>;
+    fn read_output_of_forge_program(
+        &self,
+        request: ReadProgramOutput,
+    ) -> Result<ProgramOutput, Cause>;
     fn read_output_of_git_program(
         &self,
         request: ReadProgramOutput,

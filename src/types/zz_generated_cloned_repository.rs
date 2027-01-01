@@ -19,5 +19,5 @@ pub struct ClonedRepository {
     pub api_version: String,
     pub kind: String,
     pub metadata: super::metadata::Metadata,
-    pub spec: super::cloned_repository_spec::ClonedRepositorySpec,
+    pub spec: super::clone_spec::CloneSpec,
 }

@@ -25,4 +25,5 @@ pub enum Resource {
     Repository(super::cloned_repository::ClonedRepository),
     Resolver(super::resolver::Resolver),
     ScriptSet(super::script_set::ScriptSet),
+    Workspace(super::workspace::Workspace),
 }

@@ -47,6 +47,7 @@ and `profile`.
 | `repository` | Git repositories that vib clones when their directory is missing |
 | `resolver` | A template that turns a name and a value into shell code |
 | `scriptset` | Scripts that vib installs in `~/.local/bin` |
+| `workspace` | Forge workspaces that vib clones when their directory is missing |
 
 `vib get` prints a table by default. Use `--output` to get `json`, `yaml` or `name`
 instead. If you give exactly one name, `json` and `yaml` print a single object.
@@ -344,6 +345,28 @@ directory.
 - vib does not check the signatures of a cloned repository, because vib installs nothing
   from it.
 
+## Workspaces
+
+A forge workspace is a directory with several repositories that the build tool forge creates
+from one repository. A `Workspace` has the same keys as a `Repository`:
+
+```yaml
+apiVersion: vib.amahdha.com/v1alpha1
+kind: Workspace
+metadata:
+  name: team-tools
+spec:
+  address: git@github.com:you/team-tools-factory.git
+  path: workspaces/team-tools
+```
+
+If nothing exists at `path`, `vib sync` runs `forge clone` after all other changes. The rules
+of a cloned repository also apply to a workspace. On a machine without forge, `vib sync` makes
+all other changes and ends with exit code 1.
+
+forge can stop before its end, for example when the network fails. The directory then exists,
+so vib does not start forge again. Run the command that `vib sync` printed before the start.
+
 ## Uninstall
 
 `vib uninstall` shows a list and asks before it removes these files and entries:
@@ -355,8 +378,9 @@ directory.
 - the program `~/.local/bin/vib`
 - `~/.local/state/vib`, unless it contains a file that vib did not write
 
-Your repositories in `~/.local/share/vib` and the cloned repositories stay. `vib uninstall` makes no commit and uses no
-network. An open shell keeps its aliases until you close it.
+Your repositories in `~/.local/share/vib` stay. The cloned repositories and the workspaces
+stay too. `vib uninstall` makes no commit and uses no network. An open shell keeps its
+aliases until you close it.
 
 `vib uninstall` also removes a file that you had before vib, if the file had the same content
 as the file in your repository when vib installed it. The copy in your repository stays.

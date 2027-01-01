@@ -253,6 +253,18 @@ pub struct RemoveOtherManagedFilesChange {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunProgram {
+    pub arguments: Vec<String>,
+    pub environment: Vec<Variable>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunProgramChange {
+    pub program: PathBuf,
+    pub request: RunProgram,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WriteCronTable {
     pub table: Vec<u8>,
     pub known: Vec<u8>,
@@ -303,6 +315,7 @@ pub enum Change {
     GitPush(GitPushChange),
     RemoveFile(RemoveFileChange),
     RemoveOtherManagedFiles(RemoveOtherManagedFilesChange),
+    RunProgram(RunProgramChange),
     WriteCronTable(WriteCronTableChange),
     WriteFile(WriteFileChange),
     WriteManagedFile(WriteManagedFileChange),

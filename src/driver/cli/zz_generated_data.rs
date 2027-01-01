@@ -16,6 +16,15 @@
 
 use crate::types::formatting::Data;
 
+impl From<crate::types::clone_spec::CloneSpec> for Data {
+    fn from(value: crate::types::clone_spec::CloneSpec) -> Self {
+        Self::record([
+            ("address", value.address.into()),
+            ("path", value.path.into()),
+        ])
+    }
+}
+
 impl From<crate::types::cloned_repository::ClonedRepository> for Data {
     fn from(value: crate::types::cloned_repository::ClonedRepository) -> Self {
         Self::record([
@@ -23,15 +32,6 @@ impl From<crate::types::cloned_repository::ClonedRepository> for Data {
             ("kind", value.kind.into()),
             ("metadata", value.metadata.into()),
             ("spec", value.spec.into()),
-        ])
-    }
-}
-
-impl From<crate::types::cloned_repository_spec::ClonedRepositorySpec> for Data {
-    fn from(value: crate::types::cloned_repository_spec::ClonedRepositorySpec) -> Self {
-        Self::record([
-            ("address", value.address.into()),
-            ("path", value.path.into()),
         ])
     }
 }
@@ -191,6 +191,7 @@ impl From<crate::types::resource::Resource> for Data {
             crate::types::resource::Resource::Repository(chosen) => chosen.into(),
             crate::types::resource::Resource::Resolver(chosen) => chosen.into(),
             crate::types::resource::Resource::ScriptSet(chosen) => chosen.into(),
+            crate::types::resource::Resource::Workspace(chosen) => chosen.into(),
         }
     }
 }
@@ -233,6 +234,17 @@ impl From<crate::types::template::Template> for Data {
         Self::record([
             ("fmtArguments", value.fmt_arguments.into()),
             ("template", value.template.into()),
+        ])
+    }
+}
+
+impl From<crate::types::workspace::Workspace> for Data {
+    fn from(value: crate::types::workspace::Workspace) -> Self {
+        Self::record([
+            ("apiVersion", value.api_version.into()),
+            ("kind", value.kind.into()),
+            ("metadata", value.metadata.into()),
+            ("spec", value.spec.into()),
         ])
     }
 }

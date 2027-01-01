@@ -48,6 +48,7 @@ pub struct MachineReadsSystem {
     git_verify_commit_in_data_dir: Option<Kept<GitVerifyCommit, Verified>>,
     read_file_in_home_dir: Option<Kept<ReadFile, Option<FileContent>>>,
     read_files_in_data_dir: Option<Kept<ReadFiles, Option<Vec<NamedFile>>>>,
+    read_output_of_forge_program: Option<Kept<ReadProgramOutput, ProgramOutput>>,
     read_output_of_git_program: Option<Kept<ReadProgramOutput, ProgramOutput>>,
     read_output_of_shell_program: Option<Kept<ReadProgramOutput, ProgramOutput>>,
     read_typed_documents_in_data_dir:
@@ -66,6 +67,7 @@ impl MachineReadsSystem {
             git_verify_commit_in_data_dir: None,
             read_file_in_home_dir: None,
             read_files_in_data_dir: None,
+            read_output_of_forge_program: None,
             read_output_of_git_program: None,
             read_output_of_shell_program: None,
             read_typed_documents_in_data_dir: None,
@@ -82,6 +84,7 @@ impl MachineReadsSystem {
             git_verify_commit_in_data_dir: Some(Kept::default()),
             read_file_in_home_dir: Some(Kept::default()),
             read_files_in_data_dir: Some(Kept::default()),
+            read_output_of_forge_program: Some(Kept::default()),
             read_output_of_git_program: Some(Kept::default()),
             read_output_of_shell_program: Some(Kept::default()),
             read_typed_documents_in_data_dir: Some(Kept::default()),
@@ -195,6 +198,17 @@ impl MachineReads for MachineReadsSystem {
         read_or_reuse(self.read_files_in_data_dir.as_ref(), request, |request| {
             read_files::read(&self.settings.data_dir, request)
         })
+    }
+
+    fn read_output_of_forge_program(
+        &self,
+        request: ReadProgramOutput,
+    ) -> Result<ProgramOutput, Cause> {
+        read_or_reuse(
+            self.read_output_of_forge_program.as_ref(),
+            request,
+            |request| read_program_output::read(&self.settings.forge_program, request),
+        )
     }
 
     fn read_output_of_git_program(

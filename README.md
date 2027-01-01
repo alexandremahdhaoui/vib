@@ -69,7 +69,7 @@ examples/resources/git.yaml:35:    - gP: git push
 
 ## Getting started
 
-There are eight kinds of resources.
+There are nine kinds of resources.
 
 | Kind | Description |
 |---|---|
@@ -81,6 +81,7 @@ There are eight kinds of resources.
 | `Profile` | The sets for one type of machine |
 | `Repository` | A Git repository that vib clones into your home directory |
 | `Resolver` | A template that turns a name and a value into shell code |
+| `Workspace` | A workspace of the build tool forge that vib clones into your home directory |
 
 `NAME` is the name of the set.
 

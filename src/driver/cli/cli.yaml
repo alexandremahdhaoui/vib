@@ -55,6 +55,7 @@ parameters:
       repository     Git repositories that vib clones when their directory is missing
       resolver       A template that turns a name and a value into shell code
       scriptset      Scripts that vib installs in ~/.local/bin
+      workspace      Forge workspaces that vib clones when their directory is missing
   localOnly:
     type: boolean
     default: false

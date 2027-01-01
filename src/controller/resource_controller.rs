@@ -21,7 +21,8 @@ use regex::Regex;
 
 use crate::controller::{ControllerError, ResourceControllerImpl, ResourceMethods, ResourcePorts};
 use crate::port::failure::Cause;
-use crate::types::cloned_repository_spec::ClonedRepositorySpec;
+use crate::types::clone_spec::CloneSpec;
+use crate::types::cloned_repository::ClonedRepository;
 use crate::types::cron_job_spec::CronJobSpec;
 use crate::types::edited_resource::EditedResource;
 use crate::types::expression_set::ExpressionSet;
@@ -41,8 +42,9 @@ use crate::types::run::{
 use crate::types::search::Search;
 use crate::types::selection::Selection;
 use crate::types::text::Text;
+use crate::types::workspace::Workspace;
 use crate::util::bash_mistakes::turns_on_extglob;
-use crate::util::cloned_directory::ClonedDirectory;
+use crate::util::cloned_directory::{ClonedDirectory, ClonedKind};
 use crate::util::config_text::is_a_namespace;
 use crate::util::cron_table::CronEntry;
 use crate::util::installed_file::without_dots;
@@ -62,7 +64,7 @@ const BINARY_MATCH: &str = "binary file matches";
 const EVERY_KIND: &str = "all";
 
 const KINDS_OF_GET: &str =
-    "all, cronjob, docset, expressionset, fileset, profile, repository, resolver or scriptset";
+    "all, cronjob, docset, expressionset, fileset, profile, repository, resolver, scriptset or workspace";
 
 const KINDS_OF_RENDER: &str = "expressionset or profile";
 
@@ -269,7 +271,8 @@ impl ResourceMethods for ResourceControllerImpl {
                 return Err(ControllerError::missing_name(kind));
             }
             "expressionset" | "profile" => {}
-            "cronjob" | "docset" | "fileset" | "repository" | "resolver" | "scriptset" => {
+            "cronjob" | "docset" | "fileset" | "repository" | "resolver" | "scriptset"
+            | "workspace" => {
                 return Err(ControllerError::no_shell_code(readable(&kind)));
             }
             _ => {
@@ -422,6 +425,7 @@ fn in_namespace(mut resource: Resource, namespace: &str) -> Resource {
     let metadata = match &mut resource {
         Resource::CronJob(job) => &mut job.metadata,
         Resource::Repository(repository) => &mut repository.metadata,
+        Resource::Workspace(workspace) => &mut workspace.metadata,
         Resource::DocSet(set) => &mut set.metadata,
         Resource::ExpressionSet(set) => &mut set.metadata,
         Resource::FileSet(set) => &mut set.metadata,
@@ -1088,7 +1092,8 @@ fn sources_in<'a>(
                 | Resource::ExpressionSet(_)
                 | Resource::Profile(_)
                 | Resource::Repository(_)
-                | Resource::Resolver(_) => continue,
+                | Resource::Resolver(_)
+                | Resource::Workspace(_) => continue,
             };
             let directory = format!("{namespace}/{directory}");
             let files = ports.reads.read_files_in_data_dir(ReadFiles {
@@ -1204,6 +1209,7 @@ fn identity(resource: &Resource) -> (&'static str, &str) {
     match resource {
         Resource::CronJob(job) => ("cronjob", &job.metadata.name),
         Resource::Repository(repository) => ("repository", &repository.metadata.name),
+        Resource::Workspace(workspace) => ("workspace", &workspace.metadata.name),
         Resource::DocSet(set) => ("docset", &set.metadata.name),
         Resource::ExpressionSet(set) => ("expressionset", &set.metadata.name),
         Resource::FileSet(set) => ("fileset", &set.metadata.name),
@@ -1214,15 +1220,22 @@ fn identity(resource: &Resource) -> (&'static str, &str) {
 }
 
 pub(super) fn cloned_directory_of(document: &TypedDocument<Resource>) -> Option<ClonedDirectory> {
-    let Resource::Repository(repository) = &document.document else {
-        return None;
+    let (kind, name, spec) = match &document.document {
+        Resource::Repository(ClonedRepository { metadata, spec, .. }) => {
+            (ClonedKind::Repository, &metadata.name, spec)
+        }
+        Resource::Workspace(Workspace { metadata, spec, .. }) => {
+            (ClonedKind::Workspace, &metadata.name, spec)
+        }
+        _ => return None,
     };
 
     Some(ClonedDirectory {
-        name: repository.metadata.name.clone(),
+        kind,
+        name: name.clone(),
         source: document.path.clone(),
-        address: repository.spec.address.clone(),
-        path: repository.spec.path.clone(),
+        address: spec.address.clone(),
+        path: spec.path.clone(),
     })
 }
 
@@ -1249,10 +1262,16 @@ fn facts_about(resource: &Resource) -> (&'static str, String, Option<String>) {
             return ("CronJob", description, None);
         }
         Resource::Repository(repository) => {
-            let ClonedRepositorySpec { address, path } = &repository.spec;
+            let CloneSpec { address, path } = &repository.spec;
             let description = format!("Clones {address} into ~/{path}");
 
             return ("Repository", description, None);
+        }
+        Resource::Workspace(workspace) => {
+            let CloneSpec { address, path } = &workspace.spec;
+            let description = format!("Clones {address} into ~/{path} with forge clone");
+
+            return ("Workspace", description, None);
         }
         Resource::DocSet(_) => (
             "DocSet",

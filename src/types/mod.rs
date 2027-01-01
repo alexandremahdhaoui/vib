@@ -23,8 +23,8 @@
 
 pub mod zz_generated_applied;
 pub mod zz_generated_choices;
+pub mod zz_generated_clone_spec;
 pub mod zz_generated_cloned_repository;
-pub mod zz_generated_cloned_repository_spec;
 pub mod zz_generated_cron_job;
 pub mod zz_generated_cron_job_spec;
 pub mod zz_generated_described_name;
@@ -89,14 +89,15 @@ pub mod zz_generated_typed;
 pub mod zz_generated_unsearched_file;
 pub mod zz_generated_unsearched_reason;
 pub mod zz_generated_validation_ports;
+pub mod zz_generated_workspace;
 
 pub use zz_generated_applied as applied;
 
 pub use zz_generated_choices as choices;
 
-pub use zz_generated_cloned_repository as cloned_repository;
+pub use zz_generated_clone_spec as clone_spec;
 
-pub use zz_generated_cloned_repository_spec as cloned_repository_spec;
+pub use zz_generated_cloned_repository as cloned_repository;
 
 pub use zz_generated_cron_job as cron_job;
 
@@ -225,3 +226,5 @@ pub use zz_generated_unsearched_file as unsearched_file;
 pub use zz_generated_unsearched_reason as unsearched_reason;
 
 pub use zz_generated_validation_ports as validation_ports;
+
+pub use zz_generated_workspace as workspace;

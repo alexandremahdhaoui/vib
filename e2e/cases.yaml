@@ -534,7 +534,7 @@ grep_stops_when_one_resource_file_has_a_mistake:
   expect:
     exit: 1
     stderr: |
-      vib: cannot use every resource file, invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet. Repair the mistake, or go on without the broken files with vib grep --force
+      vib: cannot use every resource file, invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver, ScriptSet or Workspace. Repair the mistake, or go on without the broken files with vib grep --force
 grep_with_force_searches_the_other_files:
   after: grep_stops_when_one_resource_file_has_a_mistake
   run:
@@ -548,7 +548,7 @@ grep_with_force_searches_the_other_files:
       private/resources/sets.yaml:15:    - buy: echo milk
       private/scripts/common/morning:2:echo "Drink milk"
     stderr: |
-      vib: invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet
+      vib: invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver, ScriptSet or Workspace
 get_stops_when_one_resource_file_has_a_mistake:
   after: grep_stops_when_one_resource_file_has_a_mistake
   run:
@@ -558,7 +558,7 @@ get_stops_when_one_resource_file_has_a_mistake:
   expect:
     exit: 1
     stderr: |
-      vib: cannot use every resource file, invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet. Repair the mistake, or go on without the broken files with vib get --force
+      vib: cannot use every resource file, invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver, ScriptSet or Workspace. Repair the mistake, or go on without the broken files with vib get --force
 get_with_force_lists_the_resources_of_the_other_files:
   after: grep_stops_when_one_resource_file_has_a_mistake
   run:
@@ -571,7 +571,7 @@ get_with_force_lists_the_resources_of_the_other_files:
     stdout: |
       common
     stderr: |
-      vib: invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet
+      vib: invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver, ScriptSet or Workspace
 grep_also_searches_a_note_in_latin_1_and_reports_a_binary_file_once:
   after: grep_searches_resources_scripts_and_notes
   files:
@@ -696,7 +696,7 @@ get_of_every_namespace_stops_at_a_broken_repository:
   expect:
     exit: 1
     stderr: |
-      vib: cannot use the repository team-a, reading the repository of namespace "team-a": invalid resource files: {dataDir}/team-a/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet. Repair the mistake, or go on without this repository with vib get --force
+      vib: cannot use the repository team-a, reading the repository of namespace "team-a": invalid resource files: {dataDir}/team-a/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver, ScriptSet or Workspace. Repair the mistake, or go on without this repository with vib get --force
 get_of_every_namespace_with_force_leaves_out_only_the_broken_file:
   after: get_of_every_namespace_stops_at_a_broken_repository
   run:
@@ -712,7 +712,7 @@ get_of_every_namespace_with_force_leaves_out_only_the_broken_file:
       private     laptop   Profile
       team-a      notes    DocSet
     stderr: |
-      vib: invalid resource files: team-a/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet
+      vib: invalid resource files: team-a/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver, ScriptSet or Workspace
 get_refuses_a_namespace_in_a_file:
   after: get_lists_the_resources_of_every_namespace
   files:
@@ -2119,7 +2119,7 @@ get_refuses_a_missing_kind:
   expect:
     exit: 1
     stderr: |
-      vib: missing kind, expected all, cronjob, docset, expressionset, fileset, profile, repository, resolver or scriptset
+      vib: missing kind, expected all, cronjob, docset, expressionset, fileset, profile, repository, resolver, scriptset or workspace
 render_refuses_a_config_without_repositories:
   run:
     - render
@@ -5640,7 +5640,7 @@ describe_refuses_an_unknown_kind:
   expect:
     exit: 1
     stderr: |
-      vib: unknown kind "files", expected cronjob, docset, expressionset, fileset, profile, repository, resolver or scriptset
+      vib: unknown kind "files", expected cronjob, docset, expressionset, fileset, profile, repository, resolver, scriptset or workspace
 edit_opens_the_source_of_an_installed_path:
   after: sync_installs_the_scripts_and_files_of_the_profile
   files:
@@ -7699,9 +7699,9 @@ sync_with_force_keeps_the_owner_of_an_equal_file_of_a_broken_repository:
   expect:
     exit: 1
     stdout: |
-      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet
+      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver, ScriptSet or Workspace
       error: team stays as it is until you repair this mistake
-      error: {homeDir}/.local/bin/noon stays as it is, because it belongs to repository "team". Repair the mistake in team first, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet
+      error: {homeDir}/.local/bin/noon stays as it is, because it belongs to repository "team". Repair the mistake in team first, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver, ScriptSet or Workspace
       Nothing to do
     stderr: |
       vib: team was left out
@@ -7717,7 +7717,7 @@ sync_with_force_never_removes_an_installed_file_of_a_broken_repository:
   expect:
     exit: 1
     stdout: |
-      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet
+      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver, ScriptSet or Workspace
       error: team stays as it is until you repair this mistake
       Nothing to do
     stderr: |
@@ -8912,7 +8912,7 @@ apply_stops_when_another_repository_has_a_mistake:
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: cannot use the repository team, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet. Repair the mistake, or go on without this repository with vib apply --force
+      vib: Nothing changed: cannot use the repository team, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver, ScriptSet or Workspace. Repair the mistake, or go on without this repository with vib apply --force
 apply_with_force_installs_the_files_beside_a_broken_repository:
   after: apply_stops_when_another_repository_has_a_mistake
   run:
@@ -8923,7 +8923,7 @@ apply_with_force_installs_the_files_beside_a_broken_repository:
   expect:
     exit: 1
     stdout: |
-      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet
+      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver, ScriptSet or Workspace
       error: team stays as it is until you repair this mistake
       change {dataDir}/private/resources/my-scripts.yaml
         -   comment: none
@@ -8989,9 +8989,9 @@ apply_with_force_keeps_a_file_of_a_broken_repository_as_it_is:
   expect:
     exit: 1
     stdout: |
-      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet
+      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver, ScriptSet or Workspace
       error: team stays as it is until you repair this mistake
-      error: {homeDir}/.local/bin/noon stays as it is, because it belongs to repository "team". Repair the mistake in team first, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet
+      error: {homeDir}/.local/bin/noon stays as it is, because it belongs to repository "team". Repair the mistake in team first, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver, ScriptSet or Workspace
       create {dataDir}/private/resources/scriptset.extra.yaml
         + apiVersion: vib.amahdha.com/v1alpha1
         + kind: ScriptSet
@@ -9814,7 +9814,16 @@ restore_brings_back_an_old_cron_job:
           push: false
           refs:
             - name: common
+            - name: team-tools
             - name: wake-up
+        ---
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: Workspace
+        metadata:
+          name: team-tools
+        spec:
+          address: https://example.org/team-tools
+          path: team-tools
         ---
         apiVersion: vib.amahdha.com/v1alpha1
         kind: ScriptSet
@@ -9861,6 +9870,7 @@ restore_brings_back_an_old_cron_job:
             exec cat "$HOME/cron-table"
           fi
           exec cp "$1" "$HOME/cron-table"
+        forgeProgram: "#!/bin/sh\nexit 1\n"
         gitProgram: "#!/bin/sh\nexport GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z\nexec git \"$@\"\n"
         shellProgram: "#!/bin/sh\nexec sh \"$@\"\n"
         homeDir/.config/vib/config.yaml: |
@@ -9872,6 +9882,7 @@ restore_brings_back_an_old_cron_job:
               profile: laptop
       expect:
         stdout: |
+          info: the workspace "team-tools" is not cloned yet, run vib sync
           merge 1 commit into private, branch main
           change tracked {dataDir}/private/resources/all.yaml
             -   schedule: "@hourly"
@@ -9894,7 +9905,16 @@ restore_brings_back_an_old_cron_job:
               push: false
               refs:
                 - name: common
+                - name: team-tools
                 - name: wake-up
+            ---
+            apiVersion: vib.amahdha.com/v1alpha1
+            kind: Workspace
+            metadata:
+              name: team-tools
+            spec:
+              address: https://example.org/team-tools
+              path: team-tools
             ---
             apiVersion: vib.amahdha.com/v1alpha1
             kind: ScriptSet
@@ -10068,7 +10088,7 @@ sync_makes_the_other_changes_when_the_server_does_not_answer:
     exit: 1
     stdout: |
       error: cannot clone the repository "tmux-plugins": fatal: '{homeDir}/server' does not appear to be a git repository fatal: Could not read from remote repository. Please make sure you have the correct access rights and the repository exists.
-      error: the repository "tmux-plugins" will not be cloned, run vib sync again when the server answers
+      error: the repository "tmux-plugins" will not be cloned, run vib sync again later
       change managed {homeDir}/.local/bin/morning
         - echo hello
         + echo good morning
@@ -10079,6 +10099,205 @@ sync_makes_the_other_changes_when_the_server_does_not_answer:
       homeDir/.local/bin/morning: "echo good morning\n"
     modes:
       homeDir/.local/bin/morning: "555"
+sync_makes_the_other_changes_when_the_server_is_silent:
+  after: setup_names_a_repository_that_is_not_cloned_yet
+  files:
+    dataDir/private/scripts/common/morning: "echo good morning\n"
+    gitProgram: "#!/bin/sh\nexec sleep 30\n"
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stdout: |
+      error: cannot clone the repository "tmux-plugins": {gitProgram} gave no complete answer within 10 seconds, and the program was stopped
+      error: the repository "tmux-plugins" will not be cloned, run vib sync again later
+      change managed {homeDir}/.local/bin/morning
+        - echo hello
+        + echo good morning
+      Done
+    stderr: |
+      vib: the repository "tmux-plugins" was not cloned
+    files:
+      homeDir/.local/bin/morning: "echo good morning\n"
+    modes:
+      homeDir/.local/bin/morning: "555"
+sync_makes_the_other_changes_on_a_machine_without_forge:
+  after: setup_names_a_repository_that_is_not_cloned_yet
+  files:
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        refs:
+          - name: common
+          - name: team-tools
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: none
+        scripts:
+          - name: morning
+            description: Say hello
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Workspace
+      metadata:
+        name: team-tools
+      spec:
+        address: "{homeDir}/server"
+        path: workspaces/team-tools
+    dataDir/private/scripts/common/morning: "echo good morning\n"
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stdout: |
+      error: cannot clone the workspace "team-tools": cannot run {forgeProgram}: file not found or not executable
+      error: the workspace "team-tools" will not be cloned, run vib sync again later
+      change managed {homeDir}/.local/bin/morning
+        - echo hello
+        + echo good morning
+      Done
+    stderr: |
+      vib: the workspace "team-tools" was not cloned
+    files:
+      homeDir/.local/bin/morning: "echo good morning\n"
+    modes:
+      homeDir/.local/bin/morning: "555"
+apply_names_the_command_that_clones_a_workspace:
+  after: sync_makes_the_other_changes_on_a_machine_without_forge
+  files:
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        refs:
+          - name: team-tools
+    dataDir/private/resources/tools.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Workspace
+      metadata:
+        name: team-tools
+      spec:
+        address: /srv/team-tools
+        path: workspaces/team-tools
+    forgeProgram: "#!/bin/sh\nexit 1\n"
+    homeDir/tools.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Workspace
+      metadata:
+        name: team-tools
+      spec:
+        address: /srv/team-tools
+        path: team-tools
+  run:
+    - apply
+    - -f
+    - "{homeDir}/tools.yaml"
+    - --force
+  expect:
+    stdout: |
+      info: run vib sync to clone the workspace team-tools
+      change {dataDir}/private/resources/tools.yaml
+        -   path: workspaces/team-tools
+        +   path: team-tools
+      Done
+    files:
+      dataDir/private/resources/tools.yaml: |
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: Workspace
+        metadata:
+          name: team-tools
+        spec:
+          address: /srv/team-tools
+          path: team-tools
+setup_names_a_workspace_that_is_not_cloned_yet:
+  after: sync_makes_the_other_changes_on_a_machine_without_forge
+  files:
+    forgeProgram: "#!/bin/sh\nexit 1\n"
+  run:
+    - setup
+    - --namespace=private
+    - --local-only
+    - --profile=laptop
+    - --force
+  expect:
+    stdout: |
+      info: the workspace "team-tools" is not cloned yet, run vib sync
+      Nothing to do
+sync_starts_forge_for_a_missing_workspace:
+  after: sync_makes_the_other_changes_on_a_machine_without_forge
+  files:
+    forgeProgram: |
+      #!/bin/sh
+      if [ "$1" = clone ]; then
+        mkdir -p "$3" && echo "$2" > "$3/factory"
+      fi
+    gitProgram: "#!/bin/sh\nexit 0\n"
+  run:
+    - sync
+    - --force
+  expect:
+    stdout: |
+      info: if forge stops before its end, run this command again: forge clone {homeDir}/server ~/workspaces/team-tools
+      start {forgeProgram} clone {homeDir}/server {homeDir}/workspaces/team-tools
+      Done
+    files:
+      homeDir/workspaces/team-tools/factory: "{homeDir}/server\n"
+describe_shows_a_cloned_workspace:
+  after: sync_starts_forge_for_a_missing_workspace
+  run:
+    - describe
+    - workspace
+    - team-tools
+  expect:
+    stdout: |
+      Kind         Workspace
+      Name         team-tools
+      Description  Clones {homeDir}/server into ~/workspaces/team-tools with forge clone
+      Source       private/resources/all.yaml
+      Profile      laptop
+      State        cloned
+uninstall_keeps_a_cloned_workspace:
+  after: sync_starts_forge_for_a_missing_workspace
+  run:
+    - uninstall
+    - --force
+  expect:
+    stdout: |
+      info: the vib program stays, because it is not in ~/.local/bin
+      info: your repositories in ~/.local/share/vib stay
+      remove unused {homeDir}/.local/bin/morning
+        - echo good morning
+      remove {homeDir}/.config/vib/config.yaml
+        - defaultNamespace: private
+        - insecureSkipSignatureVerify: true
+        - repositories:
+        -   - namespace: private
+        -     profile: laptop
+      2 files will be removed
+      Done
+    files:
+      homeDir/.config/vib/config.yaml: null
+      homeDir/.local/bin/morning: null
+sync_never_starts_forge_for_an_existing_directory:
+  after: sync_starts_forge_for_a_missing_workspace
+  run:
+    - sync
+  expect:
+    stdout: |
+      Nothing to do
 sync_clones_a_missing_repository_once_and_never_changes_it_afterwards:
   steps:
     - program:

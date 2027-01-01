@@ -23,6 +23,11 @@ settings:
     format: directory
     default: "{homeDir}/.local/share/vib"
     description: Directory where the repositories are stored
+  forgeProgram:
+    type: string
+    format: program
+    default: forge
+    description: Program that clones your forge workspaces
   gitProgram:
     type: string
     format: program
@@ -322,6 +327,9 @@ controllers:
           directory: dataDir
       - kind: readProgramOutput
         spec:
+          program: forgeProgram
+      - kind: readProgramOutput
+        spec:
           program: gitProgram
       - kind: readProgramOutput
         spec:
@@ -357,6 +365,9 @@ controllers:
               answers: SearchedCommits
           betterleaks:
             directory: dataDir
+      - kind: runProgram
+        spec:
+          program: forgeProgram
       - kind: writeCronTable
         spec:
           program: crontabProgram
@@ -536,7 +547,7 @@ errors:
         {commands}
       The last choice is vib setup with --insecure-skip-signature-verify. vib then installs scripts of everybody who can push to your repository
   missingKind:
-    message: missing kind, expected all, cronjob, docset, expressionset, fileset, profile, repository, resolver or scriptset
+    message: missing kind, expected all, cronjob, docset, expressionset, fileset, profile, repository, resolver, scriptset or workspace
   missingName:
     message: missing name of the {kind}, use vib render {kind} NAME
   missingLocalRepository:

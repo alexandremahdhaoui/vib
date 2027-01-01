@@ -56,6 +56,7 @@ pub mod zz_generated_run_git_signatures;
 pub mod zz_generated_run_journal;
 pub mod zz_generated_run_listing;
 pub mod zz_generated_run_names;
+pub mod zz_generated_run_program;
 pub mod zz_generated_run_programs;
 pub mod zz_generated_run_system;
 pub mod zz_generated_setup_reads_system;
@@ -135,6 +136,8 @@ pub use zz_generated_run_journal as run_journal;
 pub use zz_generated_run_listing as run_listing;
 
 pub use zz_generated_run_names as run_names;
+
+pub use zz_generated_run_program as run_program;
 
 pub use zz_generated_run_programs as run_programs;
 

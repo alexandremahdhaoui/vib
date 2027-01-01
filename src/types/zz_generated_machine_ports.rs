@@ -19,14 +19,15 @@ use std::path::PathBuf;
 use crate::types::run::{
     Change, GitClone, GitCloneChange, GitMoveBranch, GitMoveBranchChange, GitPush, GitPushChange,
     RemoveFile, RemoveFileChange, RemoveOtherManagedFiles, RemoveOtherManagedFilesChange,
-    WriteCronTable, WriteCronTableChange, WriteFile, WriteFileChange, WriteManagedFile,
-    WriteManagedFileChange,
+    RunProgram, RunProgramChange, WriteCronTable, WriteCronTableChange, WriteFile, WriteFileChange,
+    WriteManagedFile, WriteManagedFileChange,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MachineSettings {
     pub crontab_program: PathBuf,
     pub data_dir: PathBuf,
+    pub forge_program: PathBuf,
     pub git_program: PathBuf,
     pub home_dir: PathBuf,
     pub shell_program: PathBuf,
@@ -110,6 +111,14 @@ impl MachineChanges {
             request,
         };
         self.changes.push(Change::RemoveOtherManagedFiles(change));
+    }
+
+    pub fn run_program_forge_program(&mut self, request: RunProgram) {
+        let change = RunProgramChange {
+            program: self.settings.forge_program.clone(),
+            request,
+        };
+        self.changes.push(Change::RunProgram(change));
     }
 
     pub fn write_cron_table_with_crontab_program(&mut self, request: WriteCronTable) {

@@ -62,6 +62,7 @@ components:
         - $ref: "#/components/schemas/ClonedRepository"
         - $ref: "#/components/schemas/Resolver"
         - $ref: "#/components/schemas/ScriptSet"
+        - $ref: "#/components/schemas/Workspace"
       discriminator:
         propertyName: kind
         mapping:
@@ -73,6 +74,7 @@ components:
           Repository: "#/components/schemas/ClonedRepository"
           Resolver: "#/components/schemas/Resolver"
           ScriptSet: "#/components/schemas/ScriptSet"
+          Workspace: "#/components/schemas/Workspace"
     Head:
       type: object
       required:
@@ -157,6 +159,16 @@ components:
             description: A name and its value
             additionalProperties:
               type: string
+    Workspace:
+      description: A forge workspace that vib sync clones with forge clone when its directory is missing. vib never changes or deletes an existing directory.
+      allOf:
+        - $ref: "#/components/schemas/Head"
+        - type: object
+          required:
+            - spec
+          properties:
+            spec:
+              $ref: "#/components/schemas/CloneSpec"
     ClonedRepository:
       description: A Git repository that vib sync clones into your home directory when its directory is missing. vib never changes or deletes an existing directory.
       allOf:
@@ -166,8 +178,8 @@ components:
             - spec
           properties:
             spec:
-              $ref: "#/components/schemas/ClonedRepositorySpec"
-    ClonedRepositorySpec:
+              $ref: "#/components/schemas/CloneSpec"
+    CloneSpec:
       type: object
       required:
         - address
@@ -175,7 +187,7 @@ components:
       properties:
         address:
           type: string
-          description: Address of the repository, for example https://github.com/tmux-plugins/tpm
+          description: Address of the Git repository, for example https://github.com/tmux-plugins/tpm
         path:
           type: string
           description: Directory of the clone. The path starts in your home directory, for example .tmux/plugins/tpm.

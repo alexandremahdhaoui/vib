@@ -23,12 +23,30 @@ const DIRECTORIES_OF_VIB: [&str; 4] = [
 
 const SIGNS_OF_THE_SHELL: [char; 5] = ['$', '*', '?', '[', '\\'];
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ClonedKind {
+    Repository,
+    Workspace,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClonedDirectory {
+    pub kind: ClonedKind,
     pub name: String,
     pub source: String,
     pub address: String,
     pub path: String,
+}
+
+impl ClonedDirectory {
+    pub fn title(&self) -> String {
+        let kind = match self.kind {
+            ClonedKind::Repository => "repository",
+            ClonedKind::Workspace => "workspace",
+        };
+
+        format!("the {kind} \"{}\"", self.name)
+    }
 }
 
 pub fn mistake_in_address(address: &str) -> Option<String> {

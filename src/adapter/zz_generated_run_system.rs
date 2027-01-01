@@ -212,6 +212,11 @@ impl Run for RunSystem {
                         sends.push((checked, Box::new(change)));
                     }
                 }
+                Change::RunProgram(change) => {
+                    if let Some(checked) = change.check(&programs).map_err(refused)? {
+                        sends.push((checked, Box::new(change)));
+                    }
+                }
             }
         }
         let plan = plan.finish().map_err(refused)?;

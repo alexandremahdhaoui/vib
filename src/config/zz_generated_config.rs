@@ -351,6 +351,8 @@ struct VibFile {
     file: Option<String>,
     #[serde(rename = "filename", deserialize_with = "present")]
     filename: Option<String>,
+    #[serde(rename = "forgeProgram", deserialize_with = "present")]
+    forge_program: Option<String>,
     #[serde(rename = "gitProgram", deserialize_with = "present")]
     git_program: Option<String>,
     #[serde(rename = "handles", deserialize_with = "present")]
@@ -402,6 +404,8 @@ struct VibFileStrings {
     file: Option<String>,
     #[serde(rename = "filename", deserialize_with = "present")]
     filename: Option<String>,
+    #[serde(rename = "forgeProgram", deserialize_with = "present")]
+    forge_program: Option<String>,
     #[serde(rename = "gitProgram", deserialize_with = "present")]
     git_program: Option<String>,
     #[serde(rename = "handles", deserialize_with = "present")]
@@ -511,6 +515,12 @@ impl VibFile {
             return Err(refuse("entry \"filename\": the value is empty".to_string()));
         }
 
+        if file.forge_program.as_ref().is_some_and(String::is_empty) {
+            return Err(refuse(
+                "entry \"forgeProgram\": the value is empty".to_string(),
+            ));
+        }
+
         if file.git_program.as_ref().is_some_and(String::is_empty) {
             return Err(refuse(
                 "entry \"gitProgram\": the value is empty".to_string(),
@@ -562,6 +572,8 @@ pub struct VibApplyConfig {
     pub default_namespace: String,
     /// YAML file with one or more resources, or - to read the standard input
     pub filename: String,
+    /// Program that clones your forge workspaces
+    pub forge_program: String,
     /// Program that shares your repositories with your other machines
     pub git_program: String,
     /// Home directory of the user
@@ -589,6 +601,7 @@ impl VibApplyConfig {
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
         known.insert("filename", false);
+        known.insert("forge-program", false);
         known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("insecure-skip-signature-verify", true);
@@ -729,6 +742,23 @@ impl VibApplyConfig {
 
             Ok(Some(raw))
         });
+        let value_forge_program = gather(&mut refused, || {
+            let from = Source {
+                key: "forgeProgram",
+                flag: "forge-program",
+                variable: "VIB_FORGE_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.forge_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "forge".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
         let value_git_program = gather(&mut refused, || {
             let from = Source {
                 key: "gitProgram",
@@ -840,6 +870,7 @@ impl VibApplyConfig {
             Some(data_dir),
             Some(default_namespace),
             Some(filename),
+            Some(forge_program),
             Some(git_program),
             Some(home_dir),
             Some(insecure_skip_signature_verify),
@@ -854,6 +885,7 @@ impl VibApplyConfig {
             value_data_dir,
             value_default_namespace,
             value_filename,
+            value_forge_program,
             value_git_program,
             value_home_dir,
             value_insecure_skip_signature_verify,
@@ -872,6 +904,7 @@ impl VibApplyConfig {
             data_dir,
             default_namespace,
             filename,
+            forge_program,
             git_program,
             home_dir,
             insecure_skip_signature_verify,
@@ -885,7 +918,7 @@ impl VibApplyConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 12] = [
+        let mut pairs: [String; 13] = [
             format!(
                 "{}:\"{}\"",
                 "\"crontabProgram\"",
@@ -898,6 +931,11 @@ impl VibApplyConfig {
                 json_escape(&self.default_namespace)
             ),
             format!("{}:\"{}\"", "\"filename\"", json_escape(&self.filename)),
+            format!(
+                "{}:\"{}\"",
+                "\"forgeProgram\"",
+                json_escape(&self.forge_program)
+            ),
             format!(
                 "{}:\"{}\"",
                 "\"gitProgram\"",
@@ -947,11 +985,13 @@ pub struct VibDescribeConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
+    /// Program that clones your forge workspaces
+    pub forge_program: String,
     /// Program that shares your repositories with your other machines
     pub git_program: String,
     /// Home directory of the user
     pub home_dir: String,
-    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile cronjob Scripts that cron starts at fixed times docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses repository Git repositories that vib clones when their directory is missing resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin
+    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile cronjob Scripts that cron starts at fixed times docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses repository Git repositories that vib clones when their directory is missing resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin workspace Forge workspaces that vib clones when their directory is missing
     pub kind: String,
     /// Name of the resource. vib describe and vib edit also accept the name or path of an installed file
     pub name: String,
@@ -975,6 +1015,7 @@ impl VibDescribeConfig {
         known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("forge-program", false);
         known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("kind", false);
@@ -1092,6 +1133,23 @@ impl VibDescribeConfig {
             let raw = match raw {
                 Some(v) => v,
                 None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_forge_program = gather(&mut refused, || {
+            let from = Source {
+                key: "forgeProgram",
+                flag: "forge-program",
+                variable: "VIB_FORGE_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.forge_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "forge".to_string(),
             };
 
             Ok(Some(raw))
@@ -1217,6 +1275,7 @@ impl VibDescribeConfig {
             Some(crontab_program),
             Some(data_dir),
             Some(default_namespace),
+            Some(forge_program),
             Some(git_program),
             Some(home_dir),
             Some(kind),
@@ -1231,6 +1290,7 @@ impl VibDescribeConfig {
             value_crontab_program,
             value_data_dir,
             value_default_namespace,
+            value_forge_program,
             value_git_program,
             value_home_dir,
             value_kind,
@@ -1249,6 +1309,7 @@ impl VibDescribeConfig {
             crontab_program,
             data_dir,
             default_namespace,
+            forge_program,
             git_program,
             home_dir,
             kind,
@@ -1263,7 +1324,7 @@ impl VibDescribeConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 12] = [
+        let mut pairs: [String; 13] = [
             format!(
                 "{}:\"{}\"",
                 "\"crontabProgram\"",
@@ -1274,6 +1335,11 @@ impl VibDescribeConfig {
                 "{}:\"{}\"",
                 "\"defaultNamespace\"",
                 json_escape(&self.default_namespace)
+            ),
+            format!(
+                "{}:\"{}\"",
+                "\"forgeProgram\"",
+                json_escape(&self.forge_program)
             ),
             format!(
                 "{}:\"{}\"",
@@ -1322,6 +1388,8 @@ pub struct VibDiffConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
+    /// Program that clones your forge workspaces
+    pub forge_program: String,
     /// Program that shares your repositories with your other machines
     pub git_program: String,
     /// Home directory of the user
@@ -1348,6 +1416,7 @@ impl VibDiffConfig {
         known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("forge-program", false);
         known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("insecure-skip-signature-verify", true);
@@ -1468,6 +1537,23 @@ impl VibDiffConfig {
 
             Ok(Some(raw))
         });
+        let value_forge_program = gather(&mut refused, || {
+            let from = Source {
+                key: "forgeProgram",
+                flag: "forge-program",
+                variable: "VIB_FORGE_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.forge_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "forge".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
         let value_git_program = gather(&mut refused, || {
             let from = Source {
                 key: "gitProgram",
@@ -1578,6 +1664,7 @@ impl VibDiffConfig {
             Some(crontab_program),
             Some(data_dir),
             Some(default_namespace),
+            Some(forge_program),
             Some(git_program),
             Some(home_dir),
             Some(insecure_skip_signature_verify),
@@ -1591,6 +1678,7 @@ impl VibDiffConfig {
             value_crontab_program,
             value_data_dir,
             value_default_namespace,
+            value_forge_program,
             value_git_program,
             value_home_dir,
             value_insecure_skip_signature_verify,
@@ -1608,6 +1696,7 @@ impl VibDiffConfig {
             crontab_program,
             data_dir,
             default_namespace,
+            forge_program,
             git_program,
             home_dir,
             insecure_skip_signature_verify,
@@ -1621,7 +1710,7 @@ impl VibDiffConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 11] = [
+        let mut pairs: [String; 12] = [
             format!(
                 "{}:\"{}\"",
                 "\"crontabProgram\"",
@@ -1632,6 +1721,11 @@ impl VibDiffConfig {
                 "{}:\"{}\"",
                 "\"defaultNamespace\"",
                 json_escape(&self.default_namespace)
+            ),
+            format!(
+                "{}:\"{}\"",
+                "\"forgeProgram\"",
+                json_escape(&self.forge_program)
             ),
             format!(
                 "{}:\"{}\"",
@@ -1703,6 +1797,7 @@ impl VibEditConfig {
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
         known.insert("file", false);
+        known.insert("forge-program", false);
         known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("name", false);
@@ -1820,6 +1915,17 @@ impl VibEditConfig {
             };
 
             Ok(Some(raw))
+        });
+        gather(&mut refused, || {
+            let from = Source {
+                key: "forgeProgram",
+                flag: "forge-program",
+                variable: "VIB_FORGE_PROGRAM",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
         });
         gather(&mut refused, || {
             let from = Source {
@@ -1984,7 +2090,7 @@ pub struct VibGetConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
-    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile cronjob Scripts that cron starts at fixed times docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses repository Git repositories that vib clones when their directory is missing resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin
+    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile cronjob Scripts that cron starts at fixed times docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses repository Git repositories that vib clones when their directory is missing resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin workspace Forge workspaces that vib clones when their directory is missing
     pub kind: String,
     /// Names of the resources to list, or all if you give no name
     pub names: Vec<String>,
@@ -2007,6 +2113,7 @@ impl VibGetConfig {
         known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("forge-program", false);
         known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("kind", false);
@@ -2127,6 +2234,17 @@ impl VibGetConfig {
             };
 
             Ok(Some(raw))
+        });
+        gather(&mut refused, || {
+            let from = Source {
+                key: "forgeProgram",
+                flag: "forge-program",
+                variable: "VIB_FORGE_PROGRAM",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
         });
         gather(&mut refused, || {
             let from = Source {
@@ -2325,6 +2443,7 @@ impl VibGrepConfig {
         known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("forge-program", false);
         known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("namespace", false);
@@ -2427,6 +2546,17 @@ impl VibGrepConfig {
             };
 
             Ok(Some(raw))
+        });
+        gather(&mut refused, || {
+            let from = Source {
+                key: "forgeProgram",
+                flag: "forge-program",
+                variable: "VIB_FORGE_PROGRAM",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
         });
         gather(&mut refused, || {
             let from = Source {
@@ -2589,7 +2719,7 @@ pub struct VibRenderConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
-    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile cronjob Scripts that cron starts at fixed times docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses repository Git repositories that vib clones when their directory is missing resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin
+    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile cronjob Scripts that cron starts at fixed times docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses repository Git repositories that vib clones when their directory is missing resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin workspace Forge workspaces that vib clones when their directory is missing
     pub kind: String,
     /// Name of the resource. vib describe and vib edit also accept the name or path of an installed file
     pub name: String,
@@ -2611,6 +2741,7 @@ impl VibRenderConfig {
         known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("forge-program", false);
         known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("kind", false);
@@ -2714,6 +2845,17 @@ impl VibRenderConfig {
             };
 
             Ok(Some(raw))
+        });
+        gather(&mut refused, || {
+            let from = Source {
+                key: "forgeProgram",
+                flag: "forge-program",
+                variable: "VIB_FORGE_PROGRAM",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
         });
         gather(&mut refused, || {
             let from = Source {
@@ -2895,6 +3037,8 @@ pub struct VibRestoreConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
+    /// Program that clones your forge workspaces
+    pub forge_program: String,
     /// Program that shares your repositories with your other machines
     pub git_program: String,
     /// Home directory of the user
@@ -2924,6 +3068,7 @@ impl VibRestoreConfig {
         known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("forge-program", false);
         known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("insecure-skip-signature-verify", true);
@@ -3060,6 +3205,23 @@ impl VibRestoreConfig {
 
             Ok(Some(raw))
         });
+        let value_forge_program = gather(&mut refused, || {
+            let from = Source {
+                key: "forgeProgram",
+                flag: "forge-program",
+                variable: "VIB_FORGE_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.forge_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "forge".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
         let value_git_program = gather(&mut refused, || {
             let from = Source {
                 key: "gitProgram",
@@ -3183,6 +3345,7 @@ impl VibRestoreConfig {
             Some(crontab_program),
             Some(data_dir),
             Some(default_namespace),
+            Some(forge_program),
             Some(git_program),
             Some(home_dir),
             Some(insecure_skip_signature_verify),
@@ -3198,6 +3361,7 @@ impl VibRestoreConfig {
             value_crontab_program,
             value_data_dir,
             value_default_namespace,
+            value_forge_program,
             value_git_program,
             value_home_dir,
             value_insecure_skip_signature_verify,
@@ -3217,6 +3381,7 @@ impl VibRestoreConfig {
             crontab_program,
             data_dir,
             default_namespace,
+            forge_program,
             git_program,
             home_dir,
             insecure_skip_signature_verify,
@@ -3231,7 +3396,7 @@ impl VibRestoreConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 13] = [
+        let mut pairs: [String; 14] = [
             format!("{}:\"{}\"", "\"commit\"", json_escape(&self.commit)),
             format!(
                 "{}:\"{}\"",
@@ -3243,6 +3408,11 @@ impl VibRestoreConfig {
                 "{}:\"{}\"",
                 "\"defaultNamespace\"",
                 json_escape(&self.default_namespace)
+            ),
+            format!(
+                "{}:\"{}\"",
+                "\"forgeProgram\"",
+                json_escape(&self.forge_program)
             ),
             format!(
                 "{}:\"{}\"",
@@ -3294,6 +3464,8 @@ pub struct VibSetupConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
+    /// Program that clones your forge workspaces
+    pub forge_program: String,
     /// Program that shares your repositories with your other machines
     pub git_program: String,
     /// Home directory of the user
@@ -3326,6 +3498,7 @@ impl VibSetupConfig {
         known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("forge-program", false);
         known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("insecure-skip-signature-verify", true);
@@ -3445,6 +3618,23 @@ impl VibSetupConfig {
             let raw = match raw {
                 Some(v) => v,
                 None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
+        let value_forge_program = gather(&mut refused, || {
+            let from = Source {
+                key: "forgeProgram",
+                flag: "forge-program",
+                variable: "VIB_FORGE_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.forge_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "forge".to_string(),
             };
 
             Ok(Some(raw))
@@ -3606,6 +3796,7 @@ impl VibSetupConfig {
             Some(crontab_program),
             Some(data_dir),
             Some(default_namespace),
+            Some(forge_program),
             Some(git_program),
             Some(home_dir),
             Some(insecure_skip_signature_verify),
@@ -3622,6 +3813,7 @@ impl VibSetupConfig {
             value_crontab_program,
             value_data_dir,
             value_default_namespace,
+            value_forge_program,
             value_git_program,
             value_home_dir,
             value_insecure_skip_signature_verify,
@@ -3642,6 +3834,7 @@ impl VibSetupConfig {
             crontab_program,
             data_dir,
             default_namespace,
+            forge_program,
             git_program,
             home_dir,
             insecure_skip_signature_verify,
@@ -3658,7 +3851,7 @@ impl VibSetupConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 14] = [
+        let mut pairs: [String; 15] = [
             format!(
                 "{}:\"{}\"",
                 "\"crontabProgram\"",
@@ -3669,6 +3862,11 @@ impl VibSetupConfig {
                 "{}:\"{}\"",
                 "\"defaultNamespace\"",
                 json_escape(&self.default_namespace)
+            ),
+            format!(
+                "{}:\"{}\"",
+                "\"forgeProgram\"",
+                json_escape(&self.forge_program)
             ),
             format!(
                 "{}:\"{}\"",
@@ -3722,6 +3920,8 @@ pub struct VibSyncConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
+    /// Program that clones your forge workspaces
+    pub forge_program: String,
     /// Program that shares your repositories with your other machines
     pub git_program: String,
     /// Home directory of the user
@@ -3748,6 +3948,7 @@ impl VibSyncConfig {
         known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("forge-program", false);
         known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("insecure-skip-signature-verify", true);
@@ -3868,6 +4069,23 @@ impl VibSyncConfig {
 
             Ok(Some(raw))
         });
+        let value_forge_program = gather(&mut refused, || {
+            let from = Source {
+                key: "forgeProgram",
+                flag: "forge-program",
+                variable: "VIB_FORGE_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.forge_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "forge".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
         let value_git_program = gather(&mut refused, || {
             let from = Source {
                 key: "gitProgram",
@@ -3978,6 +4196,7 @@ impl VibSyncConfig {
             Some(crontab_program),
             Some(data_dir),
             Some(default_namespace),
+            Some(forge_program),
             Some(git_program),
             Some(home_dir),
             Some(insecure_skip_signature_verify),
@@ -3991,6 +4210,7 @@ impl VibSyncConfig {
             value_crontab_program,
             value_data_dir,
             value_default_namespace,
+            value_forge_program,
             value_git_program,
             value_home_dir,
             value_insecure_skip_signature_verify,
@@ -4008,6 +4228,7 @@ impl VibSyncConfig {
             crontab_program,
             data_dir,
             default_namespace,
+            forge_program,
             git_program,
             home_dir,
             insecure_skip_signature_verify,
@@ -4021,7 +4242,7 @@ impl VibSyncConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 11] = [
+        let mut pairs: [String; 12] = [
             format!(
                 "{}:\"{}\"",
                 "\"crontabProgram\"",
@@ -4032,6 +4253,11 @@ impl VibSyncConfig {
                 "{}:\"{}\"",
                 "\"defaultNamespace\"",
                 json_escape(&self.default_namespace)
+            ),
+            format!(
+                "{}:\"{}\"",
+                "\"forgeProgram\"",
+                json_escape(&self.forge_program)
             ),
             format!(
                 "{}:\"{}\"",
@@ -4082,6 +4308,8 @@ pub struct VibUninstallConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
+    /// Program that clones your forge workspaces
+    pub forge_program: String,
     /// Program that shares your repositories with your other machines
     pub git_program: String,
     /// Home directory of the user
@@ -4106,6 +4334,7 @@ impl VibUninstallConfig {
         known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("forge-program", false);
         known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("namespace", false);
@@ -4225,6 +4454,23 @@ impl VibUninstallConfig {
 
             Ok(Some(raw))
         });
+        let value_forge_program = gather(&mut refused, || {
+            let from = Source {
+                key: "forgeProgram",
+                flag: "forge-program",
+                variable: "VIB_FORGE_PROGRAM",
+                argument: false,
+            };
+            let raw: Option<String> = from
+                .read_filled(&flags)?
+                .or_else(|| file.forge_program.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "forge".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
         let value_git_program = gather(&mut refused, || {
             let from = Source {
                 key: "gitProgram",
@@ -4316,6 +4562,7 @@ impl VibUninstallConfig {
             Some(crontab_program),
             Some(data_dir),
             Some(default_namespace),
+            Some(forge_program),
             Some(git_program),
             Some(home_dir),
             Some(namespace),
@@ -4328,6 +4575,7 @@ impl VibUninstallConfig {
             value_crontab_program,
             value_data_dir,
             value_default_namespace,
+            value_forge_program,
             value_git_program,
             value_home_dir,
             value_namespace,
@@ -4344,6 +4592,7 @@ impl VibUninstallConfig {
             crontab_program,
             data_dir,
             default_namespace,
+            forge_program,
             git_program,
             home_dir,
             namespace,
@@ -4356,7 +4605,7 @@ impl VibUninstallConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 10] = [
+        let mut pairs: [String; 11] = [
             format!(
                 "{}:\"{}\"",
                 "\"crontabProgram\"",
@@ -4367,6 +4616,11 @@ impl VibUninstallConfig {
                 "{}:\"{}\"",
                 "\"defaultNamespace\"",
                 json_escape(&self.default_namespace)
+            ),
+            format!(
+                "{}:\"{}\"",
+                "\"forgeProgram\"",
+                json_escape(&self.forge_program)
             ),
             format!(
                 "{}:\"{}\"",
@@ -4427,6 +4681,7 @@ impl VibLspConfig {
         known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("forge-program", false);
         known.insert("git-program", false);
         known.insert("handles", false);
         known.insert("home-dir", false);
@@ -4529,6 +4784,17 @@ impl VibLspConfig {
             };
 
             Ok(Some(raw))
+        });
+        gather(&mut refused, || {
+            let from = Source {
+                key: "forgeProgram",
+                flag: "forge-program",
+                variable: "VIB_FORGE_PROGRAM",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
         });
         gather(&mut refused, || {
             let from = Source {
@@ -4685,6 +4951,7 @@ impl VibLintConfig {
         known.insert("crontab-program", false);
         known.insert("data-dir", false);
         known.insert("default-namespace", false);
+        known.insert("forge-program", false);
         known.insert("git-program", false);
         known.insert("home-dir", false);
         known.insert("namespace", false);
@@ -4787,6 +5054,17 @@ impl VibLintConfig {
             };
 
             Ok(Some(raw))
+        });
+        gather(&mut refused, || {
+            let from = Source {
+                key: "forgeProgram",
+                flag: "forge-program",
+                variable: "VIB_FORGE_PROGRAM",
+                argument: false,
+            };
+            from.read(&flags)?;
+
+            Ok(Some(()))
         });
         gather(&mut refused, || {
             let from = Source {

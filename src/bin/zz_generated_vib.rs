@@ -80,6 +80,14 @@ static PROGRAM: Program = Program {
             help: "Namespace to use if you do not set --namespace [env: VIB_DEFAULT_NAMESPACE]",
         },
         Flag {
+            name: "forge-program",
+            short: None,
+            value: "PROGRAM",
+            switch: false,
+            secret: false,
+            help: "Program that clones your forge workspaces [env: VIB_FORGE_PROGRAM] [default: forge]",
+        },
+        Flag {
             name: "git-program",
             short: None,
             value: "PROGRAM",
@@ -167,7 +175,7 @@ static PROGRAM: Program = Program {
                     required: false,
                     repeats: false,
                     secret: false,
-                    help: "Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile [env: VIB_KIND]\ncronjob        Scripts that cron starts at fixed times\ndocset         Your notes. vib never copies them to your home directory\nexpressionset  Aliases, functions and other shell code\nfileset        Config files that vib installs in your home directory\nprofile        The sets that one type of machine uses\nrepository     Git repositories that vib clones when their directory is missing\nresolver       A template that turns a name and a value into shell code\nscriptset      Scripts that vib installs in ~/.local/bin",
+                    help: "Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile [env: VIB_KIND]\ncronjob        Scripts that cron starts at fixed times\ndocset         Your notes. vib never copies them to your home directory\nexpressionset  Aliases, functions and other shell code\nfileset        Config files that vib installs in your home directory\nprofile        The sets that one type of machine uses\nrepository     Git repositories that vib clones when their directory is missing\nresolver       A template that turns a name and a value into shell code\nscriptset      Scripts that vib installs in ~/.local/bin\nworkspace      Forge workspaces that vib clones when their directory is missing",
                 },
                 Argument {
                     name: "name",
@@ -259,7 +267,7 @@ static PROGRAM: Program = Program {
                     required: false,
                     repeats: false,
                     secret: false,
-                    help: "Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile [env: VIB_KIND]\ncronjob        Scripts that cron starts at fixed times\ndocset         Your notes. vib never copies them to your home directory\nexpressionset  Aliases, functions and other shell code\nfileset        Config files that vib installs in your home directory\nprofile        The sets that one type of machine uses\nrepository     Git repositories that vib clones when their directory is missing\nresolver       A template that turns a name and a value into shell code\nscriptset      Scripts that vib installs in ~/.local/bin",
+                    help: "Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile [env: VIB_KIND]\ncronjob        Scripts that cron starts at fixed times\ndocset         Your notes. vib never copies them to your home directory\nexpressionset  Aliases, functions and other shell code\nfileset        Config files that vib installs in your home directory\nprofile        The sets that one type of machine uses\nrepository     Git repositories that vib clones when their directory is missing\nresolver       A template that turns a name and a value into shell code\nscriptset      Scripts that vib installs in ~/.local/bin\nworkspace      Forge workspaces that vib clones when their directory is missing",
                 },
                 Argument {
                     name: "names",
@@ -315,7 +323,7 @@ static PROGRAM: Program = Program {
                     required: false,
                     repeats: false,
                     secret: false,
-                    help: "Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile [env: VIB_KIND]\ncronjob        Scripts that cron starts at fixed times\ndocset         Your notes. vib never copies them to your home directory\nexpressionset  Aliases, functions and other shell code\nfileset        Config files that vib installs in your home directory\nprofile        The sets that one type of machine uses\nrepository     Git repositories that vib clones when their directory is missing\nresolver       A template that turns a name and a value into shell code\nscriptset      Scripts that vib installs in ~/.local/bin",
+                    help: "Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile [env: VIB_KIND]\ncronjob        Scripts that cron starts at fixed times\ndocset         Your notes. vib never copies them to your home directory\nexpressionset  Aliases, functions and other shell code\nfileset        Config files that vib installs in your home directory\nprofile        The sets that one type of machine uses\nrepository     Git repositories that vib clones when their directory is missing\nresolver       A template that turns a name and a value into shell code\nscriptset      Scripts that vib installs in ~/.local/bin\nworkspace      Forge workspaces that vib clones when their directory is missing",
                 },
                 Argument {
                     name: "name",
@@ -711,6 +719,7 @@ fn run_apply(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let machine_settings = MachineSettings {
         crontab_program: config.crontab_program.clone().into(),
         data_dir: directory("dataDir", &config.data_dir)?,
+        forge_program: config.forge_program.clone().into(),
         git_program: config.git_program.clone().into(),
         home_dir: directory("homeDir", &config.home_dir)?,
         shell_program: config.shell_program.clone().into(),
@@ -778,6 +787,7 @@ fn run_describe(arguments: &[String]) -> anyhow::Result<i32> {
     let machine_settings = MachineSettings {
         crontab_program: config.crontab_program.clone().into(),
         data_dir: directory("dataDir", &config.data_dir)?,
+        forge_program: config.forge_program.clone().into(),
         git_program: config.git_program.clone().into(),
         home_dir: directory("homeDir", &config.home_dir)?,
         shell_program: config.shell_program.clone().into(),
@@ -837,6 +847,7 @@ fn run_diff(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let machine_settings = MachineSettings {
         crontab_program: config.crontab_program.clone().into(),
         data_dir: directory("dataDir", &config.data_dir)?,
+        forge_program: config.forge_program.clone().into(),
         git_program: config.git_program.clone().into(),
         home_dir: directory("homeDir", &config.home_dir)?,
         shell_program: config.shell_program.clone().into(),
@@ -1106,6 +1117,7 @@ fn run_restore(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let machine_settings = MachineSettings {
         crontab_program: config.crontab_program.clone().into(),
         data_dir: directory("dataDir", &config.data_dir)?,
+        forge_program: config.forge_program.clone().into(),
         git_program: config.git_program.clone().into(),
         home_dir: directory("homeDir", &config.home_dir)?,
         shell_program: config.shell_program.clone().into(),
@@ -1166,6 +1178,7 @@ async fn show_setup(arguments: &[String]) -> anyhow::Result<i32> {
     let machine_settings = MachineSettings {
         crontab_program: config.crontab_program.clone().into(),
         data_dir: directory("dataDir", &config.data_dir)?,
+        forge_program: config.forge_program.clone().into(),
         git_program: config.git_program.clone().into(),
         home_dir: directory("homeDir", &config.home_dir)?,
         shell_program: config.shell_program.clone().into(),
@@ -1287,6 +1300,7 @@ async fn run_setup(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let machine_settings = MachineSettings {
         crontab_program: config.crontab_program.clone().into(),
         data_dir: directory("dataDir", &config.data_dir)?,
+        forge_program: config.forge_program.clone().into(),
         git_program: config.git_program.clone().into(),
         home_dir: directory("homeDir", &config.home_dir)?,
         shell_program: config.shell_program.clone().into(),
@@ -1361,6 +1375,7 @@ fn run_sync(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let machine_settings = MachineSettings {
         crontab_program: config.crontab_program.clone().into(),
         data_dir: directory("dataDir", &config.data_dir)?,
+        forge_program: config.forge_program.clone().into(),
         git_program: config.git_program.clone().into(),
         home_dir: directory("homeDir", &config.home_dir)?,
         shell_program: config.shell_program.clone().into(),
@@ -1432,6 +1447,7 @@ fn run_uninstall(arguments: &[String], force: bool) -> anyhow::Result<i32> {
     let machine_settings = MachineSettings {
         crontab_program: config.crontab_program.clone().into(),
         data_dir: directory("dataDir", &config.data_dir)?,
+        forge_program: config.forge_program.clone().into(),
         git_program: config.git_program.clone().into(),
         home_dir: directory("homeDir", &config.home_dir)?,
         shell_program: config.shell_program.clone().into(),
