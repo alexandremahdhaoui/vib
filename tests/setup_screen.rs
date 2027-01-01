@@ -337,6 +337,9 @@ fn a_repository_without_a_profile_says_so_and_enter_and_escape_go_on() {
 
     let wanted = "The repository private has no profile yet.";
     let mut terminal = page_of_the_profiles(&home, wanted);
+    let page = terminal.shows("q quit");
+    assert!(page.contains("r refresh"), "{page}");
+    assert!(!page.contains("select") && !page.contains("move"), "{page}");
     terminal.press(&format!("{ENTER}{DOWN}"));
     terminal.press(ESCAPE);
     terminal.shows("1 of 3 settings ready");

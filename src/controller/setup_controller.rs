@@ -680,12 +680,7 @@ impl<'a> Screen<'a> {
         if namespaces.is_empty() {
             let steps = HOW_TO_GET_A_REPOSITORY.map(|line| vec![part(line, Style::Plain)]);
 
-            return Page {
-                lines: [title].into_iter().chain(steps).collect(),
-                choices: 0..0,
-                keys: vec![help("r", "refresh"), help("esc", "back"), help("q", "quit")],
-                input: None,
-            };
+            return page_without_a_choice(title, steps);
         }
 
         let question = "Which repository do you want to use on this machine?";
@@ -716,25 +711,21 @@ impl<'a> Screen<'a> {
             Err(error) => {
                 let mistake = [sentence(mistakes_in_one_line(&error))];
 
-                return Page {
-                    lines: [title]
-                        .into_iter()
-                        .chain(paragraphs(&mistake, Style::Bad))
-                        .collect(),
-                    choices: 0..0,
-                    keys: vec![help("r", "refresh"), help("esc", "back"), help("q", "quit")],
-                    input: None,
-                };
+                return page_without_a_choice(title, paragraphs(&mistake, Style::Bad));
             }
         };
         let profiles = store.profiles();
-        let question = match profiles.is_empty() {
-            true => format!("The repository {} has no profile yet.", state.namespace),
-            false => format!(
-                "Which profile of {} do you want to use on this machine?",
-                state.namespace
-            ),
-        };
+
+        if profiles.is_empty() {
+            let text = format!("The repository {} has no profile yet.", state.namespace);
+
+            return page_without_a_choice(title, [vec![part(text, Style::Plain)]]);
+        }
+
+        let question = format!(
+            "Which profile of {} do you want to use on this machine?",
+            state.namespace
+        );
         let width = width_of(
             profiles
                 .iter()
@@ -873,6 +864,15 @@ fn complete() -> Page {
         lines: vec![vec![part(text, Style::Good)]],
         choices: 0..0,
         keys: vec![help("q", "quit")],
+        input: None,
+    }
+}
+
+fn page_without_a_choice(title: Vec<Part>, lines: impl IntoIterator<Item = Vec<Part>>) -> Page {
+    Page {
+        lines: [title].into_iter().chain(lines).collect(),
+        choices: 0..0,
+        keys: vec![help("r", "refresh"), help("esc", "back"), help("q", "quit")],
         input: None,
     }
 }
