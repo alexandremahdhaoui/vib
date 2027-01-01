@@ -946,9 +946,20 @@ fn resource_to_edit(
     }
 
     let is_called = |_: &str, file: &str| file == name;
-    let installed = sources_in(ports, &input.repositories, namespace, is_called);
+    let installed = match sources_in(ports, &input.repositories, namespace, is_called) {
+        Ok(installed) => only_one(name, installed)?,
+        Err(error) if suggestion.is_empty() => {
+            let reason = mistakes_in_one_line(&error);
+            let reason = format!(", and cannot search the installed files: {reason}");
 
-    only_one(name, installed.unwrap_or_default())?
+            return Err(ControllerError::resource_not_found(
+                "resource", name, namespace, reason,
+            ));
+        }
+        Err(_) => None,
+    };
+
+    installed
         .map(|(_, source)| source)
         .ok_or_else(|| ControllerError::resource_not_found("resource", name, namespace, suggestion))
 }

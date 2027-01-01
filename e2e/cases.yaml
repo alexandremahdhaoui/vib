@@ -1670,7 +1670,7 @@ edit_refuses_an_unknown_name:
   expect:
     exit: 1
     stderr: |
-      vib: cannot find resource "kubectl" in namespace "private"
+      vib: cannot find resource "kubectl" in namespace "private", and cannot search the installed files: cannot find profile "laptop" in namespace "private"
 edit_needs_a_name:
   after: edit_opens_the_file_of_a_resource_also_when_the_file_is_invalid
   run:
@@ -8008,6 +8008,22 @@ setup_leaves_out_a_file_that_git_ignores_and_describe_says_why:
           Set          tools
           Profile      laptop
           State        git ignores this file, so vib does not install it
+    - run:
+        - describe
+        - tools
+      expect:
+        stdout: |
+          Kind         FileSet
+          Name         tools
+          Description  Installs each file of files/tools at the same path in your home directory
+          Source       private/resources/all.yaml
+          Profile      laptop
+          State        up to date
+
+          FILE                                   INSTALLED            STATE
+          private/files/tools/.plugin/settings   ~/.plugin/settings   git ignores this file, so vib does not install it
+          private/files/tools/.token             ~/.token             git ignores this file, so vib does not install it
+          private/files/tools/.tool              ~/.tool              up to date
 sync_stops_when_it_cannot_take_the_changes_of_another_machine:
   steps:
     - program:

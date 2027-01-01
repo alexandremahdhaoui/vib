@@ -111,6 +111,8 @@ const SETTINGS_OF_SIGNATURES: [&str; 5] = [
     r"^(gpg\.format|user\.signingkey|gpg\.ssh\.defaultkeycommand)$",
 ];
 
+const IGNORED_BY_GIT: &str = "git ignores this file, so vib does not install it";
+
 const NO_SYSTEM_COMMAND: i32 = 3;
 
 const SYSTEM_DIRECTORIES: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
@@ -1794,11 +1796,13 @@ fn text_of_resource(
             ]
         })
         .collect();
-    let outdated = rows
+    let states: Vec<&str> = rows
         .iter()
-        .filter(|[_, _, state]| state != UP_TO_DATE)
-        .count();
-    let state = match (outdated, rows.len()) {
+        .map(|[_, _, state]| state.as_str())
+        .filter(|state| *state != IGNORED_BY_GIT)
+        .collect();
+    let outdated = states.iter().filter(|state| **state != UP_TO_DATE).count();
+    let state = match (outdated, states.len()) {
         (0, _) => UP_TO_DATE.to_string(),
         (1, 1) => "1 of 1 file is not up to date".to_string(),
         (1, all) => format!("1 of {all} files is not up to date"),
@@ -1837,7 +1841,7 @@ fn state_of(ports: &MachinePorts, git: &FilesOfGit, file: &InstalledFile) -> Str
         .is_some_and(|(_, path)| git.leaves_out(path));
 
     let state = match read_home_file(ports, &file.path) {
-        _ if is_left_out => "git ignores this file, so vib does not install it",
+        _ if is_left_out => IGNORED_BY_GIT,
         Err(error) => return with_every_cause(&error),
         Ok(None) => "not installed, run vib sync",
         Ok(Some(present)) if present.content == file.content && present.mode == file.mode => {
