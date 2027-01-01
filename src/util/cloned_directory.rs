@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use std::collections::BTreeSet;
+
 use super::addresses::has_a_user_or_a_password;
 
 const DIRECTORIES_OF_VIB: [&str; 4] = [
@@ -126,6 +128,30 @@ fn is_local_change(line: &str) -> bool {
 
 pub fn is_without_a_commit(status: &str) -> bool {
     status.lines().any(|line| line == "# branch.oid (initial)")
+}
+
+pub fn ignored_file_in_the_way(ignored: &str, added: &str) -> Option<String> {
+    let paths = |text| -> BTreeSet<&str> {
+        str::split_terminator(text, '\0')
+            .map(|path| path.trim_end_matches('/'))
+            .collect()
+    };
+    let (ignored, added) = (paths(ignored), paths(added));
+    let is_below_an_added_path =
+        |file: &&str| path_and_parents(file).any(|path| added.contains(path));
+
+    added
+        .iter()
+        .flat_map(|file| path_and_parents(file))
+        .find(|path| ignored.contains(path))
+        .or_else(|| ignored.iter().copied().find(is_below_an_added_path))
+        .map(String::from)
+}
+
+fn path_and_parents(path: &str) -> impl Iterator<Item = &str> {
+    std::iter::successors(Some(path), |path| {
+        path.rsplit_once('/').map(|(parent, _)| parent)
+    })
 }
 
 pub fn number_of_commits(count: usize) -> String {
@@ -243,6 +269,25 @@ mod tests {
             );
             assert_eq!(state.text(), text);
             assert_eq!(state.newest, "b2");
+        }
+    }
+
+    #[test]
+    fn an_ignored_file_is_in_the_way_of_an_equal_path_a_parent_and_a_child() {
+        for (ignored, added, file) in [
+            ("", "data\0", None),
+            ("data\0", "", None),
+            ("data\0", "data\0", Some("data")),
+            ("data\0", "data/x\0", Some("data")),
+            ("data/x\0", "data\0", Some("data/x")),
+            ("a/part/\0", "a/part\0", Some("a/part")),
+            ("data\0", "database\0data2/x\0", None),
+            ("build/a\0", "build/b\0", None),
+            ("a\nb\0", "a\0b\0", None),
+        ] {
+            let found = ignored_file_in_the_way(ignored, added);
+
+            assert_eq!(found.as_deref(), file, "{ignored:?} {added:?}");
         }
     }
 

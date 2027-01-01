@@ -10512,22 +10512,43 @@ sync_moves_a_clone_of_an_empty_repository_that_gets_commits_and_a_submodule:
       stdin: |
         cd "$HOME"
         export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
+        mkdir server/kept
+        echo text > server/kept/text
         echo first > server/plugin
-        git -C server add plugin
+        git -C server add --all
         git -C server commit --quiet --message first
+        echo plugin >> .tmux/plugins/.git/info/exclude
+        echo own > .tmux/plugins/plugin
         git -C server rev-parse HEAD
       expect:
         stdout: |
-          c3c4a7a2d0ba6d2c41356f447d1bf81baeef0599
+          9ad7dc900da9b89ebf0aea071b00e5461c5bbf48
+    - run:
+        - sync
+        - --force
+      expect:
+        stdout: |
+          info: the repository "tmux-plugins" stays as it is, because the new commits would overwrite its file "plugin"
+          Nothing to do
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cat "$HOME/.tmux/plugins/plugin"
+        rm "$HOME/.tmux/plugins/plugin"
+      expect:
+        stdout: |
+          own
     - run:
         - sync
         - --force
       expect:
         stdout: |
           info: update the repository "tmux-plugins", 1 commit
-          start {gitProgram} -C {homeDir}/.tmux/plugins merge --quiet --ff-only --no-overwrite-ignore c3c4a7a2d0ba6d2c41356f447d1bf81baeef0599
+          start {gitProgram} -C {homeDir}/.tmux/plugins merge --quiet --ff-only --no-overwrite-ignore 9ad7dc900da9b89ebf0aea071b00e5461c5bbf48
           Done
         files:
+          homeDir/.tmux/plugins/kept/text: "text\n"
           homeDir/.tmux/plugins/plugin: "first\n"
     - program:
         - sh
@@ -10550,7 +10571,7 @@ sync_moves_a_clone_of_an_empty_repository_that_gets_commits_and_a_submodule:
         git -C server rev-parse HEAD
       expect:
         stdout: |
-          e420baf02867f841dd3735f5e72a64a7387ea44b
+          4df2760ed53e1f5abc27d514e6307e49ea96f801
     - run:
         - sync
         - --force
@@ -10558,7 +10579,7 @@ sync_moves_a_clone_of_an_empty_repository_that_gets_commits_and_a_submodule:
         stdout: |
           info: update the repository "tmux-plugins", 1 commit
           info: vib does not update the submodules of the repository "tmux-plugins", run this command after the update: git -C ~/.tmux/plugins submodule update
-          start {gitProgram} -C {homeDir}/.tmux/plugins merge --quiet --ff-only --no-overwrite-ignore e420baf02867f841dd3735f5e72a64a7387ea44b
+          start {gitProgram} -C {homeDir}/.tmux/plugins merge --quiet --ff-only --no-overwrite-ignore 4df2760ed53e1f5abc27d514e6307e49ea96f801
           Done
     - program:
         - sh
@@ -10567,8 +10588,10 @@ sync_moves_a_clone_of_an_empty_repository_that_gets_commits_and_a_submodule:
         cd "$HOME"
         export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
         cat .tmux/plugins/part/text
-        echo second > server/plugin
-        git -C server commit --quiet --all --message second
+        rm -r server/kept
+        echo second > server/kept
+        git -C server add --all
+        git -C server commit --quiet --message second
       expect:
         stdout: |
           one
@@ -10579,10 +10602,11 @@ sync_moves_a_clone_of_an_empty_repository_that_gets_commits_and_a_submodule:
         stdout: |
           info: update the repository "tmux-plugins", 1 commit
           info: vib does not update the submodules of the repository "tmux-plugins", run this command after the update: git -C ~/.tmux/plugins submodule update
-          start {gitProgram} -C {homeDir}/.tmux/plugins merge --quiet --ff-only --no-overwrite-ignore 13264529dbe936cd21c0d86f4e37f5ec6c781a01
+          start {gitProgram} -C {homeDir}/.tmux/plugins merge --quiet --ff-only --no-overwrite-ignore 86bded77efbf2ebd9f15698f49732b94451a8330
           Done
         files:
-          homeDir/.tmux/plugins/plugin: "second\n"
+          homeDir/.tmux/plugins/kept: "second\n"
+          homeDir/.tmux/plugins/kept/text: null
     - program:
         - sh
         - -e

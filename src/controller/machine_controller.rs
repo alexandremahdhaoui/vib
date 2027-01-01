@@ -53,7 +53,8 @@ use crate::util::bash_mistakes::{
     FIRST_MISTAKE_OF_EACH_CODE, WITHOUT_EXTGLOB, WITH_EXTGLOB,
 };
 use crate::util::cloned_directory::{
-    do_overlap, is_without_a_commit, number_of_commits, ClonedDirectory, ClonedKind, StateOfClone,
+    do_overlap, ignored_file_in_the_way, is_without_a_commit, number_of_commits, ClonedDirectory,
+    ClonedKind, StateOfClone,
 };
 use crate::util::config_text::{
     entries_in, mistakes_in_config, with_entry, with_skipped_signatures, Entry,
@@ -1892,6 +1893,7 @@ impl GitOfClone<'_> {
             "status",
             "--porcelain=v2",
             "--branch",
+            "--untracked-files=normal",
         ])?;
         let commits = if is_without_a_commit(&status) {
             "refs/remotes/origin/HEAD"
@@ -1906,30 +1908,28 @@ impl GitOfClone<'_> {
     }
 
     fn ignored_file_in_the_way(&self, state: &StateOfClone) -> Result<Option<String>, String> {
-        if state.is_without_a_commit {
-            return Ok(None);
-        }
-
-        let added = self.answer(&[
-            "diff",
-            "--name-only",
-            "--no-renames",
-            "--diff-filter=A",
+        let ignored = self.answer(&[
+            "ls-files",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
             "-z",
-            "HEAD",
-            &state.newest,
         ])?;
-        let added: Vec<&str> = added.split_terminator('\0').collect();
-        let in_the_home_directory = |file: &&str| format!("{}/{file}", self.path);
-        let paths = added.iter().map(in_the_home_directory).collect();
-        let missing =
-            missing_paths(self.ports, paths).map_err(|error| mistakes_in_one_line(&error))?;
-        let missing: BTreeSet<&String> = missing.iter().collect();
+        let added = if state.is_without_a_commit {
+            self.answer(&["ls-tree", "-r", "--name-only", "-z", &state.newest])?
+        } else {
+            self.answer(&[
+                "diff",
+                "--name-only",
+                "--no-renames",
+                "--diff-filter=A",
+                "-z",
+                "HEAD",
+                &state.newest,
+            ])?
+        };
 
-        Ok(added
-            .iter()
-            .find(|file| !missing.contains(&in_the_home_directory(file)))
-            .map(ToString::to_string))
+        Ok(ignored_file_in_the_way(&ignored, &added))
     }
 
     fn try_to_move(&self, state: &StateOfClone) -> Result<(), String> {
