@@ -534,7 +534,7 @@ grep_stops_when_one_resource_file_has_a_mistake:
   expect:
     exit: 1
     stderr: |
-      vib: cannot use every resource file, invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet. Repair the mistake, or go on without the broken files with vib grep --force
+      vib: cannot use every resource file, invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet. Repair the mistake, or go on without the broken files with vib grep --force
 grep_with_force_searches_the_other_files:
   after: grep_stops_when_one_resource_file_has_a_mistake
   run:
@@ -548,7 +548,7 @@ grep_with_force_searches_the_other_files:
       private/resources/sets.yaml:15:    - buy: echo milk
       private/scripts/common/morning:2:echo "Drink milk"
     stderr: |
-      vib: invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      vib: invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet
 get_stops_when_one_resource_file_has_a_mistake:
   after: grep_stops_when_one_resource_file_has_a_mistake
   run:
@@ -558,7 +558,7 @@ get_stops_when_one_resource_file_has_a_mistake:
   expect:
     exit: 1
     stderr: |
-      vib: cannot use every resource file, invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet. Repair the mistake, or go on without the broken files with vib get --force
+      vib: cannot use every resource file, invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet. Repair the mistake, or go on without the broken files with vib get --force
 get_with_force_lists_the_resources_of_the_other_files:
   after: grep_stops_when_one_resource_file_has_a_mistake
   run:
@@ -571,7 +571,7 @@ get_with_force_lists_the_resources_of_the_other_files:
     stdout: |
       common
     stderr: |
-      vib: invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      vib: invalid resource files: private/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet
 grep_also_searches_a_note_in_latin_1_and_reports_a_binary_file_once:
   after: grep_searches_resources_scripts_and_notes
   files:
@@ -696,7 +696,7 @@ get_of_every_namespace_stops_at_a_broken_repository:
   expect:
     exit: 1
     stderr: |
-      vib: cannot use the repository team-a, reading the repository of namespace "team-a": invalid resource files: {dataDir}/team-a/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet. Repair the mistake, or go on without this repository with vib get --force
+      vib: cannot use the repository team-a, reading the repository of namespace "team-a": invalid resource files: {dataDir}/team-a/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet. Repair the mistake, or go on without this repository with vib get --force
 get_of_every_namespace_with_force_leaves_out_only_the_broken_file:
   after: get_of_every_namespace_stops_at_a_broken_repository
   run:
@@ -712,7 +712,7 @@ get_of_every_namespace_with_force_leaves_out_only_the_broken_file:
       private     laptop   Profile
       team-a      notes    DocSet
     stderr: |
-      vib: invalid resource files: team-a/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      vib: invalid resource files: team-a/resources/broken.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet
 get_refuses_a_namespace_in_a_file:
   after: get_lists_the_resources_of_every_namespace
   files:
@@ -2119,7 +2119,7 @@ get_refuses_a_missing_kind:
   expect:
     exit: 1
     stderr: |
-      vib: missing kind, expected all, cronjob, docset, expressionset, fileset, profile, resolver or scriptset
+      vib: missing kind, expected all, cronjob, docset, expressionset, fileset, profile, repository, resolver or scriptset
 render_refuses_a_config_without_repositories:
   run:
     - render
@@ -5640,7 +5640,7 @@ describe_refuses_an_unknown_kind:
   expect:
     exit: 1
     stderr: |
-      vib: unknown kind "files", expected cronjob, docset, expressionset, fileset, profile, resolver or scriptset
+      vib: unknown kind "files", expected cronjob, docset, expressionset, fileset, profile, repository, resolver or scriptset
 edit_opens_the_source_of_an_installed_path:
   after: sync_installs_the_scripts_and_files_of_the_profile
   files:
@@ -7699,9 +7699,9 @@ sync_with_force_keeps_the_owner_of_an_equal_file_of_a_broken_repository:
   expect:
     exit: 1
     stdout: |
-      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet
       error: team stays as it is until you repair this mistake
-      error: {homeDir}/.local/bin/noon stays as it is, because it belongs to repository "team". Repair the mistake in team first, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      error: {homeDir}/.local/bin/noon stays as it is, because it belongs to repository "team". Repair the mistake in team first, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet
       Nothing to do
     stderr: |
       vib: team was left out
@@ -7717,7 +7717,7 @@ sync_with_force_never_removes_an_installed_file_of_a_broken_repository:
   expect:
     exit: 1
     stdout: |
-      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet
       error: team stays as it is until you repair this mistake
       Nothing to do
     stderr: |
@@ -8912,7 +8912,7 @@ apply_stops_when_another_repository_has_a_mistake:
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: cannot use the repository team, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet. Repair the mistake, or go on without this repository with vib apply --force
+      vib: Nothing changed: cannot use the repository team, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet. Repair the mistake, or go on without this repository with vib apply --force
 apply_with_force_installs_the_files_beside_a_broken_repository:
   after: apply_stops_when_another_repository_has_a_mistake
   run:
@@ -8923,7 +8923,7 @@ apply_with_force_installs_the_files_beside_a_broken_repository:
   expect:
     exit: 1
     stdout: |
-      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet
       error: team stays as it is until you repair this mistake
       change {dataDir}/private/resources/my-scripts.yaml
         -   comment: none
@@ -8989,9 +8989,9 @@ apply_with_force_keeps_a_file_of_a_broken_repository_as_it_is:
   expect:
     exit: 1
     stdout: |
-      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      error: reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet
       error: team stays as it is until you repair this mistake
-      error: {homeDir}/.local/bin/noon stays as it is, because it belongs to repository "team". Repair the mistake in team first, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Resolver or ScriptSet
+      error: {homeDir}/.local/bin/noon stays as it is, because it belongs to repository "team". Repair the mistake in team first, reading the repository of namespace "team": invalid resource files: {dataDir}/team/resources/all.yaml:1:7: unknown kind "Milk", expected CronJob, DocSet, ExpressionSet, FileSet, Profile, Repository, Resolver or ScriptSet
       create {dataDir}/private/resources/scriptset.extra.yaml
         + apiVersion: vib.amahdha.com/v1alpha1
         + kind: ScriptSet
@@ -9580,7 +9580,109 @@ sync_refuses_to_overwrite_an_edited_cron_job:
   expect:
     exit: 1
     stderr: |
-      vib: Nothing changed: the cron job "wake-up" was edited in the cron table, its line is now: 30 8 * * * $HOME/.local/bin/morning. Move your change to its resource file with vib edit wake-up, or overwrite the entry with --force
+      vib: Nothing changed: the cron job "wake-up" was edited in the cron table, its line is now: 30 8 * * * $HOME/.local/bin/morning. Move your change to its resource file with vib edit wake-up --namespace=private, or overwrite the entry with --force
+sync_accepts_an_edited_cron_job_after_the_same_change_in_its_resource_file:
+  after: sync_refuses_to_overwrite_an_edited_cron_job
+  files:
+    dataDir/private/resources/cron.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: CronJob
+      metadata:
+        name: wake-up
+      spec:
+        schedule: "30 8 * * *"
+        script: morning
+  run:
+    - sync
+    - --force
+  expect:
+    stdout: |
+      change the cron table with {crontabProgram}
+        - # Managed by vib. CronJob: private/wake-up. Written line: 0 7 * * mon-fri $HOME/.local/bin/morning
+        + # Managed by vib. CronJob: private/wake-up. Written line: 30 8 * * * $HOME/.local/bin/morning
+      Done
+    files:
+      homeDir/cron-table: |
+        # Managed by vib. CronJob: private/wake-up. Written line: 30 8 * * * $HOME/.local/bin/morning
+        30 8 * * * $HOME/.local/bin/morning
+        */5 * * * * date
+sync_changes_only_the_cron_jobs_of_the_given_namespace:
+  files:
+    crontabProgram: |
+      #!/bin/sh
+      if [ "$1" = -l ]; then
+        exec cat "$HOME/cron-table"
+      fi
+      exec cp "$1" "$HOME/cron-table"
+    homeDir/cron-table: |
+      # Managed by vib. CronJob: private/wake-up. Written line: @daily $HOME/.local/bin/morning
+      @daily $HOME/.local/bin/morning
+      # Managed by vib. CronJob: team/wake-up. Written line: @daily $HOME/.local/bin/noon
+      @hourly $HOME/.local/bin/noon
+    homeDir/.config/vib/config.yaml: |
+      insecureSkipSignatureVerify: true
+      repositories:
+        - namespace: private
+          profile: laptop
+        - namespace: team
+          profile: laptop
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        refs: []
+    dataDir/team/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        refs: []
+    shellProgram: "#!/bin/sh\nexec sh \"$@\"\n"
+  run:
+    - sync
+    - --namespace=private
+    - --force
+  expect:
+    stdout: |
+      sync only private
+      change the cron table with {crontabProgram}
+        - # Managed by vib. CronJob: private/wake-up. Written line: @daily $HOME/.local/bin/morning
+        - @daily $HOME/.local/bin/morning
+      Done
+    files:
+      homeDir/cron-table: |
+        # Managed by vib. CronJob: team/wake-up. Written line: @daily $HOME/.local/bin/noon
+        @hourly $HOME/.local/bin/noon
+uninstall_names_the_reason_when_it_cannot_read_the_cron_table:
+  files:
+    crontabProgram: "#!/bin/sh\necho 'must be privileged' >&2\nexit 1\n"
+    homeDir/.config/vib/config.yaml: |
+      insecureSkipSignatureVerify: true
+      repositories:
+        - namespace: private
+          profile: laptop
+  run:
+    - uninstall
+    - --force
+  expect:
+    stdout: |
+      info: cannot remove cron jobs, reading the cron table: {crontabProgram} ended with exit status: 1: must be privileged. If your cron table contains cron jobs of vib, remove them with crontab -e
+      info: the vib program stays, because it is not in ~/.local/bin
+      info: your repositories in ~/.local/share/vib stay
+      remove {homeDir}/.config/vib/config.yaml
+        - insecureSkipSignatureVerify: true
+        - repositories:
+        -   - namespace: private
+        -     profile: laptop
+      1 file will be removed
+      Done
+    files:
+      homeDir/.config/vib/config.yaml: null
 sync_with_force_overwrites_an_edited_cron_job:
   after: sync_refuses_to_overwrite_an_edited_cron_job
   run:
@@ -9900,6 +10002,291 @@ lint_finds_each_mistake_in_a_cron_job:
       {dataDir}/private/resources/cron.yaml:7:11: cannot find script "mornin", did you mean "morning"?
       {dataDir}/private/resources/cron.yaml:14:13: invalid schedule "every day", expected 5 fields with one space between them, for example "0 3 * * *", or one of @daily, @hourly, @monthly, @reboot, @weekly, @yearly
       {dataDir}/private/resources/cron.yaml:15:11: the profile "laptop" does not install script "morning", add the script set "common" to its refs
+setup_names_a_repository_that_is_not_cloned_yet:
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      insecureSkipSignatureVerify: true
+      repositories:
+        - namespace: private
+          profile: laptop
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        refs:
+          - name: common
+          - name: tmux-plugins
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: ScriptSet
+      metadata:
+        name: common
+      spec:
+        comment: none
+        scripts:
+          - name: morning
+            description: Say hello
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Repository
+      metadata:
+        name: tmux-plugins
+      spec:
+        address: "{homeDir}/server"
+        path: .tmux/plugins
+    dataDir/private/scripts/common/morning: "echo hello\n"
+    gitProgram: "#!/bin/sh\nexec git \"$@\"\n"
+    shellProgram: "#!/bin/sh\nexec sh \"$@\"\n"
+  run:
+    - setup
+    - --namespace=private
+    - --local-only
+    - --profile=laptop
+    - --force
+  expect:
+    stdout: |
+      info: the repository "tmux-plugins" is not cloned yet, run vib sync
+      create managed {homeDir}/.local/bin/morning
+        + echo hello
+      Done
+    files:
+      homeDir/.local/bin/morning: "echo hello\n"
+    modes:
+      homeDir/.local/bin/morning: "555"
+sync_makes_the_other_changes_when_the_server_does_not_answer:
+  after: setup_names_a_repository_that_is_not_cloned_yet
+  files:
+    dataDir/private/scripts/common/morning: "echo good morning\n"
+  run:
+    - sync
+    - --force
+  expect:
+    exit: 1
+    stdout: |
+      error: cannot clone the repository "tmux-plugins": fatal: '{homeDir}/server' does not appear to be a git repository fatal: Could not read from remote repository. Please make sure you have the correct access rights and the repository exists.
+      error: the repository "tmux-plugins" will not be cloned, run vib sync again when the server answers
+      change managed {homeDir}/.local/bin/morning
+        - echo hello
+        + echo good morning
+      Done
+    stderr: |
+      vib: the repository "tmux-plugins" was not cloned
+    files:
+      homeDir/.local/bin/morning: "echo good morning\n"
+    modes:
+      homeDir/.local/bin/morning: "555"
+sync_clones_a_missing_repository_once_and_never_changes_it_afterwards:
+  steps:
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$HOME"
+        git config --global user.name ada
+        git config --global user.email ada@example.org
+        git init --quiet --initial-branch=main server
+        cd server
+        echo first > plugin
+        git add plugin
+        git commit --quiet --message first
+        cat plugin
+      expect:
+        stdout: |
+          first
+    - run:
+        - describe
+        - repository
+        - tmux-plugins
+      files:
+        homeDir/.config/vib/config.yaml: |
+          defaultNamespace: private
+          insecureSkipSignatureVerify: true
+          repositories:
+            - namespace: private
+              profile: laptop
+        dataDir/private/resources/all.yaml: |
+          apiVersion: vib.amahdha.com/v1alpha1
+          kind: Profile
+          metadata:
+            name: laptop
+          spec:
+            push: false
+            refs:
+              - name: tmux-plugins
+          ---
+          apiVersion: vib.amahdha.com/v1alpha1
+          kind: Repository
+          metadata:
+            name: tmux-plugins
+          spec:
+            address: "{homeDir}/server"
+            path: .tmux/plugins
+        gitProgram: "#!/bin/sh\nexec git \"$@\"\n"
+        shellProgram: "#!/bin/sh\nexec sh \"$@\"\n"
+      expect:
+        stdout: |
+          Kind         Repository
+          Name         tmux-plugins
+          Description  Clones {homeDir}/server into ~/.tmux/plugins
+          Source       private/resources/all.yaml
+          Profile      laptop
+          State        not cloned, run vib sync
+    - run:
+        - diff
+      expect:
+        stdout: |
+          info: clone the repository "tmux-plugins" from {homeDir}/server
+          clone into {homeDir}/.tmux/plugins: {homeDir}/server
+    - run:
+        - sync
+        - --force
+      expect:
+        stdout: |
+          info: clone the repository "tmux-plugins" from {homeDir}/server
+          clone into {homeDir}/.tmux/plugins: {homeDir}/server
+          Done
+        files:
+          homeDir/.tmux/plugins/plugin: "first\n"
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cd "$HOME"
+        cat .tmux/plugins/plugin
+        echo own > .tmux/plugins/plugin
+        rm -r server
+      expect:
+        stdout: |
+          first
+    - run:
+        - sync
+      expect:
+        stdout: |
+          Nothing to do
+    - run:
+        - describe
+        - tmux-plugins
+      expect:
+        stdout: |
+          Kind         Repository
+          Name         tmux-plugins
+          Description  Clones {homeDir}/server into ~/.tmux/plugins
+          Source       private/resources/all.yaml
+          Profile      laptop
+          State        cloned
+    - program:
+        - sh
+        - -e
+      stdin: |
+        cat "$HOME/.tmux/plugins/plugin"
+      expect:
+        stdout: |
+          own
+sync_refuses_to_clone_into_a_directory_with_an_installed_file:
+  after: setup_names_a_repository_that_is_not_cloned_yet
+  files:
+    dataDir/private/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: laptop
+      spec:
+        push: false
+        refs:
+          - name: tmux
+          - name: tmux-plugins
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: tmux
+      spec:
+        comment: none
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Repository
+      metadata:
+        name: tmux-plugins
+      spec:
+        address: "{homeDir}/server"
+        path: .tmux
+    dataDir/private/files/tmux/.tmux/conf: "set -g mouse on\n"
+  run:
+    - sync
+  expect:
+    exit: 1
+    stderr: |
+      vib: Nothing changed: invalid file private/resources/all.yaml: cannot clone into ~/.tmux, because private/resources/all.yaml uses ~/.tmux/conf
+apply_names_the_command_that_clones_a_repository:
+  after: setup_names_a_repository_that_is_not_cloned_yet
+  files:
+    homeDir/notes.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Repository
+      metadata:
+        name: notes
+      spec:
+        address: https://example.org/notes
+        path: notes
+  run:
+    - apply
+    - -f
+    - "{homeDir}/notes.yaml"
+    - --force
+  expect:
+    stdout: |
+      info: the profile laptop does not use notes, so vib does not clone this repository
+      create {dataDir}/private/resources/repository.notes.yaml
+        + apiVersion: vib.amahdha.com/v1alpha1
+        + kind: Repository
+        + metadata:
+        +   name: notes
+        + spec:
+        +   address: https://example.org/notes
+        +   path: notes
+      Done
+    files:
+      dataDir/private/resources/repository.notes.yaml: |
+        apiVersion: vib.amahdha.com/v1alpha1
+        kind: Repository
+        metadata:
+          name: notes
+        spec:
+          address: https://example.org/notes
+          path: notes
+lint_finds_each_mistake_in_a_repository:
+  files:
+    dataDir/private/resources/git.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Repository
+      metadata:
+        name: plugins
+      spec:
+        address: tmux-plugins/tpm
+        path: ~/.tmux
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Repository
+      metadata:
+        name: notes
+      spec:
+        address: https://invented-token@example.org/notes
+        path: .config/vib/notes
+    shellProgram: "#!/bin/sh\nexec sh \"$@\"\n"
+  run:
+    - lint
+    - "{dataDir}/private"
+  expect:
+    exit: 1
+    stdout: |
+      {dataDir}/private/resources/git.yaml:6:12: invalid address "tmux-plugins/tpm", expected an address such as https://github.com/tmux-plugins/tpm
+      {dataDir}/private/resources/git.yaml:7:9: invalid path "~/.tmux", expected a path that starts in your home directory, for example .tmux/plugins/tpm
+      {dataDir}/private/resources/git.yaml:14:12: cannot use an address with a user name, a password or a token, use an SSH address or the credential helper of git
+      {dataDir}/private/resources/git.yaml:15:9: cannot use the path ".config/vib/notes", because vib writes its own files into ~/.config/vib
 sync_without_repositories_removes_nothing:
   after: sync_installs_the_scripts_and_files_of_the_profile
   files:

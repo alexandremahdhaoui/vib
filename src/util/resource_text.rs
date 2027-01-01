@@ -35,6 +35,8 @@ pub struct Resource {
 }
 
 pub struct Spec {
+    pub address: Option<Word>,
+    pub path: Option<Word>,
     pub resolver_ref: Option<Reference>,
     pub arbitrary_keys: Vec<Word>,
     pub key_values: Vec<Entry>,
@@ -87,6 +89,8 @@ fn resource(document: &Node) -> Resource {
         name: word(metadata("name"), start),
         namespace: word(metadata("namespace"), start),
         spec: Spec {
+            address: word(part("address"), start),
+            path: word(part("path"), start),
             resolver_ref: reference(part("resolverRef"), start),
             arbitrary_keys: words(part("arbitraryKeys"), start),
             key_values: items(part("keyValues"))

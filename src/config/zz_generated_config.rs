@@ -951,7 +951,7 @@ pub struct VibDescribeConfig {
     pub git_program: String,
     /// Home directory of the user
     pub home_dir: String,
-    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile cronjob Scripts that cron starts at fixed times docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin
+    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile cronjob Scripts that cron starts at fixed times docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses repository Git repositories that vib clones when their directory is missing resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin
     pub kind: String,
     /// Name of the resource. vib describe and vib edit also accept the name or path of an installed file
     pub name: String,
@@ -1984,7 +1984,7 @@ pub struct VibGetConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
-    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile cronjob Scripts that cron starts at fixed times docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin
+    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile cronjob Scripts that cron starts at fixed times docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses repository Git repositories that vib clones when their directory is missing resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin
     pub kind: String,
     /// Names of the resources to list, or all if you give no name
     pub names: Vec<String>,
@@ -2589,7 +2589,7 @@ pub struct VibRenderConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
-    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile cronjob Scripts that cron starts at fixed times docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin
+    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile cronjob Scripts that cron starts at fixed times docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses repository Git repositories that vib clones when their directory is missing resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin
     pub kind: String,
     /// Name of the resource. vib describe and vib edit also accept the name or path of an installed file
     pub name: String,

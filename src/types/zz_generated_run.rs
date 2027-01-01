@@ -141,6 +141,19 @@ pub struct GitBuildMerge {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitClone {
+    pub address: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitCloneChange {
+    pub directory: PathBuf,
+    pub program: PathBuf,
+    pub request: GitClone,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GitFetch {
     pub path: String,
     pub address: String,
@@ -285,6 +298,7 @@ pub enum Change {
     FailAfter(String),
     Force(bool),
     LeaveFilesOf { owner: String, hint: String },
+    GitClone(GitCloneChange),
     GitMoveBranch(GitMoveBranchChange),
     GitPush(GitPushChange),
     RemoveFile(RemoveFileChange),

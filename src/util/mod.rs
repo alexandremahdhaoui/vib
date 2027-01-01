@@ -23,6 +23,7 @@
 
 pub mod applied_resources;
 pub mod bash_mistakes;
+pub mod cloned_directory;
 pub mod config_text;
 pub mod cron_schedule;
 pub mod cron_table;

@@ -281,6 +281,10 @@ controllers:
         spec:
           directory: dataDir
           program: gitProgram
+      - kind: gitClone
+        spec:
+          directory: homeDir
+          program: gitProgram
       - kind: gitFetch
         spec:
           directory: dataDir
@@ -486,7 +490,7 @@ errors:
   brokenRepository:
     message: cannot use the repository {namespace}, {mistake} Repair the mistake, or go on without this repository with {command} --force
   editedCronJob:
-    message: the cron job "{name}" was edited in the cron table, {change}. Move your change to its resource file with vib edit {name}, or overwrite the entry with --force
+    message: the cron job "{name}" was edited in the cron table, {change}. Move your change to its resource file with vib edit {name} --namespace={namespace}, or overwrite the entry with --force
   fileInGitLfs:
     message: cannot commit or push {path} in commit {commit}, because Git LFS uploads the content of this file and vib cannot search it. Add the file without Git LFS, or keep it outside of the repository
   fileOfAnotherKind:
@@ -532,7 +536,7 @@ errors:
         {commands}
       The last choice is vib setup with --insecure-skip-signature-verify. vib then installs scripts of everybody who can push to your repository
   missingKind:
-    message: missing kind, expected all, cronjob, docset, expressionset, fileset, profile, resolver or scriptset
+    message: missing kind, expected all, cronjob, docset, expressionset, fileset, profile, repository, resolver or scriptset
   missingName:
     message: missing name of the {kind}, use vib render {kind} NAME
   missingLocalRepository:

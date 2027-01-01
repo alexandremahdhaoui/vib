@@ -167,7 +167,7 @@ static PROGRAM: Program = Program {
                     required: false,
                     repeats: false,
                     secret: false,
-                    help: "Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile [env: VIB_KIND]\ncronjob        Scripts that cron starts at fixed times\ndocset         Your notes. vib never copies them to your home directory\nexpressionset  Aliases, functions and other shell code\nfileset        Config files that vib installs in your home directory\nprofile        The sets that one type of machine uses\nresolver       A template that turns a name and a value into shell code\nscriptset      Scripts that vib installs in ~/.local/bin",
+                    help: "Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile [env: VIB_KIND]\ncronjob        Scripts that cron starts at fixed times\ndocset         Your notes. vib never copies them to your home directory\nexpressionset  Aliases, functions and other shell code\nfileset        Config files that vib installs in your home directory\nprofile        The sets that one type of machine uses\nrepository     Git repositories that vib clones when their directory is missing\nresolver       A template that turns a name and a value into shell code\nscriptset      Scripts that vib installs in ~/.local/bin",
                 },
                 Argument {
                     name: "name",
@@ -259,7 +259,7 @@ static PROGRAM: Program = Program {
                     required: false,
                     repeats: false,
                     secret: false,
-                    help: "Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile [env: VIB_KIND]\ncronjob        Scripts that cron starts at fixed times\ndocset         Your notes. vib never copies them to your home directory\nexpressionset  Aliases, functions and other shell code\nfileset        Config files that vib installs in your home directory\nprofile        The sets that one type of machine uses\nresolver       A template that turns a name and a value into shell code\nscriptset      Scripts that vib installs in ~/.local/bin",
+                    help: "Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile [env: VIB_KIND]\ncronjob        Scripts that cron starts at fixed times\ndocset         Your notes. vib never copies them to your home directory\nexpressionset  Aliases, functions and other shell code\nfileset        Config files that vib installs in your home directory\nprofile        The sets that one type of machine uses\nrepository     Git repositories that vib clones when their directory is missing\nresolver       A template that turns a name and a value into shell code\nscriptset      Scripts that vib installs in ~/.local/bin",
                 },
                 Argument {
                     name: "names",
@@ -315,7 +315,7 @@ static PROGRAM: Program = Program {
                     required: false,
                     repeats: false,
                     secret: false,
-                    help: "Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile [env: VIB_KIND]\ncronjob        Scripts that cron starts at fixed times\ndocset         Your notes. vib never copies them to your home directory\nexpressionset  Aliases, functions and other shell code\nfileset        Config files that vib installs in your home directory\nprofile        The sets that one type of machine uses\nresolver       A template that turns a name and a value into shell code\nscriptset      Scripts that vib installs in ~/.local/bin",
+                    help: "Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile [env: VIB_KIND]\ncronjob        Scripts that cron starts at fixed times\ndocset         Your notes. vib never copies them to your home directory\nexpressionset  Aliases, functions and other shell code\nfileset        Config files that vib installs in your home directory\nprofile        The sets that one type of machine uses\nrepository     Git repositories that vib clones when their directory is missing\nresolver       A template that turns a name and a value into shell code\nscriptset      Scripts that vib installs in ~/.local/bin",
                 },
                 Argument {
                     name: "name",

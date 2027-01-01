@@ -84,10 +84,14 @@ impl ControllerError {
         })
     }
 
-    pub fn edited_cron_job(name: impl std::fmt::Display, change: impl std::fmt::Display) -> Self {
+    pub fn edited_cron_job(
+        name: impl std::fmt::Display,
+        change: impl std::fmt::Display,
+        namespace: impl std::fmt::Display,
+    ) -> Self {
         Self(Reason::Refused {
             error_type: "editedCronJob",
-            message: format!("the cron job \"{}\" was edited in the cron table, {}. Move your change to its resource file with vib edit {}, or overwrite the entry with --force", escaped(&name), escaped(&change), escaped(&name)),
+            message: format!("the cron job \"{}\" was edited in the cron table, {}. Move your change to its resource file with vib edit {} --namespace={}, or overwrite the entry with --force", escaped(&name), escaped(&change), escaped(&name), escaped(&namespace)),
         })
     }
 
@@ -226,7 +230,7 @@ impl ControllerError {
     pub fn missing_kind() -> Self {
         Self(Reason::Refused {
             error_type: "missingKind",
-            message: "missing kind, expected all, cronjob, docset, expressionset, fileset, profile, resolver or scriptset".to_string(),
+            message: "missing kind, expected all, cronjob, docset, expressionset, fileset, profile, repository, resolver or scriptset".to_string(),
         })
     }
 

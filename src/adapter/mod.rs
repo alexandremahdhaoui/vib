@@ -27,6 +27,7 @@ pub mod zz_generated_embedded_documents;
 pub mod zz_generated_file_of_the_user;
 pub mod zz_generated_git_build_commit;
 pub mod zz_generated_git_build_merge;
+pub mod zz_generated_git_clone;
 pub mod zz_generated_git_fetch;
 pub mod zz_generated_git_move_branch;
 pub mod zz_generated_git_push;
@@ -76,6 +77,8 @@ pub use zz_generated_file_of_the_user as file_of_the_user;
 pub use zz_generated_git_build_commit as git_build_commit;
 
 pub use zz_generated_git_build_merge as git_build_merge;
+
+pub use zz_generated_git_clone as git_clone;
 
 pub use zz_generated_git_fetch as git_fetch;
 

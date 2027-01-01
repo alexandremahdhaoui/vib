@@ -21,6 +21,7 @@ use regex::Regex;
 
 use crate::controller::{ControllerError, ResourceControllerImpl, ResourceMethods, ResourcePorts};
 use crate::port::failure::Cause;
+use crate::types::cloned_repository_spec::ClonedRepositorySpec;
 use crate::types::cron_job_spec::CronJobSpec;
 use crate::types::edited_resource::EditedResource;
 use crate::types::expression_set::ExpressionSet;
@@ -41,6 +42,7 @@ use crate::types::search::Search;
 use crate::types::selection::Selection;
 use crate::types::text::Text;
 use crate::util::bash_mistakes::turns_on_extglob;
+use crate::util::cloned_directory::ClonedDirectory;
 use crate::util::config_text::is_a_namespace;
 use crate::util::cron_table::CronEntry;
 use crate::util::installed_file::without_dots;
@@ -60,7 +62,7 @@ const BINARY_MATCH: &str = "binary file matches";
 const EVERY_KIND: &str = "all";
 
 const KINDS_OF_GET: &str =
-    "all, cronjob, docset, expressionset, fileset, profile, resolver or scriptset";
+    "all, cronjob, docset, expressionset, fileset, profile, repository, resolver or scriptset";
 
 const KINDS_OF_RENDER: &str = "expressionset or profile";
 
@@ -88,6 +90,7 @@ pub(super) struct Store {
 
 pub(super) struct DescribedResource {
     pub(super) lines: Vec<(&'static str, String)>,
+    pub(super) clone: Option<ClonedDirectory>,
     pub(super) cron_entry: Option<CronEntry>,
     pub(super) directory: Option<String>,
     pub(super) profiles: Vec<String>,
@@ -266,7 +269,7 @@ impl ResourceMethods for ResourceControllerImpl {
                 return Err(ControllerError::missing_name(kind));
             }
             "expressionset" | "profile" => {}
-            "cronjob" | "docset" | "fileset" | "resolver" | "scriptset" => {
+            "cronjob" | "docset" | "fileset" | "repository" | "resolver" | "scriptset" => {
                 return Err(ControllerError::no_shell_code(readable(&kind)));
             }
             _ => {
@@ -418,6 +421,7 @@ fn refuse_or_leave_out(
 fn in_namespace(mut resource: Resource, namespace: &str) -> Resource {
     let metadata = match &mut resource {
         Resource::CronJob(job) => &mut job.metadata,
+        Resource::Repository(repository) => &mut repository.metadata,
         Resource::DocSet(set) => &mut set.metadata,
         Resource::ExpressionSet(set) => &mut set.metadata,
         Resource::FileSet(set) => &mut set.metadata,
@@ -658,6 +662,7 @@ impl Store {
             .map(|document| {
                 let (kind, description, directory) = facts_about(&document.document);
                 let cron_entry = self.cron_entry_of(&document.document);
+                let clone = cloned_directory_of(document);
                 let profiles = self.profiles_with(name);
                 let mut lines = vec![
                     ("Kind", kind.to_string()),
@@ -677,6 +682,7 @@ impl Store {
 
                 DescribedResource {
                     lines,
+                    clone,
                     cron_entry,
                     directory,
                     profiles,
@@ -1081,6 +1087,7 @@ fn sources_in<'a>(
                 | Resource::DocSet(_)
                 | Resource::ExpressionSet(_)
                 | Resource::Profile(_)
+                | Resource::Repository(_)
                 | Resource::Resolver(_) => continue,
             };
             let directory = format!("{namespace}/{directory}");
@@ -1196,6 +1203,7 @@ pub(super) fn chosen<'a>(
 fn identity(resource: &Resource) -> (&'static str, &str) {
     match resource {
         Resource::CronJob(job) => ("cronjob", &job.metadata.name),
+        Resource::Repository(repository) => ("repository", &repository.metadata.name),
         Resource::DocSet(set) => ("docset", &set.metadata.name),
         Resource::ExpressionSet(set) => ("expressionset", &set.metadata.name),
         Resource::FileSet(set) => ("fileset", &set.metadata.name),
@@ -1203,6 +1211,19 @@ fn identity(resource: &Resource) -> (&'static str, &str) {
         Resource::Resolver(resolver) => ("resolver", &resolver.metadata.name),
         Resource::ScriptSet(set) => ("scriptset", &set.metadata.name),
     }
+}
+
+pub(super) fn cloned_directory_of(document: &TypedDocument<Resource>) -> Option<ClonedDirectory> {
+    let Resource::Repository(repository) = &document.document else {
+        return None;
+    };
+
+    Some(ClonedDirectory {
+        name: repository.metadata.name.clone(),
+        source: document.path.clone(),
+        address: repository.spec.address.clone(),
+        path: repository.spec.path.clone(),
+    })
 }
 
 fn facts_about(resource: &Resource) -> (&'static str, String, Option<String>) {
@@ -1226,6 +1247,12 @@ fn facts_about(resource: &Resource) -> (&'static str, String, Option<String>) {
             let description = format!("Starts the script {script} at {schedule}");
 
             return ("CronJob", description, None);
+        }
+        Resource::Repository(repository) => {
+            let ClonedRepositorySpec { address, path } = &repository.spec;
+            let description = format!("Clones {address} into ~/{path}");
+
+            return ("Repository", description, None);
         }
         Resource::DocSet(_) => (
             "DocSet",

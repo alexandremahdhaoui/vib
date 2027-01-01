@@ -296,6 +296,7 @@ provides:
           expressionset  Aliases, functions and other shell code
           fileset        Config files that vib installs in your home directory
           profile        The sets that one type of machine uses
+          repository     Git repositories that vib clones when their directory is missing
           resolver       A template that turns a name and a value into shell code
           scriptset      Scripts that vib installs in ~/.local/bin
         type: string

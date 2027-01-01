@@ -192,6 +192,7 @@ impl Run for RunSystem {
                 Change::Announcement(text) => announcements.push(ShownChange::announcement(text)),
                 Change::FailAfter(text) => failures.push(text),
                 Change::Force(_) | Change::LeaveFilesOf { .. } => {}
+                Change::GitClone(change) => plan.keep(Box::new(change)).map_err(refused)?,
                 Change::GitMoveBranch(change) => {
                     change.plan(&programs, &mut plan).map_err(refused)?
                 }

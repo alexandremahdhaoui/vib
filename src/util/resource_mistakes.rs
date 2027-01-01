@@ -18,6 +18,7 @@ use std::slice::from_ref;
 use rust_lsp_common::types::document::Place;
 
 use super::bash_mistakes::turns_on_extglob;
+use super::cloned_directory::{mistake_in_address, mistake_in_path};
 use super::cron_schedule::mistake_in_schedule;
 use super::near_word::suggestion;
 use super::resource_text::{Entry, Reference, Resource, Spec, Template, Word};
@@ -28,7 +29,7 @@ pub const SYSTEM_NAMESPACE: &str = "vib-system";
 
 const SIGNS_IN_COMMAND_NAMES: &str = "_ - . , + : @ % ^ ! ~";
 
-const KINDS_IN_PROFILES: [&str; 2] = ["CronJob", "Set"];
+const KINDS_IN_PROFILES: [&str; 3] = ["CronJob", "Repository", "Set"];
 
 const MISSING_NAME: &str = "missing name, expected NAME: VALUE";
 
@@ -425,6 +426,16 @@ fn mistakes_of(spec: &Spec) -> Vec<Mistake> {
     found.extend(repeated("repeated-script", "script", scripts));
     found.extend(spec.refs.iter().chain(other).filter_map(unread_namespace));
     found.extend(spec.schedule.iter().filter_map(wrong_schedule));
+    found.extend(spec.address.iter().filter_map(|address| {
+        let message = mistake_in_address(&address.value)?;
+
+        Some(mistake_at(address, "address", message))
+    }));
+    found.extend(spec.path.iter().filter_map(|path| {
+        let message = mistake_in_path(&path.value)?;
+
+        Some(mistake_at(path, "path", message))
+    }));
     found.extend(spec.shell_file.iter().filter_map(wrong_shell_file));
     found.extend(spec.fmt.iter().filter_map(wrong_template));
     found.extend(spec.key_values.iter().filter_map(wrong_number_of_names));

@@ -16,9 +16,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 
 use super::resource_controller::{
-    asked, chosen, is_a_resource_file, mistakes_in_one_line, path_in_home_directory,
-    refuse_an_invalid_namespace, sentence, text_of as text_of_code, with_every_cause,
-    DescribedResource, ShellCode, Store, DIRECTORY_OF_SCRIPTS,
+    asked, chosen, cloned_directory_of, is_a_resource_file, mistakes_in_one_line,
+    path_in_home_directory, refuse_an_invalid_namespace, sentence, text_of as text_of_code,
+    with_every_cause, DescribedResource, ShellCode, Store, DIRECTORY_OF_SCRIPTS,
 };
 use crate::controller::{ControllerError, MachineControllerImpl, MachineMethods, MachinePorts};
 use crate::port::failure::Cause;
@@ -36,10 +36,10 @@ use crate::types::resource::Resource;
 use crate::types::restored_commit::RestoredCommit;
 use crate::types::run::{
     BuiltCommit, CommitContent, CommittedFile, Fetched, FileContent, GitBuildCommit, GitBuildMerge,
-    GitFetch, GitMoveBranch, GitPush, GitReadBranch, GitReadSkippedFiles, GitVerifyCommit,
-    NamedFile, ReadFile, ReadFiles, ReadProgramOutput, ReadTypedDocuments, RemoveFile,
-    RemoveOtherManagedFiles, UnsignedCommit, Variable, Verified, WriteCronTable, WriteFile,
-    WriteManagedFile,
+    GitClone, GitFetch, GitMoveBranch, GitPush, GitReadBranch, GitReadSkippedFiles,
+    GitVerifyCommit, NamedFile, ReadFile, ReadFiles, ReadProgramOutput, ReadTypedDocuments,
+    RemoveFile, RemoveOtherManagedFiles, UnsignedCommit, Variable, Verified, WriteCronTable,
+    WriteFile, WriteManagedFile,
 };
 use crate::types::script_set::ScriptSet;
 use crate::types::searched_commits::SearchedCommits;
@@ -52,6 +52,7 @@ use crate::util::bash_mistakes::{
     mistakes_printed_by, ADVICE_FOR_EXTGLOB, FIRST_MISTAKE_OF_ALL_CODES_TOGETHER,
     FIRST_MISTAKE_OF_EACH_CODE, WITHOUT_EXTGLOB, WITH_EXTGLOB,
 };
+use crate::util::cloned_directory::{do_overlap, ClonedDirectory};
 use crate::util::config_text::{
     entries_in, mistakes_in_config, with_entry, with_skipped_signatures, Entry,
 };
@@ -75,7 +76,11 @@ const CHECKED_OUT: &str = "HEAD";
 pub(super) const CONFIG_FILE: &str = ".config/vib/config.yaml";
 
 const KINDS_OF_DESCRIBE: &str =
-    "cronjob, docset, expressionset, fileset, profile, resolver or scriptset";
+    "cronjob, docset, expressionset, fileset, profile, repository, resolver or scriptset";
+
+const PRINT_MISSING_PATHS: &str = r#"for path; do
+  [ -e "$HOME/$path" ] || [ -L "$HOME/$path" ] || printf '%s\n' "$path"
+done"#;
 
 const LETTERS_OF_A_SHORT_HASH: usize = 12;
 
@@ -214,7 +219,8 @@ impl MachineMethods for MachineControllerImpl {
             message: selected.command.to_string(),
         });
 
-        install(ports, &selected, &parts, &left_out, changes)
+        install(ports, &selected, &parts, &left_out, changes)?;
+        announce_missing_clones(ports, &selected, &parts, changes)
     }
 
     fn apply(
@@ -268,6 +274,15 @@ impl MachineMethods for MachineControllerImpl {
                 }
                 ("expressionset" | "resolver", _) => may_change_shell_code = true,
                 (_, Some(directory)) => directories.push(format!("{namespace}/{directory}/")),
+                ("repository", _) if !is_used(name) => {
+                    changes.announce(format!(
+                        "info: the profile {} does not use {name}, so vib does not clone this repository",
+                        repository.profile
+                    ));
+                }
+                ("repository", _) => {
+                    changes.announce(format!("info: run vib sync to clone the repository {name}"));
+                }
                 ("cronjob", _) if is_used(name) => {
                     changes.announce(format!("info: run vib sync to install the cron job {name}"));
                 }
@@ -484,7 +499,8 @@ impl MachineMethods for MachineControllerImpl {
             Ok(part.with_newest(newest))
         })?;
 
-        install(ports, &selected, &parts, &left_out, changes)
+        install(ports, &selected, &parts, &left_out, changes)?;
+        announce_missing_clones(ports, &selected, &parts, changes)
     }
 
     fn sync(
@@ -540,6 +556,10 @@ impl MachineMethods for MachineControllerImpl {
 
         install(ports, &selected, &parts, &left_out, changes)?;
 
+        for clone in missing_clones(ports, &selected, &parts)? {
+            clone_if_the_server_answers(ports, clone, changes)?;
+        }
+
         for part in &parts {
             if let Some(merged) = &part.merged {
                 merged.push(part.is_pushed, changes);
@@ -582,7 +602,17 @@ impl MachineMethods for MachineControllerImpl {
             .iter()
             .map(|repository| repository.namespace.as_str())
             .collect();
-        change_cron_table(ports, &[], &namespaces, input.force, changes)?;
+        let known = ports.reads.read_cron_table_with_crontab_program();
+        let is_unreadable = |error: &&Cause| !is_a_missing_program(error);
+
+        if let Some(error) = known.as_ref().err().filter(is_unreadable) {
+            changes.announce(format!(
+                "info: cannot remove cron jobs, {}. If your cron table contains cron jobs of vib, remove them with crontab -e",
+                mistakes_in_one_line(error)
+            ));
+        }
+
+        change_cron_table(known, &[], &namespaces, input.force, changes)?;
 
         changes.force(input.force);
         changes.remove_other_managed_files_in_home_dir(RemoveOtherManagedFiles {
@@ -792,6 +822,7 @@ struct Part<'a> {
     shell_file: Option<String>,
     is_pushed: bool,
     files: Vec<(String, InstalledFile)>,
+    clones: Vec<ClonedDirectory>,
     cron_entries: Vec<CronEntry>,
     shell_code: Vec<ShellCode>,
     infos: Vec<String>,
@@ -855,6 +886,10 @@ impl<'a> Part<'a> {
             is_pushed: profile.spec.push,
             infos: found.infos,
             files: found.files,
+            clones: sets
+                .iter()
+                .filter_map(|set| cloned_directory_of(set))
+                .collect(),
             cron_entries: sets
                 .iter()
                 .filter_map(|set| store.cron_entry_of(&set.document))
@@ -920,6 +955,10 @@ fn conflict_in(parts: &[Part], default_namespace: &str) -> Option<Conflict> {
         }
     }
 
+    if let Some(conflict) = conflict_with_a_clone(parts, &installed) {
+        return Some(conflict);
+    }
+
     let other = parts
         .iter()
         .position(|part| part.repository.namespace == default_namespace)?;
@@ -932,6 +971,39 @@ fn conflict_in(parts: &[Part], default_namespace: &str) -> Option<Conflict> {
             "{set}: cannot install ~/{shell_file}, because the profile uses it as shellFile"
         ),
     })
+}
+
+fn conflict_with_a_clone(
+    parts: &[Part],
+    installed: &BTreeMap<String, (Option<usize>, String)>,
+) -> Option<Conflict> {
+    let files = installed
+        .iter()
+        .map(|(path, (position, set))| (*position, path.as_str(), set.as_str()));
+    let shell_files = parts.iter().enumerate().filter_map(|(position, part)| {
+        let path = part.shell_file.as_deref()?;
+
+        Some((Some(position), path, "the profile, as its shellFile,"))
+    });
+    let mut used: Vec<(Option<usize>, &str, &str)> = files.chain(shell_files).collect();
+
+    for (position, part) in parts.iter().enumerate() {
+        for ClonedDirectory { source, path, .. } in &part.clones {
+            if let Some((other, used, by)) = used.iter().find(|(_, used, _)| do_overlap(used, path))
+            {
+                return Some(Conflict {
+                    positions: [Some(position), *other].into_iter().flatten().collect(),
+                    text: format!(
+                        "{source}: cannot clone into ~/{path}, because {by} uses ~/{used}"
+                    ),
+                });
+            }
+
+            used.push((Some(position), path, source));
+        }
+    }
+
+    None
 }
 
 #[derive(Clone, Copy)]
@@ -1558,7 +1630,8 @@ fn install(
         .map(|part| part.repository.namespace.as_str())
         .collect();
 
-    change_cron_table(ports, &entries, &namespaces, selected.is_forced, changes)?;
+    let known = ports.reads.read_cron_table_with_crontab_program();
+    change_cron_table(known, &entries, &namespaces, selected.is_forced, changes)?;
 
     changes.force(selected.is_forced);
     selected.leave_other_files(left_out, is_changed, changes);
@@ -1573,14 +1646,115 @@ fn install(
     Ok(())
 }
 
-fn change_cron_table(
+fn missing_paths(ports: &MachinePorts, paths: Vec<String>) -> Result<Vec<String>, ControllerError> {
+    if paths.is_empty() {
+        return Ok(paths);
+    }
+
+    let program = ["-c", PRINT_MISSING_PATHS, "sh"].map(String::from);
+    let output = ports
+        .reads
+        .read_output_of_shell_program(ReadProgramOutput {
+            arguments: program.into_iter().chain(paths).collect(),
+            environment: Vec::new(),
+        })?;
+
+    if output.exit_code != 0 {
+        return Err(ControllerError::broken_shell());
+    }
+
+    let printed = String::from_utf8_lossy(&output.stdout);
+
+    Ok(printed.lines().map(String::from).collect())
+}
+
+fn missing_clones<'a>(
     ports: &MachinePorts,
+    selected: &Selected,
+    parts: &'a [Part],
+) -> Result<Vec<&'a ClonedDirectory>, ControllerError> {
+    let clones: Vec<&ClonedDirectory> = parts
+        .iter()
+        .filter(|part| selected.is_synced(&part.repository.namespace))
+        .flat_map(|part| &part.clones)
+        .collect();
+    let paths = clones.iter().map(|clone| clone.path.clone()).collect();
+    let missing = missing_paths(ports, paths)?;
+    let is_missing = |clone: &&ClonedDirectory| missing.contains(&clone.path);
+
+    Ok(clones.into_iter().filter(is_missing).collect())
+}
+
+fn announce_missing_clones(
+    ports: &MachinePorts,
+    selected: &Selected,
+    parts: &[Part],
+    changes: &mut MachineChanges,
+) -> Result<(), ControllerError> {
+    for ClonedDirectory { name, .. } in missing_clones(ports, selected, parts)? {
+        changes.announce(format!(
+            "info: the repository \"{name}\" is not cloned yet, run vib sync"
+        ));
+    }
+
+    Ok(())
+}
+
+fn clone_if_the_server_answers(
+    ports: &MachinePorts,
+    clone: &ClonedDirectory,
+    changes: &mut MachineChanges,
+) -> Result<(), ControllerError> {
+    let ClonedDirectory {
+        name,
+        address,
+        path,
+        ..
+    } = clone;
+    let output = ports.reads.read_output_of_git_program(ReadProgramOutput {
+        arguments: ["ls-remote", "--quiet", "--", address, "HEAD"]
+            .map(String::from)
+            .to_vec(),
+        environment: Vec::new(),
+    })?;
+
+    if output.exit_code == 0 {
+        changes.announce(format!(
+            "info: clone the repository \"{name}\" from {address}"
+        ));
+        changes.git_clone_in_home_dir(GitClone {
+            address: address.clone(),
+            path: path.clone(),
+        });
+
+        return Ok(());
+    }
+
+    let reason = in_one_line(&String::from_utf8_lossy(&output.stderr));
+
+    changes.announce(format!(
+        "error: cannot clone the repository \"{name}\": {reason}"
+    ));
+    changes.announce(format!(
+        "error: the repository \"{name}\" will not be cloned, run vib sync again when the server answers"
+    ));
+    changes.fail_after(format!("the repository \"{name}\" was not cloned"));
+
+    Ok(())
+}
+
+fn is_a_missing_program(error: &Cause) -> bool {
+    error.source().is_none()
+}
+
+fn change_cron_table(
+    known: Result<Vec<u8>, Cause>,
     wanted: &[CronEntry],
     namespaces: &BTreeSet<&str>,
     is_forced: bool,
     changes: &mut MachineChanges,
 ) -> Result<(), ControllerError> {
-    let known = match ports.reads.read_cron_table_with_crontab_program() {
+    let known = match known {
         Err(_) if wanted.is_empty() => return Ok(()),
         known => known?,
     };
@@ -1602,7 +1776,12 @@ fn change_cron_table(
             |line| ControllerError::unreadable_cron_table(line.number, "expected the text of vib"),
         )?;
 
-    for EditedEntry { name, line, .. } in edited {
+    for EditedEntry {
+        namespace,
+        name,
+        line,
+    } in edited
+    {
         let change = |present: &str| match line.as_str() {
             "" => "its line is missing".to_string(),
             line => format!("{present}: {line}"),
@@ -1612,6 +1791,7 @@ fn change_cron_table(
             return Err(ControllerError::edited_cron_job(
                 name,
                 change("its line is now"),
+                namespace,
             ));
         }
 
@@ -1871,7 +2051,10 @@ fn text_of_resource(
 ) -> Result<String, ControllerError> {
     let mut lines = resource.lines;
 
-    if resource.directory.is_none() && resource.cron_entry.is_none() {
+    let has_no_state =
+        resource.directory.is_none() && resource.cron_entry.is_none() && resource.clone.is_none();
+
+    if has_no_state {
         return Ok(aligned(&lines));
     }
 
@@ -1893,6 +2076,16 @@ fn text_of_resource(
 
     if let Some(entry) = &resource.cron_entry {
         lines.push(("State", state_of_the_cron_job(ports, entry)));
+    }
+
+    if let Some(clone) = &resource.clone {
+        let is_missing = !missing_paths(ports, vec![clone.path.clone()])?.is_empty();
+        let state = if is_missing {
+            "not cloned, run vib sync"
+        } else {
+            "cloned"
+        };
+        lines.push(("State", state.to_string()));
     }
 
     let Some(directory) = resource.directory else {
@@ -2495,6 +2688,7 @@ fn files_of(
             | Resource::DocSet(_)
             | Resource::ExpressionSet(_)
             | Resource::Profile(_)
+            | Resource::Repository(_)
             | Resource::Resolver(_) => continue,
         };
         let installed = installed.map_err(|mistake| {

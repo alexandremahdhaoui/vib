@@ -16,6 +16,26 @@
 
 use crate::types::formatting::Data;
 
+impl From<crate::types::cloned_repository::ClonedRepository> for Data {
+    fn from(value: crate::types::cloned_repository::ClonedRepository) -> Self {
+        Self::record([
+            ("apiVersion", value.api_version.into()),
+            ("kind", value.kind.into()),
+            ("metadata", value.metadata.into()),
+            ("spec", value.spec.into()),
+        ])
+    }
+}
+
+impl From<crate::types::cloned_repository_spec::ClonedRepositorySpec> for Data {
+    fn from(value: crate::types::cloned_repository_spec::ClonedRepositorySpec) -> Self {
+        Self::record([
+            ("address", value.address.into()),
+            ("path", value.path.into()),
+        ])
+    }
+}
+
 impl From<crate::types::cron_job::CronJob> for Data {
     fn from(value: crate::types::cron_job::CronJob) -> Self {
         Self::record([
@@ -168,6 +188,7 @@ impl From<crate::types::resource::Resource> for Data {
             crate::types::resource::Resource::ExpressionSet(chosen) => chosen.into(),
             crate::types::resource::Resource::FileSet(chosen) => chosen.into(),
             crate::types::resource::Resource::Profile(chosen) => chosen.into(),
+            crate::types::resource::Resource::Repository(chosen) => chosen.into(),
             crate::types::resource::Resource::Resolver(chosen) => chosen.into(),
             crate::types::resource::Resource::ScriptSet(chosen) => chosen.into(),
         }

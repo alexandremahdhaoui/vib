@@ -17,9 +17,10 @@
 use std::path::PathBuf;
 
 use crate::types::run::{
-    Change, GitMoveBranch, GitMoveBranchChange, GitPush, GitPushChange, RemoveFile,
-    RemoveFileChange, RemoveOtherManagedFiles, RemoveOtherManagedFilesChange, WriteCronTable,
-    WriteCronTableChange, WriteFile, WriteFileChange, WriteManagedFile, WriteManagedFileChange,
+    Change, GitClone, GitCloneChange, GitMoveBranch, GitMoveBranchChange, GitPush, GitPushChange,
+    RemoveFile, RemoveFileChange, RemoveOtherManagedFiles, RemoveOtherManagedFilesChange,
+    WriteCronTable, WriteCronTableChange, WriteFile, WriteFileChange, WriteManagedFile,
+    WriteManagedFileChange,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +67,15 @@ impl MachineChanges {
             owner: owner.into(),
             hint: hint.into(),
         });
+    }
+
+    pub fn git_clone_in_home_dir(&mut self, request: GitClone) {
+        let change = GitCloneChange {
+            directory: self.settings.home_dir.clone(),
+            program: self.settings.git_program.clone(),
+            request,
+        };
+        self.changes.push(Change::GitClone(change));
     }
 
     pub fn git_move_branch_in_data_dir(&mut self, request: GitMoveBranch) {

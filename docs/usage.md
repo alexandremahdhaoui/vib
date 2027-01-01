@@ -44,6 +44,7 @@ and `profile`.
 | `expressionset` | Aliases, functions and other shell code |
 | `fileset` | Config files that vib installs in your home directory |
 | `profile` | The sets that one type of machine uses |
+| `repository` | Git repositories that vib clones when their directory is missing |
 | `resolver` | A template that turns a name and a value into shell code |
 | `scriptset` | Scripts that vib installs in `~/.local/bin` |
 
@@ -317,6 +318,32 @@ other line of the table:
 - cron uses a short `PATH`. A script that cron starts finds your other scripts only with
   their path, for example `$HOME/.local/bin/morning`.
 
+## Cloned repositories
+
+A `Repository` is a Git repository that vib clones into your home directory, for example a
+plugin of another program:
+
+```yaml
+apiVersion: vib.amahdha.com/v1alpha1
+kind: Repository
+metadata:
+  name: tmux-plugin-manager
+spec:
+  address: https://github.com/tmux-plugins/tpm
+  path: .tmux/plugins/tpm
+```
+
+Add the name of the repository to `refs` in your profile. `path` starts in your home
+directory.
+
+- Only `vib sync` clones, because the other commands use no network.
+- If something already exists at `path`, vib leaves it as it is. vib never updates and never
+  deletes a cloned repository.
+- If the server does not answer, `vib sync` makes all other changes, prints the name of the
+  repository and ends with exit code 1. Run `vib sync` again later.
+- vib does not check the signatures of a cloned repository, because vib installs nothing
+  from it.
+
 ## Uninstall
 
 `vib uninstall` shows a list and asks before it removes these files and entries:
@@ -328,7 +355,7 @@ other line of the table:
 - the program `~/.local/bin/vib`
 - `~/.local/state/vib`, unless it contains a file that vib did not write
 
-Your repositories in `~/.local/share/vib` stay. `vib uninstall` makes no commit and uses no
+Your repositories in `~/.local/share/vib` and the cloned repositories stay. `vib uninstall` makes no commit and uses no
 network. An open shell keeps its aliases until you close it.
 
 `vib uninstall` also removes a file that you had before vib, if the file had the same content

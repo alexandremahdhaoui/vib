@@ -69,7 +69,7 @@ examples/resources/git.yaml:35:    - gP: git push
 
 ## Getting started
 
-There are seven kinds of resources.
+There are eight kinds of resources.
 
 | Kind | Description |
 |---|---|
@@ -79,6 +79,7 @@ There are seven kinds of resources.
 | `ScriptSet` | Scripts for `~/.local/bin`. The files are in `scripts/NAME` |
 | `FileSet` | Files for your home directory. The files are in `files/NAME` |
 | `Profile` | The sets for one type of machine |
+| `Repository` | A Git repository that vib clones into your home directory |
 | `Resolver` | A template that turns a name and a value into shell code |
 
 `NAME` is the name of the set.
