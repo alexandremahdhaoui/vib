@@ -153,13 +153,21 @@ components:
           x-env: VIB_INSECURE_SKIP_SIGNATURE_VERIFY
         kind:
           default: ""
-          description: Kind of the resource, for example expressionset or profile.
-            vib get also accepts all
+          description: |
+            Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile
+            docset         Your notes. vib never copies them to your home directory
+            expressionset  Aliases, functions and other shell code
+            fileset        Config files that vib installs in your home directory
+            profile        The sets that one type of machine uses
+            resolver       A template that turns a name and a value into shell code
+            scriptset      Scripts that vib installs in ~/.local/bin
           type: string
           x-argument-of:
+          - describe
           - get
           - render
           x-commands:
+          - describe
           - get
           - render
           x-env: VIB_KIND
@@ -173,8 +181,8 @@ components:
           x-env: VIB_LOCAL_ONLY
         name:
           default: ""
-          description: Name of the resource. vib describe also accepts the name or
-            path of an installed file
+          description: Name of the resource. vib describe and vib edit also accept
+            the name or path of an installed file
           type: string
           x-argument-of:
           - describe

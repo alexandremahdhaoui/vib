@@ -14,13 +14,13 @@ but it uses a different directory layout.
 |---|---|---|
 | `render` | available | Print the shell code of your profiles, or of one resource |
 | `get` | available | List resources of one kind or of all kinds as a table, names, JSON or YAML |
-| `describe` | available | Show the source, the profile and the state of an installed file, or the source of a resource |
+| `describe` | available | Show the source, the profile and the state of a resource or of an installed file |
 | `grep` | available | Search your resource files, scripts, config files and notes with a regular expression |
 | `lint` | available | Check your files for errors |
 | `lsp` | available | Show the same errors in your editor |
 | `sync` | available | Commit, merge and push your repositories, install the scripts and files of your profiles and load them in your shell |
 | `diff` | available | Show the changes of `sync` and change nothing |
-| `edit` | available | Open a resource or one of its files in your editor and report invalid resources afterwards |
+| `edit` | available | Open a resource, one of its files or the source of an installed file in your editor and report invalid resources afterwards |
 | `setup` | available | Choose the repository and the profile of this machine and install everything. A terminal screen is planned |
 | `apply` | available | Save the resources of one YAML file in your repository and install their files |
 | `restore` | available | Bring back the content of an old commit as a new commit and install the files |

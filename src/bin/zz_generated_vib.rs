@@ -148,15 +148,23 @@ static PROGRAM: Program = Program {
         },
         Command {
             name: "describe",
-            about: "Show the source, the profile and the state of an installed file, or the source of a resource",
+            about: "Show the source, the profile and the state of a resource or of an installed file",
             arguments: &[
+                Argument {
+                    name: "kind",
+                    value: "KIND",
+                    required: false,
+                    repeats: false,
+                    secret: false,
+                    help: "Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile [env: VIB_KIND]\ndocset         Your notes. vib never copies them to your home directory\nexpressionset  Aliases, functions and other shell code\nfileset        Config files that vib installs in your home directory\nprofile        The sets that one type of machine uses\nresolver       A template that turns a name and a value into shell code\nscriptset      Scripts that vib installs in ~/.local/bin",
+                },
                 Argument {
                     name: "name",
                     value: "NAME",
                     required: false,
                     repeats: false,
                     secret: false,
-                    help: "Name of the resource. vib describe also accepts the name or path of an installed file [env: VIB_NAME]",
+                    help: "Name of the resource. vib describe and vib edit also accept the name or path of an installed file [env: VIB_NAME]",
                 },
             ],
             flags: &[
@@ -204,7 +212,7 @@ static PROGRAM: Program = Program {
         },
         Command {
             name: "edit",
-            about: "Open a resource or one of its files in your editor and report invalid resources afterwards",
+            about: "Open a resource, one of its files or the source of an installed file in your editor and report invalid resources afterwards",
             arguments: &[
                 Argument {
                     name: "name",
@@ -212,7 +220,7 @@ static PROGRAM: Program = Program {
                     required: false,
                     repeats: false,
                     secret: false,
-                    help: "Name of the resource. vib describe also accepts the name or path of an installed file [env: VIB_NAME]",
+                    help: "Name of the resource. vib describe and vib edit also accept the name or path of an installed file [env: VIB_NAME]",
                 },
                 Argument {
                     name: "file",
@@ -240,7 +248,7 @@ static PROGRAM: Program = Program {
                     required: false,
                     repeats: false,
                     secret: false,
-                    help: "Kind of the resource, for example expressionset or profile. vib get also accepts all [env: VIB_KIND]",
+                    help: "Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile [env: VIB_KIND]\ndocset         Your notes. vib never copies them to your home directory\nexpressionset  Aliases, functions and other shell code\nfileset        Config files that vib installs in your home directory\nprofile        The sets that one type of machine uses\nresolver       A template that turns a name and a value into shell code\nscriptset      Scripts that vib installs in ~/.local/bin",
                 },
                 Argument {
                     name: "names",
@@ -296,7 +304,7 @@ static PROGRAM: Program = Program {
                     required: false,
                     repeats: false,
                     secret: false,
-                    help: "Kind of the resource, for example expressionset or profile. vib get also accepts all [env: VIB_KIND]",
+                    help: "Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile [env: VIB_KIND]\ndocset         Your notes. vib never copies them to your home directory\nexpressionset  Aliases, functions and other shell code\nfileset        Config files that vib installs in your home directory\nprofile        The sets that one type of machine uses\nresolver       A template that turns a name and a value into shell code\nscriptset      Scripts that vib installs in ~/.local/bin",
                 },
                 Argument {
                     name: "name",
@@ -304,7 +312,7 @@ static PROGRAM: Program = Program {
                     required: false,
                     repeats: false,
                     secret: false,
-                    help: "Name of the resource. vib describe also accepts the name or path of an installed file [env: VIB_NAME]",
+                    help: "Name of the resource. vib describe and vib edit also accept the name or path of an installed file [env: VIB_NAME]",
                 },
             ],
             flags: &[
@@ -684,6 +692,7 @@ fn run_describe(arguments: &[String]) -> anyhow::Result<i32> {
 
     let input = vib::types::described_name::DescribedName {
         default_namespace: config.default_namespace.clone(),
+        kind: config.kind.clone(),
         name: config.name.clone(),
         namespace: config.namespace.clone(),
         repositories: config

@@ -20,6 +20,7 @@ use std::sync::Arc;
 use regex::Regex;
 
 use crate::controller::{ControllerError, ResourceControllerImpl, ResourceMethods, ResourcePorts};
+use crate::port::failure::Cause;
 use crate::types::edited_resource::EditedResource;
 use crate::types::expression_set::ExpressionSet;
 use crate::types::failures::Failures;
@@ -31,12 +32,16 @@ use crate::types::repository::Repository;
 use crate::types::resolver::Resolver;
 use crate::types::resolver_spec::ResolverSpec;
 use crate::types::resource::Resource;
-use crate::types::run::{EditFile, NamedFile, ReadFiles, ReadTypedDocuments, TypedDocument};
+use crate::types::run::{
+    EditFile, NamedFile, ProgramOutput, ReadFiles, ReadProgramOutput, ReadTypedDocuments,
+    TypedDocument,
+};
 use crate::types::search::Search;
 use crate::types::selection::Selection;
 use crate::types::text::Text;
 use crate::util::bash_mistakes::turns_on_extglob;
 use crate::util::config_text::is_a_namespace;
+use crate::util::installed_file::without_dots;
 use crate::util::near_word::suggestion;
 use crate::util::resource_mistakes::{mistakes_in, BUILT_IN_RESOLVERS, SYSTEM_NAMESPACE};
 use crate::util::resource_text::{read, ResourceText};
@@ -56,10 +61,30 @@ const KINDS_OF_RENDER: &str = "expressionset or profile";
 
 const DIRECTORIES_WITH_TEXT: [&str; 3] = ["docs", "files", "scripts"];
 
+pub(super) const DIRECTORY_OF_SCRIPTS: &str = ".local/bin/";
+
+const PATH_BELOW_HOME: &str = r#"case $1 in
+  /*) path=$1 ;;
+  *) path=${PWD%/}/$1 ;;
+esac
+home=${HOME%/}/
+case $path in
+  "$home"*) printf %s "${path#"$home"}" ;;
+  *) exit 3 ;;
+esac"#;
+
+const OUTSIDE_OF_HOME: i32 = 3;
+
 pub(super) struct Store {
     namespace: String,
     texts: BTreeMap<String, Arc<str>>,
     documents: Vec<TypedDocument<Resource>>,
+}
+
+pub(super) struct DescribedResource {
+    pub(super) lines: Vec<(&'static str, String)>,
+    pub(super) directory: Option<String>,
+    pub(super) profiles: Vec<String>,
 }
 
 pub(super) struct ShellCode {
@@ -80,12 +105,17 @@ impl ResourceMethods for ResourceControllerImpl {
             return Err(ControllerError::missing_resource_name());
         }
 
-        let namespace = chosen(
-            &input.namespace,
-            &input.default_namespace,
-            &input.repositories,
-        )?;
-        let resource = resource_to_edit(ports, namespace, &input.name)?;
+        let (namespace, resource) = if input.name.contains('/') {
+            source_of_path(ports, &input)?
+        } else {
+            let namespace = chosen(
+                &input.namespace,
+                &input.default_namespace,
+                &input.repositories,
+            )?;
+
+            (namespace, resource_to_edit(ports, namespace, &input)?)
+        };
         let directory = match resource.kind.as_str() {
             "docset" => "docs",
             "fileset" => "files",
@@ -597,26 +627,52 @@ impl Store {
             .ok_or_else(|| self.not_found("profile", name, None))
     }
 
-    pub(super) fn resources_called(&self, name: &str) -> Vec<Vec<(&'static str, String)>> {
+    pub(super) fn resources_called(&self, kind: &str, name: &str) -> Vec<DescribedResource> {
         let documents = self.documents.iter();
+        let is_wanted = |(known_kind, known_name): (&str, &str)| {
+            known_name == name && (kind.is_empty() || known_kind == kind)
+        };
 
         documents
-            .filter(|document| identity(&document.document).1 == name)
+            .filter(|document| is_wanted(identity(&document.document)))
             .map(|document| {
-                let (kind, _) = identity(&document.document);
-                let mut lines = vec![("Source", document.path.clone())];
-                lines.push(("Kind", readable(kind).to_string()));
+                let (kind, description, directory) = facts_about(&document.document);
+                let profiles = self.profiles_with(name);
+                let mut lines = vec![
+                    ("Kind", kind.to_string()),
+                    ("Name", name.to_string()),
+                    ("Description", description),
+                    ("Source", document.path.clone()),
+                ];
 
-                if group_of(kind) == "set" {
-                    lines.push(("Profile", self.profiles_with(name)));
+                if group_of(identity(&document.document).0) == "set" {
+                    let names = if profiles.is_empty() {
+                        "none".to_string()
+                    } else {
+                        profiles.join(", ")
+                    };
+                    lines.push(("Profile", names));
                 }
 
-                lines
+                DescribedResource {
+                    lines,
+                    directory,
+                    profiles,
+                }
             })
             .collect()
     }
 
-    fn profiles_with(&self, set: &str) -> String {
+    pub(super) fn names_of(&self, kind: &str) -> Vec<&str> {
+        self.documents
+            .iter()
+            .map(|document| identity(&document.document))
+            .filter(|(known, _)| *known == kind)
+            .map(|(_, name)| name)
+            .collect()
+    }
+
+    fn profiles_with(&self, set: &str) -> Vec<String> {
         let profiles = self
             .documents
             .iter()
@@ -624,16 +680,11 @@ impl Store {
                 Resource::Profile(profile) => Some(profile),
                 _ => None,
             });
-        let names: Vec<&str> = profiles
-            .filter(|profile| profile.spec.refs.iter().any(|used| used.name == set))
-            .map(|profile| profile.metadata.name.as_str())
-            .collect();
 
-        if names.is_empty() {
-            "none".to_string()
-        } else {
-            names.join(", ")
-        }
+        profiles
+            .filter(|profile| profile.spec.refs.iter().any(|used| used.name == set))
+            .map(|profile| profile.metadata.name.clone())
+            .collect()
     }
 
     pub(super) fn description_of(&self, set: &str, script: &str) -> Option<&str> {
@@ -846,8 +897,9 @@ fn texts_below(
 fn resource_to_edit(
     ports: &ResourcePorts,
     namespace: &str,
-    name: &str,
+    input: &EditedResource,
 ) -> Result<WrittenResource, ControllerError> {
+    let name = input.name.as_str();
     let directory = format!("{namespace}/resources");
     let files = ports.reads.read_files_in_data_dir(ReadFiles {
         path: directory.clone(),
@@ -886,15 +938,144 @@ fn resource_to_edit(
         .iter()
         .find_map(|(path, text)| Some((path, text.syntax_mistake.as_ref()?)));
 
-    match broken {
-        Some((path, mistake)) => Err(ControllerError::invalid_file(format!(
+    if let Some((path, mistake)) = broken {
+        return Err(ControllerError::invalid_file(format!(
             "{path}:{}:{}: {}",
             mistake.place.line, mistake.place.column, mistake.message
-        ))),
-        None => Err(ControllerError::resource_not_found(
-            "resource", name, namespace, suggestion,
-        )),
+        )));
     }
+
+    let is_called = |_: &str, file: &str| file == name;
+    let installed = sources_in(ports, &input.repositories, namespace, is_called);
+
+    only_one(name, installed.unwrap_or_default())?
+        .map(|(_, source)| source)
+        .ok_or_else(|| ControllerError::resource_not_found("resource", name, namespace, suggestion))
+}
+
+fn source_of_path<'a>(
+    ports: &ResourcePorts,
+    input: &'a EditedResource,
+) -> Result<(&'a str, WrittenResource), ControllerError> {
+    asked(&input.namespace, &input.repositories)?;
+
+    let read = |request| ports.reads.read_output_of_shell_program(request);
+    let path = path_in_home_directory(read, &input.name)?;
+    let is_installed_there =
+        |target: &str, file: &str| path.as_deref() == Some(&format!("{target}{file}"));
+    let installed = sources_in(
+        ports,
+        &input.repositories,
+        &input.namespace,
+        is_installed_there,
+    )?;
+
+    only_one(&input.name, installed)?
+        .ok_or_else(|| ControllerError::nothing_to_describe(&input.name))
+}
+
+fn only_one<'a>(
+    name: &str,
+    mut sources: Vec<(&'a str, WrittenResource)>,
+) -> Result<Option<(&'a str, WrittenResource)>, ControllerError> {
+    if sources.len() > 1 {
+        let paths: Vec<&str> = sources
+            .iter()
+            .map(|(_, source)| source.path.as_str())
+            .collect();
+
+        return Err(ControllerError::ambiguous_name(name, paths.join(" and ")));
+    }
+
+    Ok(sources.pop())
+}
+
+fn sources_in<'a>(
+    ports: &ResourcePorts,
+    repositories: &'a [Repository],
+    namespace: &str,
+    is_wanted: impl Fn(&str, &str) -> bool,
+) -> Result<Vec<(&'a str, WrittenResource)>, ControllerError> {
+    let mut sources = Vec::new();
+
+    for repository in asked(namespace, repositories)? {
+        let namespace = repository.namespace.as_str();
+        let store = store_of(ports, namespace)?;
+
+        for document in store.sets_of_profile(&repository.profile)? {
+            let (directory, target, scripts) = match &document.document {
+                Resource::FileSet(set) => (format!("files/{}", set.metadata.name), "", None),
+                Resource::ScriptSet(set) => (
+                    format!("scripts/{}", set.metadata.name),
+                    DIRECTORY_OF_SCRIPTS,
+                    Some(&set.spec.scripts),
+                ),
+                Resource::DocSet(_)
+                | Resource::ExpressionSet(_)
+                | Resource::Profile(_)
+                | Resource::Resolver(_) => continue,
+            };
+            let directory = format!("{namespace}/{directory}");
+            let files = ports.reads.read_files_in_data_dir(ReadFiles {
+                path: directory.clone(),
+            })?;
+            let is_installed = |file: &NamedFile| {
+                scripts.is_none_or(|scripts| scripts.iter().any(|script| script.name == file.path))
+            };
+            let wanted = files
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|file| is_installed(file) && is_wanted(target, &file.path));
+
+            sources.extend(wanted.map(|file| {
+                let source = WrittenResource {
+                    kind: "file".to_string(),
+                    path: format!("{directory}/{}", file.path),
+                    name: file.path,
+                };
+
+                (namespace, source)
+            }));
+        }
+    }
+
+    Ok(sources)
+}
+
+pub(super) fn path_in_home_directory(
+    read_output_of_shell_program: impl FnOnce(ReadProgramOutput) -> Result<ProgramOutput, Cause>,
+    path: &str,
+) -> Result<Option<String>, ControllerError> {
+    let output = read_output_of_shell_program(ReadProgramOutput {
+        arguments: ["-c", PATH_BELOW_HOME, "sh", path]
+            .map(String::from)
+            .to_vec(),
+        environment: Vec::new(),
+    })?;
+
+    match output.exit_code {
+        0 => Ok(std::str::from_utf8(&output.stdout)
+            .ok()
+            .and_then(without_dots)),
+        OUTSIDE_OF_HOME => Ok(None),
+        _ => Err(ControllerError::broken_shell()),
+    }
+}
+
+pub(super) fn asked<'a>(
+    namespace: &str,
+    repositories: &'a [Repository],
+) -> Result<Vec<&'a Repository>, ControllerError> {
+    refuse_an_invalid_namespace(repositories)?;
+
+    if !namespace.is_empty() || repositories.is_empty() {
+        chosen(namespace, "", repositories)?;
+    }
+
+    Ok(repositories
+        .iter()
+        .filter(|repository| namespace.is_empty() || namespace == repository.namespace)
+        .collect())
 }
 
 pub(super) fn refuse_an_invalid_namespace(
@@ -953,6 +1134,37 @@ fn identity(resource: &Resource) -> (&'static str, &str) {
         Resource::Resolver(resolver) => ("resolver", &resolver.metadata.name),
         Resource::ScriptSet(set) => ("scriptset", &set.metadata.name),
     }
+}
+
+fn facts_about(resource: &Resource) -> (&'static str, String, Option<String>) {
+    let (kind, description) = match resource {
+        Resource::FileSet(set) => {
+            let directory = format!("files/{}", set.metadata.name);
+            let description = format!(
+                "Installs each file of {directory} at the same path in your home directory"
+            );
+
+            return ("FileSet", description, Some(directory));
+        }
+        Resource::ScriptSet(set) => {
+            let directory = format!("scripts/{}", set.metadata.name);
+            let description = format!("Installs each script of {directory} in ~/.local/bin");
+
+            return ("ScriptSet", description, Some(directory));
+        }
+        Resource::DocSet(_) => (
+            "DocSet",
+            "Your notes. vib never copies them to your home directory",
+        ),
+        Resource::ExpressionSet(_) => ("ExpressionSet", "Aliases, functions and other shell code"),
+        Resource::Profile(_) => ("Profile", "The sets that one type of machine uses"),
+        Resource::Resolver(_) => (
+            "Resolver",
+            "A template that turns a name and a value into shell code",
+        ),
+    };
+
+    (kind, description.to_string(), None)
 }
 
 pub(super) fn text_of(codes: &[ShellCode]) -> String {

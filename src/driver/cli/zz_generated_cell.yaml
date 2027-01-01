@@ -40,11 +40,13 @@ provides:
       - namespace
       - repositories
     - arguments:
+      - kind
       - name
       calls: Machine.describe
-      description: Show the source, the profile and the state of an installed file,
-        or the source of a resource
+      description: Show the source, the profile and the state of a resource or of
+        an installed file
       input:
+      - kind
       - name
       - defaultNamespace
       - namespace
@@ -52,6 +54,7 @@ provides:
       name: describe
       parameters:
       - defaultNamespace
+      - kind
       - name
       - namespace
       - repositories
@@ -70,8 +73,8 @@ provides:
       - name
       - file
       calls: Resource.edit
-      description: Open a resource or one of its files in your editor and report invalid
-        resources afterwards
+      description: Open a resource, one of its files or the source of an installed
+        file in your editor and report invalid resources afterwards
       input:
       - name
       - file
@@ -286,8 +289,14 @@ provides:
         type: boolean
       kind:
         default: ""
-        description: Kind of the resource, for example expressionset or profile. vib
-          get also accepts all
+        description: |
+          Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile
+          docset         Your notes. vib never copies them to your home directory
+          expressionset  Aliases, functions and other shell code
+          fileset        Config files that vib installs in your home directory
+          profile        The sets that one type of machine uses
+          resolver       A template that turns a name and a value into shell code
+          scriptset      Scripts that vib installs in ~/.local/bin
         type: string
       localOnly:
         default: false
@@ -296,8 +305,8 @@ provides:
         type: boolean
       name:
         default: ""
-        description: Name of the resource. vib describe also accepts the name or path
-          of an installed file
+        description: Name of the resource. vib describe and vib edit also accept the
+          name or path of an installed file
         type: string
       names:
         default: []

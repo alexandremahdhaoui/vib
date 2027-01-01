@@ -5561,9 +5561,159 @@ describe_shows_the_source_and_the_profiles_of_a_set:
     - common
   expect:
     stdout: |
+      Kind         ScriptSet
+      Name         common
+      Description  Installs each script of scripts/common in ~/.local/bin
       Source       private/resources/sets.yaml
-      Kind         script set
       Profile      laptop
+      State        up to date
+
+      FILE                             INSTALLED              STATE
+      private/scripts/common/morning   ~/.local/bin/morning   up to date
+describe_shows_the_files_of_a_set_and_the_state_of_each_one:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    dataDir/private/files/tools/.config/tool/config: "a\n"
+  run:
+    - describe
+    - FileSet
+    - tools
+  expect:
+    stdout: |
+      Kind         FileSet
+      Name         tools
+      Description  Installs each file of files/tools at the same path in your home directory
+      Source       private/resources/sets.yaml
+      Profile      laptop
+      State        1 of 2 files is not up to date
+
+      FILE                                      INSTALLED               STATE
+      private/files/tools/.config/tool/config   ~/.config/tool/config   not installed, run vib sync
+      private/files/tools/.tmux.conf            ~/.tmux.conf            up to date
+describe_counts_several_files_that_are_not_up_to_date:
+  after: describe_shows_the_files_of_a_set_and_the_state_of_each_one
+  files:
+    dataDir/private/files/tools/.tmux.conf: "set -g mouse off\n"
+  run:
+    - describe
+    - tools
+  expect:
+    stdout: |
+      Kind         FileSet
+      Name         tools
+      Description  Installs each file of files/tools at the same path in your home directory
+      Source       private/resources/sets.yaml
+      Profile      laptop
+      State        2 of 2 files are not up to date
+
+      FILE                                      INSTALLED               STATE
+      private/files/tools/.config/tool/config   ~/.config/tool/config   not installed, run vib sync
+      private/files/tools/.tmux.conf            ~/.tmux.conf            different from its source, run vib diff
+describe_shows_a_profile_without_a_state:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - describe
+    - profile
+    - laptop
+  expect:
+    stdout: |
+      Kind         Profile
+      Name         laptop
+      Description  The sets that one type of machine uses
+      Source       private/resources/profile.yaml
+describe_with_a_kind_finds_no_file_and_no_other_kind:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - describe
+    - fileset
+    - tool
+  expect:
+    exit: 1
+    stderr: |
+      vib: cannot find file set "tool" in namespace "private", did you mean "tools"?
+describe_refuses_an_unknown_kind:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - describe
+    - files
+    - tools
+  expect:
+    exit: 1
+    stderr: |
+      vib: unknown kind "files", expected docset, expressionset, fileset, profile, resolver or scriptset
+edit_opens_the_source_of_an_installed_path:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    shellProgram: "#!/bin/sh\nunset VISUAL\nEDITOR='sed -i s/on/off/'\nexport EDITOR\nexec /bin/sh \"$@\"\n"
+  run:
+    - edit
+    - "{homeDir}/.tmux.conf"
+  expect:
+    stdout: |
+      Edited private/files/tools/.tmux.conf, run vib sync to install your changes
+    files:
+      dataDir/private/files/tools/.tmux.conf: "set -g mouse off\n"
+edit_opens_the_source_of_an_installed_script_by_its_name:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    homeDir/.config/vib/config.yaml: |
+      defaultNamespace: private
+      insecureSkipSignatureVerify: true
+      repositories:
+        - namespace: private
+          profile: laptop
+    shellProgram: "#!/bin/sh\nunset VISUAL\nEDITOR='sed -i s/hello/goodbye/'\nexport EDITOR\nexec /bin/sh \"$@\"\n"
+  run:
+    - edit
+    - morning
+  expect:
+    stdout: |
+      Edited private/scripts/common/morning, run vib sync to install your changes
+    files:
+      dataDir/private/scripts/common/morning: "#!/bin/sh\necho goodbye\n"
+edit_refuses_a_path_that_no_profile_installs:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  run:
+    - edit
+    - "{homeDir}/.motd"
+  expect:
+    exit: 1
+    stderr: |
+      vib: no profile installs "{homeDir}/.motd", and no resource has this name
+edit_refuses_a_path_that_two_repositories_install:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    homeDir/.config/vib/config.yaml: |
+      insecureSkipSignatureVerify: true
+      repositories:
+        - namespace: private
+          profile: laptop
+        - namespace: team
+          profile: linux
+    dataDir/team/files/terminal/.tmux.conf: "set -g mouse off\n"
+    dataDir/team/resources/all.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: linux
+      spec:
+        push: false
+        refs:
+          - name: terminal
+      ---
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: FileSet
+      metadata:
+        name: terminal
+      spec:
+        comment: "#"
+  run:
+    - edit
+    - "{homeDir}/.tmux.conf"
+  expect:
+    exit: 1
+    stderr: |
+      vib: cannot choose a file, "{homeDir}/.tmux.conf" is defined in private/files/tools/.tmux.conf and team/files/terminal/.tmux.conf. Open one of these files in your editor
 describe_shows_the_set_of_the_given_namespace:
   after: sync_installs_the_scripts_and_files_of_the_profile
   files:
@@ -5603,8 +5753,10 @@ describe_shows_the_set_of_the_given_namespace:
     - --namespace=team
   expect:
     stdout: |
+      Kind         ExpressionSet
+      Name         common
+      Description  Aliases, functions and other shell code
       Source       team/resources/all.yaml
-      Kind         expression set
       Profile      linux
 describe_shows_the_sets_of_every_repository_also_with_a_default_namespace:
   after: describe_shows_the_set_of_the_given_namespace
@@ -5614,12 +5766,20 @@ describe_shows_the_sets_of_every_repository_also_with_a_default_namespace:
     - --default-namespace=team
   expect:
     stdout: |
+      Kind         ScriptSet
+      Name         common
+      Description  Installs each script of scripts/common in ~/.local/bin
       Source       private/resources/sets.yaml
-      Kind         script set
       Profile      laptop
+      State        up to date
 
+      FILE                             INSTALLED              STATE
+      private/scripts/common/morning   ~/.local/bin/morning   up to date
+
+      Kind         ExpressionSet
+      Name         common
+      Description  Aliases, functions and other shell code
       Source       team/resources/all.yaml
-      Kind         expression set
       Profile      linux
 describe_shows_a_set_without_a_profile:
   after: sync_installs_the_scripts_and_files_of_the_profile
@@ -5628,9 +5788,35 @@ describe_shows_a_set_without_a_profile:
     - server
   expect:
     stdout: |
+      Kind         FileSet
+      Name         server
+      Description  Installs each file of files/server at the same path in your home directory
       Source       private/resources/sets.yaml
-      Kind         file set
       Profile      none
+      State        not installed, because no profile uses this set
+describe_shows_a_set_that_only_another_profile_uses:
+  after: sync_installs_the_scripts_and_files_of_the_profile
+  files:
+    dataDir/private/resources/rack.yaml: |
+      apiVersion: vib.amahdha.com/v1alpha1
+      kind: Profile
+      metadata:
+        name: rack
+      spec:
+        push: false
+        refs:
+          - name: server
+  run:
+    - describe
+    - server
+  expect:
+    stdout: |
+      Kind         FileSet
+      Name         server
+      Description  Installs each file of files/server at the same path in your home directory
+      Source       private/resources/sets.yaml
+      Profile      rack
+      State        not installed, because the profile "laptop" does not use this set
 describe_refuses_a_file_that_no_profile_installs:
   after: sync_installs_the_scripts_and_files_of_the_profile
   run:

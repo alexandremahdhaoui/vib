@@ -911,7 +911,9 @@ pub struct VibDescribeConfig {
     pub git_program: String,
     /// Home directory of the user
     pub home_dir: String,
-    /// Name of the resource. vib describe also accepts the name or path of an installed file
+    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin
+    pub kind: String,
+    /// Name of the resource. vib describe and vib edit also accept the name or path of an installed file
     pub name: String,
     /// Namespace to use
     pub namespace: String,
@@ -934,6 +936,7 @@ impl VibDescribeConfig {
         known.insert("default-namespace", false);
         known.insert("git-program", false);
         known.insert("home-dir", false);
+        known.insert("kind", false);
         known.insert("name", false);
         known.insert("namespace", false);
         known.insert("secrets", false);
@@ -1052,6 +1055,21 @@ impl VibDescribeConfig {
 
             Ok(Some(raw))
         });
+        let value_kind = gather(&mut refused, || {
+            let from = Source {
+                key: "kind",
+                flag: "kind",
+                variable: "VIB_KIND",
+                argument: true,
+            };
+            let raw: Option<String> = from.read(&flags)?.or_else(|| file.kind.clone());
+            let raw = match raw {
+                Some(v) => v,
+                None => "".to_string(),
+            };
+
+            Ok(Some(raw))
+        });
         let value_name = gather(&mut refused, || {
             let from = Source {
                 key: "name",
@@ -1142,6 +1160,7 @@ impl VibDescribeConfig {
             Some(default_namespace),
             Some(git_program),
             Some(home_dir),
+            Some(kind),
             Some(name),
             Some(namespace),
             Some(repositories),
@@ -1154,6 +1173,7 @@ impl VibDescribeConfig {
             value_default_namespace,
             value_git_program,
             value_home_dir,
+            value_kind,
             value_name,
             value_namespace,
             value_repositories,
@@ -1170,6 +1190,7 @@ impl VibDescribeConfig {
             default_namespace,
             git_program,
             home_dir,
+            kind,
             name,
             namespace,
             repositories,
@@ -1181,7 +1202,7 @@ impl VibDescribeConfig {
 
     /// Render the resolved config in the canonical cross language form.
     pub fn json(&self) -> String {
-        let mut pairs: [String; 10] = [
+        let mut pairs: [String; 11] = [
             format!("{}:\"{}\"", "\"dataDir\"", json_escape(&self.data_dir)),
             format!(
                 "{}:\"{}\"",
@@ -1194,6 +1215,7 @@ impl VibDescribeConfig {
                 json_escape(&self.git_program)
             ),
             format!("{}:\"{}\"", "\"homeDir\"", json_escape(&self.home_dir)),
+            format!("{}:\"{}\"", "\"kind\"", json_escape(&self.kind)),
             format!("{}:\"{}\"", "\"name\"", json_escape(&self.name)),
             format!("{}:\"{}\"", "\"namespace\"", json_escape(&self.namespace)),
             format!(
@@ -1566,7 +1588,7 @@ pub struct VibEditConfig {
     pub default_namespace: String,
     /// File of the script set or file set, or the YAML file of the resource if you give no file
     pub file: String,
-    /// Name of the resource. vib describe also accepts the name or path of an installed file
+    /// Name of the resource. vib describe and vib edit also accept the name or path of an installed file
     pub name: String,
     /// Namespace to use
     pub namespace: String,
@@ -1856,7 +1878,7 @@ pub struct VibGetConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
-    /// Kind of the resource, for example expressionset or profile. vib get also accepts all
+    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin
     pub kind: String,
     /// Names of the resources to list, or all if you give no name
     pub names: Vec<String>,
@@ -2437,9 +2459,9 @@ pub struct VibRenderConfig {
     pub data_dir: String,
     /// Namespace to use if you do not set --namespace
     pub default_namespace: String,
-    /// Kind of the resource, for example expressionset or profile. vib get also accepts all
+    /// Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile docset Your notes. vib never copies them to your home directory expressionset Aliases, functions and other shell code fileset Config files that vib installs in your home directory profile The sets that one type of machine uses resolver A template that turns a name and a value into shell code scriptset Scripts that vib installs in ~/.local/bin
     pub kind: String,
-    /// Name of the resource. vib describe also accepts the name or path of an installed file
+    /// Name of the resource. vib describe and vib edit also accept the name or path of an installed file
     pub name: String,
     /// Namespace to use
     pub namespace: String,

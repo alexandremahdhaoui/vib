@@ -15,12 +15,19 @@
 // limitations under the License.
 
 use crate::port::failure::Cause;
-use crate::types::run::{EditFile, NamedFile, ReadFiles, ReadTypedDocuments, TypedDocument};
+use crate::types::run::{
+    EditFile, NamedFile, ProgramOutput, ReadFiles, ReadProgramOutput, ReadTypedDocuments,
+    TypedDocument,
+};
 
 #[cfg_attr(test, mockall::automock)]
 pub trait ResourceReads: Send + Sync {
     fn edit_file_in_data_dir(&self, request: EditFile) -> Result<Vec<u8>, Cause>;
     fn read_files_in_data_dir(&self, request: ReadFiles) -> Result<Option<Vec<NamedFile>>, Cause>;
+    fn read_output_of_shell_program(
+        &self,
+        request: ReadProgramOutput,
+    ) -> Result<ProgramOutput, Cause>;
     fn read_typed_documents_in_data_dir(
         &self,
         request: ReadTypedDocuments,

@@ -18,11 +18,15 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::adapter::edit_file;
 use crate::adapter::read_files;
+use crate::adapter::read_program_output;
 use crate::adapter::read_typed_documents;
 use crate::port::failure::Cause;
 use crate::port::resource_reads::ResourceReads;
 use crate::types::resource_ports::ResourceSettings;
-use crate::types::run::{EditFile, NamedFile, ReadFiles, ReadTypedDocuments, TypedDocument};
+use crate::types::run::{
+    EditFile, NamedFile, ProgramOutput, ReadFiles, ReadProgramOutput, ReadTypedDocuments,
+    TypedDocument,
+};
 
 type Kept<Request, Answer> = Mutex<Vec<(Request, Result<Answer, Cause>)>>;
 
@@ -30,6 +34,7 @@ pub struct ResourceReadsSystem {
     settings: ResourceSettings,
     edit_file_in_data_dir: Option<Kept<EditFile, Vec<u8>>>,
     read_files_in_data_dir: Option<Kept<ReadFiles, Option<Vec<NamedFile>>>>,
+    read_output_of_shell_program: Option<Kept<ReadProgramOutput, ProgramOutput>>,
     read_typed_documents_in_data_dir:
         Option<Kept<ReadTypedDocuments, Vec<TypedDocument<crate::types::resource::Resource>>>>,
 }
@@ -40,6 +45,7 @@ impl ResourceReadsSystem {
             settings,
             edit_file_in_data_dir: None,
             read_files_in_data_dir: None,
+            read_output_of_shell_program: None,
             read_typed_documents_in_data_dir: None,
         }
     }
@@ -48,6 +54,7 @@ impl ResourceReadsSystem {
         Self {
             edit_file_in_data_dir: Some(Kept::default()),
             read_files_in_data_dir: Some(Kept::default()),
+            read_output_of_shell_program: Some(Kept::default()),
             read_typed_documents_in_data_dir: Some(Kept::default()),
             ..self
         }
@@ -86,6 +93,17 @@ impl ResourceReads for ResourceReadsSystem {
         read_or_reuse(self.read_files_in_data_dir.as_ref(), request, |request| {
             read_files::read(&self.settings.data_dir, request)
         })
+    }
+
+    fn read_output_of_shell_program(
+        &self,
+        request: ReadProgramOutput,
+    ) -> Result<ProgramOutput, Cause> {
+        read_or_reuse(
+            self.read_output_of_shell_program.as_ref(),
+            request,
+            |request| read_program_output::read(&self.settings.shell_program, request),
+        )
     }
 
     fn read_typed_documents_in_data_dir(

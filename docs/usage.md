@@ -13,7 +13,8 @@ you set neither.
 | `vib get KIND [NAME]...` | List resources of one kind, sorted by name |
 | `vib get all` | List the resources of every kind in one namespace |
 | `vib get all --all-namespaces` | List the resources of every kind in all repositories of your config file, with the column `NAMESPACE` |
-| `vib describe NAME` | Show the source and the profiles of a resource, or the source and the state of an installed file |
+| `vib describe KIND NAME` | Show the source and the profiles of a resource. For a file set or script set also show the state of each file, for example `vib describe fileset tmux` |
+| `vib describe NAME` | Show every resource and every installed file with this name |
 | `vib describe PATH` | Show the source and the state of an installed file, for example `vib describe ~/.local/bin/morning` |
 | `vib grep PATTERN` | Search your resource files, scripts, config files and notes with a regular expression |
 | `vib lint DIRECTORY` | Check the files of one repository, or of all repositories in a directory |
@@ -24,16 +25,26 @@ you set neither.
 | `vib apply -f FILE` | Save the resources of one YAML file in your repository and install their files. It makes no commit and uses no network |
 | `vib restore COMMIT` | Bring back the content of an old commit as a new commit and install the files. The next `vib sync` sends the new commit |
 | `vib restore COMMIT PATH...` | Bring back only some files or directories, for example `vib restore 519c663 scripts/common` |
-| `vib edit NAME` | Open the YAML file of a resource in your editor and report invalid resources afterwards |
+| `vib edit NAME` | Open the YAML file of a resource or the source of an installed file in your editor and report invalid resources afterwards |
 | `vib edit NAME FILE` | Open one file of a script set, file set or doc set, for example `vib edit common morning` |
+| `vib edit PATH` | Open the source of an installed file, for example `vib edit ~/.tmux.conf` |
 | `vib uninstall` | Remove the installed files, the vib block in your shell file, the config file and the program. Your repositories stay |
 
-`vib describe` reads a text with a slash as a path from the current directory. A text
-without a slash is the name of a resource or of an installed file.
+`vib describe` and `vib edit` read a text with a slash as a path from the current
+directory. A text without a slash is the name of a resource or of an installed file. If a
+resource and an installed file have the same name, `vib edit` opens the resource.
 
-`KIND` is `docset`, `expressionset`, `fileset`, `profile`, `resolver` or `scriptset`. You
-can write it in upper or lower case. `vib render` accepts only `expressionset` and
-`profile`.
+You can write `KIND` in upper or lower case. `vib render` accepts only `expressionset`
+and `profile`.
+
+| `KIND` | Content |
+|---|---|
+| `docset` | Your notes. vib never copies them to your home directory |
+| `expressionset` | Aliases, functions and other shell code |
+| `fileset` | Config files that vib installs in your home directory |
+| `profile` | The sets that one type of machine uses |
+| `resolver` | A template that turns a name and a value into shell code |
+| `scriptset` | Scripts that vib installs in `~/.local/bin` |
 
 `vib get` prints a table by default. Use `--output` to get `json`, `yaml` or `name`
 instead. If you give exactly one name, `json` and `yaml` print a single object.

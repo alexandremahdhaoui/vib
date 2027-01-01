@@ -17,6 +17,7 @@
 #[derive(Debug, Clone, PartialEq)]
 pub struct DescribedName {
     pub default_namespace: String,
+    pub kind: String,
     pub name: String,
     pub namespace: String,
     pub repositories: Vec<super::repository::Repository>,

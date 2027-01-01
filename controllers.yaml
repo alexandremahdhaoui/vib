@@ -41,6 +41,7 @@ types:
     repository: string
   DescribedName:
     defaultNamespace: string
+    kind: string
     name: string
     namespace: string
     repositories:
@@ -287,6 +288,9 @@ controllers:
       - kind: readFiles
         spec:
           directory: dataDir
+      - kind: readProgramOutput
+        spec:
+          program: shellProgram
       - kind: readTypedDocuments
         spec:
           directory: dataDir

@@ -16,8 +16,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 
 use super::resource_controller::{
-    chosen, is_a_resource_file, mistakes_in_one_line, refuse_an_invalid_namespace, sentence,
-    text_of as text_of_code, with_every_cause, ShellCode, Store,
+    asked, chosen, is_a_resource_file, mistakes_in_one_line, path_in_home_directory,
+    refuse_an_invalid_namespace, sentence, text_of as text_of_code, with_every_cause,
+    DescribedResource, ShellCode, Store, DIRECTORY_OF_SCRIPTS,
 };
 use crate::controller::{ControllerError, MachineControllerImpl, MachineMethods, MachinePorts};
 use crate::port::failure::Cause;
@@ -56,13 +57,14 @@ use crate::util::config_text::{
 use crate::util::generated_shell_code::{content_of, loader_of, path_of, source_of, LOADER};
 use crate::util::git_settings::has_a_signing_key;
 use crate::util::installed_file::{
-    installed_file, installed_script, without_dots, InstalledFile, Origin, SourceFile,
+    installed_file, installed_script, InstalledFile, Origin, SourceFile,
 };
+use crate::util::near_word::suggestion;
 use crate::util::resource_mistakes::{sets_with_files_in, unknown_names};
 use crate::util::resource_text::{read, ResourceText};
 use crate::util::shell_block::{has_no_block, with_block, without_block, Edit, MissingMark};
 use crate::util::shell_text::argument;
-use crate::util::written_resource::{readable, resources_written_in, WrittenResource};
+use crate::util::written_resource::{readable, resources_written_in, WrittenResource, KINDS};
 
 const ALLOWED_SIGNERS: &str = ".config/vib/allowed_signers";
 
@@ -70,7 +72,7 @@ const CHECKED_OUT: &str = "HEAD";
 
 const CONFIG_FILE: &str = ".config/vib/config.yaml";
 
-const DIRECTORY_OF_SCRIPTS: &str = ".local/bin/";
+const KINDS_OF_DESCRIBE: &str = "docset, expressionset, fileset, profile, resolver or scriptset";
 
 const LETTERS_OF_A_SHORT_HASH: usize = 12;
 
@@ -111,19 +113,9 @@ const SETTINGS_OF_SIGNATURES: [&str; 5] = [
 
 const NO_SYSTEM_COMMAND: i32 = 3;
 
-const PATH_BELOW_HOME: &str = r#"case $1 in
-  /*) path=$1 ;;
-  *) path=${PWD%/}/$1 ;;
-esac
-home=${HOME%/}/
-case $path in
-  "$home"*) printf %s "${path#"$home"}" ;;
-  *) exit 3 ;;
-esac"#;
-
-const OUTSIDE_OF_HOME: i32 = 3;
-
 const SYSTEM_DIRECTORIES: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
+
+const UP_TO_DATE: &str = "up to date";
 
 const MODE_OF_EXECUTABLE_FILES: u32 = 0o755;
 
@@ -334,57 +326,80 @@ impl MachineMethods for MachineControllerImpl {
         ports: &MachinePorts,
         input: DescribedName,
     ) -> Result<Text, ControllerError> {
-        if input.name.is_empty() {
+        let (kind, name) = if input.name.is_empty() {
+            (String::new(), input.kind.as_str())
+        } else {
+            (input.kind.to_lowercase(), input.name.as_str())
+        };
+
+        if name.is_empty() {
             return Err(ControllerError::missing_name_to_describe());
         }
 
-        refuse_an_invalid_namespace(&input.repositories)?;
-
-        if !input.namespace.is_empty() || input.repositories.is_empty() {
-            chosen(&input.namespace, "", &input.repositories)?;
+        if !kind.is_empty() && !KINDS.contains(&kind.as_str()) {
+            return Err(ControllerError::unknown_kind(input.kind, KINDS_OF_DESCRIBE));
         }
 
-        let is_asked = |repository: &&Repository| {
-            input.namespace.is_empty() || input.namespace == repository.namespace
-        };
-        let is_a_path = input.name.contains('/');
+        let repositories = asked(&input.namespace, &input.repositories)?;
+        let is_a_path = kind.is_empty() && name.contains('/');
         let path = if is_a_path {
-            path_in_home_directory(ports, &input.name)?
+            let read = |request| ports.reads.read_output_of_shell_program(request);
+
+            path_in_home_directory(read, name)?
         } else {
             None
         };
-        let mut found = Vec::new();
+        let is_described = |file: &InstalledFile| {
+            if is_a_path {
+                path.as_ref() == Some(&file.path)
+            } else {
+                kind.is_empty() && file.is_called(name)
+            }
+        };
+        let mut texts = Vec::new();
+        let mut known = Vec::new();
 
-        for repository in input.repositories.iter().filter(is_asked) {
+        for repository in &repositories {
             let store = store_of(ports, repository, Source::Directory)?;
 
             let every_file = FilesOfGit::NoRepository;
             let sources = files_of(ports, repository, &store, Source::Directory, &every_file)?;
+            let files: Vec<InstalledFile> =
+                sources.files.into_iter().map(|(_, file)| file).collect();
 
-            for (_, file) in sources.files {
-                let is_described = if is_a_path {
-                    path.as_ref() == Some(&file.path)
-                } else {
-                    file.is_called(&input.name)
-                };
-
-                if is_described {
-                    found.push(lines_of_file(ports, repository, &store, file)?);
-                }
+            for file in files.iter().filter(|file| is_described(file)) {
+                texts.push(aligned(&lines_of_file(ports, repository, &store, file)?));
             }
 
-            found.extend(store.resources_called(&input.name));
+            for resource in store.resources_called(&kind, name) {
+                texts.push(text_of_resource(ports, repository, &files, resource)?);
+            }
+
+            known.extend(store.names_of(&kind).into_iter().map(String::from));
         }
 
-        if found.is_empty() {
-            return Err(ControllerError::nothing_to_describe(input.name));
+        if !texts.is_empty() {
+            return Ok(Text {
+                text: texts.join("\n\n"),
+            });
         }
 
-        let texts: Vec<String> = found.iter().map(|lines| aligned(lines)).collect();
+        if kind.is_empty() {
+            return Err(ControllerError::nothing_to_describe(name));
+        }
 
-        Ok(Text {
-            text: texts.join("\n\n"),
-        })
+        let namespaces: Vec<&str> = repositories
+            .iter()
+            .map(|repository| repository.namespace.as_str())
+            .collect();
+        let suggestion = suggestion(name, known.iter().map(String::as_str));
+
+        Err(ControllerError::resource_not_found(
+            readable(&kind),
+            name,
+            namespaces.join("\" or \""),
+            suggestion,
+        ))
     }
 
     fn setup(
@@ -1739,49 +1754,112 @@ fn inner_repository(path: &str) -> Option<&str> {
     Some(&path[..end])
 }
 
-fn path_in_home_directory(
+fn text_of_resource(
     ports: &MachinePorts,
-    path: &str,
-) -> Result<Option<String>, ControllerError> {
-    let output = ports
-        .reads
-        .read_output_of_shell_program(ReadProgramOutput {
-            arguments: ["-c", PATH_BELOW_HOME, "sh", path]
-                .map(String::from)
-                .to_vec(),
-            environment: Vec::new(),
-        })?;
+    repository: &Repository,
+    files: &[InstalledFile],
+    resource: DescribedResource,
+) -> Result<String, ControllerError> {
+    let mut lines = resource.lines;
+    let Some(directory) = resource.directory else {
+        return Ok(aligned(&lines));
+    };
 
-    match output.exit_code {
-        0 => Ok(std::str::from_utf8(&output.stdout)
-            .ok()
-            .and_then(without_dots)),
-        OUTSIDE_OF_HOME => Ok(None),
-        _ => Err(ControllerError::broken_shell()),
+    let Repository {
+        namespace, profile, ..
+    } = repository;
+    let is_used = resource.profiles.iter().any(|user| user == profile);
+
+    if !is_used {
+        let reason = if resource.profiles.is_empty() {
+            "no profile uses this set".to_string()
+        } else {
+            format!("the profile \"{profile}\" does not use this set")
+        };
+        lines.push(("State", format!("not installed, because {reason}")));
+
+        return Ok(aligned(&lines));
     }
+
+    let git = FilesOfGit::in_the_directory(ports, repository)?;
+    let directory = format!("{namespace}/{directory}/");
+    let rows: Vec<[String; 3]> = files
+        .iter()
+        .filter(|file| file.source.starts_with(&directory))
+        .map(|file| {
+            [
+                file.source.clone(),
+                format!("~/{}", file.path),
+                state_of(ports, &git, file),
+            ]
+        })
+        .collect();
+    let outdated = rows
+        .iter()
+        .filter(|[_, _, state]| state != UP_TO_DATE)
+        .count();
+    let state = match (outdated, rows.len()) {
+        (0, _) => UP_TO_DATE.to_string(),
+        (1, 1) => "1 of 1 file is not up to date".to_string(),
+        (1, all) => format!("1 of {all} files is not up to date"),
+        (outdated, all) => format!("{outdated} of {all} files are not up to date"),
+    };
+    lines.push(("State", state));
+
+    if rows.is_empty() {
+        return Ok(aligned(&lines));
+    }
+
+    Ok(format!("{}\n\n{}", aligned(&lines), table_of(&rows)))
+}
+
+fn table_of(rows: &[[String; 3]]) -> String {
+    let head = ["FILE", "INSTALLED", "STATE"].map(String::from);
+    let rows: Vec<&[String; 3]> = std::iter::once(&head).chain(rows).collect();
+    let width = |column: usize| {
+        let widths = rows.iter().map(|row| row[column].chars().count());
+
+        widths.max().unwrap_or_default()
+    };
+    let (first, second) = (width(0), width(1));
+    let lines: Vec<String> = rows
+        .iter()
+        .map(|[file, installed, state]| format!("{file:<first$}   {installed:<second$}   {state}"))
+        .collect();
+
+    lines.join("\n")
+}
+
+fn state_of(ports: &MachinePorts, git: &FilesOfGit, file: &InstalledFile) -> String {
+    let is_left_out = file
+        .source
+        .split_once('/')
+        .is_some_and(|(_, path)| git.leaves_out(path));
+
+    let state = match read_home_file(ports, &file.path) {
+        _ if is_left_out => "git ignores this file, so vib does not install it",
+        Err(error) => return with_every_cause(&error),
+        Ok(None) => "not installed, run vib sync",
+        Ok(Some(present)) if present.content == file.content && present.mode == file.mode => {
+            UP_TO_DATE
+        }
+        Ok(Some(_)) if file.mode & OWNER_MAY_WRITE != 0 => "different from its source",
+        Ok(Some(_)) => "different from its source, run vib diff",
+    };
+
+    state.to_string()
 }
 
 fn lines_of_file(
     ports: &MachinePorts,
     repository: &Repository,
     store: &Store,
-    file: InstalledFile,
+    file: &InstalledFile,
 ) -> Result<Vec<(&'static str, String)>, ControllerError> {
     let parts: Vec<&str> = file.source.splitn(4, '/').collect();
     let (set, name) = (parts[2], parts[3]);
     let git = FilesOfGit::in_the_directory(ports, repository)?;
-    let state = match read_home_file(ports, &file.path) {
-        _ if git.leaves_out(&parts[1..].join("/")) => {
-            "git ignores this file, so vib does not install it"
-        }
-        Err(error) => &with_every_cause(&error),
-        Ok(None) => "not installed, run vib sync",
-        Ok(Some(present)) if present.content == file.content && present.mode == file.mode => {
-            "up to date"
-        }
-        Ok(Some(_)) if file.mode & OWNER_MAY_WRITE != 0 => "different from its source",
-        Ok(Some(_)) => "different from its source, run vib diff",
-    };
+    let state = state_of(ports, &git, file);
     let description = store.description_of(set, name);
 
     let mut lines = vec![
@@ -1791,7 +1869,7 @@ fn lines_of_file(
     ];
     lines.extend(description.map(|text| ("Description", text.to_string())));
     lines.push(("Profile", repository.profile.clone()));
-    lines.push(("State", state.to_string()));
+    lines.push(("State", state));
 
     Ok(lines)
 }
