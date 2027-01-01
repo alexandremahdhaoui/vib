@@ -58,11 +58,11 @@ components:
         - $ref: "#/components/schemas/DocSet"
         - $ref: "#/components/schemas/ExpressionSet"
         - $ref: "#/components/schemas/FileSet"
+        - $ref: "#/components/schemas/ForgeWorkspace"
         - $ref: "#/components/schemas/Profile"
         - $ref: "#/components/schemas/ClonedRepository"
         - $ref: "#/components/schemas/Resolver"
         - $ref: "#/components/schemas/ScriptSet"
-        - $ref: "#/components/schemas/Workspace"
       discriminator:
         propertyName: kind
         mapping:
@@ -70,11 +70,11 @@ components:
           DocSet: "#/components/schemas/DocSet"
           ExpressionSet: "#/components/schemas/ExpressionSet"
           FileSet: "#/components/schemas/FileSet"
+          ForgeWorkspace: "#/components/schemas/ForgeWorkspace"
           Profile: "#/components/schemas/Profile"
           Repository: "#/components/schemas/ClonedRepository"
           Resolver: "#/components/schemas/Resolver"
           ScriptSet: "#/components/schemas/ScriptSet"
-          Workspace: "#/components/schemas/Workspace"
     Head:
       type: object
       required:
@@ -159,7 +159,7 @@ components:
             description: A name and its value
             additionalProperties:
               type: string
-    Workspace:
+    ForgeWorkspace:
       description: A forge workspace that vib sync clones with forge clone when its directory is missing. vib never changes or deletes an existing directory.
       allOf:
         - $ref: "#/components/schemas/Head"

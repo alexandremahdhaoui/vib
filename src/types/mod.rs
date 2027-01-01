@@ -40,6 +40,7 @@ pub mod zz_generated_file_set;
 pub mod zz_generated_file_set_spec;
 pub mod zz_generated_finding;
 pub mod zz_generated_fmt_resolver;
+pub mod zz_generated_forge_workspace;
 pub mod zz_generated_formatting;
 pub mod zz_generated_found_line;
 pub mod zz_generated_found_secret;
@@ -89,7 +90,6 @@ pub mod zz_generated_typed;
 pub mod zz_generated_unsearched_file;
 pub mod zz_generated_unsearched_reason;
 pub mod zz_generated_validation_ports;
-pub mod zz_generated_workspace;
 
 pub use zz_generated_applied as applied;
 
@@ -128,6 +128,8 @@ pub use zz_generated_file_set_spec as file_set_spec;
 pub use zz_generated_finding as finding;
 
 pub use zz_generated_fmt_resolver as fmt_resolver;
+
+pub use zz_generated_forge_workspace as forge_workspace;
 
 pub use zz_generated_formatting as formatting;
 
@@ -226,5 +228,3 @@ pub use zz_generated_unsearched_file as unsearched_file;
 pub use zz_generated_unsearched_reason as unsearched_reason;
 
 pub use zz_generated_validation_ports as validation_ports;
-
-pub use zz_generated_workspace as workspace;

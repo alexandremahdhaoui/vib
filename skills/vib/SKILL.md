@@ -17,6 +17,6 @@ vib installs the aliases, scripts and files of the user from Git repositories in
 
 - A new script needs a file in `scripts/SET` and an entry with `name` and `description` in its `ScriptSet`.
 - A function that runs `cd` or `export` in the current shell cannot become a script. Add it to an `ExpressionSet`.
-- A Git repository that must exist in the home directory, for example a plugin, needs a `Repository` with `address` and `path`. A forge workspace needs a `Workspace` with the same keys.
-- vib installs a new set, `CronJob`, `Repository` or `Workspace` only after you add its name to `refs` of the profile. A `DocSet` never goes into `refs`.
+- A Git repository that must exist in the home directory, for example a plugin, needs a `Repository` with `address` and `path`. A forge workspace needs a `ForgeWorkspace` with the same keys.
+- vib installs a new set, `CronJob`, `ForgeWorkspace` or `Repository` only after you add its name to `refs` of the profile. A `DocSet` never goes into `refs`.
 - A script that runs at fixed times needs a `CronJob` with `schedule` and `script`. Never edit the cron table. cron uses a short `PATH`, so such a script calls another script with `$HOME/.local/bin/NAME`.

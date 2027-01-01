@@ -547,7 +547,7 @@ errors:
         {commands}
       The last choice is vib setup with --insecure-skip-signature-verify. vib then installs scripts of everybody who can push to your repository
   missingKind:
-    message: missing kind, expected all, cronjob, docset, expressionset, fileset, profile, repository, resolver, scriptset or workspace
+    message: missing kind, expected all, cronjob, docset, expressionset, fileset, forgeworkspace, profile, repository, resolver or scriptset
   missingName:
     message: missing name of the {kind}, use vib render {kind} NAME
   missingLocalRepository:

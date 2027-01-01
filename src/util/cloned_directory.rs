@@ -25,8 +25,8 @@ const SIGNS_OF_THE_SHELL: [char; 5] = ['$', '*', '?', '[', '\\'];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ClonedKind {
+    ForgeWorkspace,
     Repository,
-    Workspace,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -41,8 +41,8 @@ pub struct ClonedDirectory {
 impl ClonedDirectory {
     pub fn title(&self) -> String {
         let kind = match self.kind {
+            ClonedKind::ForgeWorkspace => "forge workspace",
             ClonedKind::Repository => "repository",
-            ClonedKind::Workspace => "workspace",
         };
 
         format!("the {kind} \"{}\"", self.name)

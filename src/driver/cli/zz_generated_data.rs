@@ -113,6 +113,17 @@ impl From<crate::types::fmt_resolver::FmtResolver> for Data {
     }
 }
 
+impl From<crate::types::forge_workspace::ForgeWorkspace> for Data {
+    fn from(value: crate::types::forge_workspace::ForgeWorkspace) -> Self {
+        Self::record([
+            ("apiVersion", value.api_version.into()),
+            ("kind", value.kind.into()),
+            ("metadata", value.metadata.into()),
+            ("spec", value.spec.into()),
+        ])
+    }
+}
+
 impl From<crate::types::metadata::Metadata> for Data {
     fn from(value: crate::types::metadata::Metadata) -> Self {
         Self::record([
@@ -187,11 +198,11 @@ impl From<crate::types::resource::Resource> for Data {
             crate::types::resource::Resource::DocSet(chosen) => chosen.into(),
             crate::types::resource::Resource::ExpressionSet(chosen) => chosen.into(),
             crate::types::resource::Resource::FileSet(chosen) => chosen.into(),
+            crate::types::resource::Resource::ForgeWorkspace(chosen) => chosen.into(),
             crate::types::resource::Resource::Profile(chosen) => chosen.into(),
             crate::types::resource::Resource::Repository(chosen) => chosen.into(),
             crate::types::resource::Resource::Resolver(chosen) => chosen.into(),
             crate::types::resource::Resource::ScriptSet(chosen) => chosen.into(),
-            crate::types::resource::Resource::Workspace(chosen) => chosen.into(),
         }
     }
 }
@@ -234,17 +245,6 @@ impl From<crate::types::template::Template> for Data {
         Self::record([
             ("fmtArguments", value.fmt_arguments.into()),
             ("template", value.template.into()),
-        ])
-    }
-}
-
-impl From<crate::types::workspace::Workspace> for Data {
-    fn from(value: crate::types::workspace::Workspace) -> Self {
-        Self::record([
-            ("apiVersion", value.api_version.into()),
-            ("kind", value.kind.into()),
-            ("metadata", value.metadata.into()),
-            ("spec", value.spec.into()),
         ])
     }
 }

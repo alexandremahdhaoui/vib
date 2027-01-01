@@ -43,11 +43,11 @@ and `profile`.
 | `docset` | Your notes. vib never copies them to your home directory |
 | `expressionset` | Aliases, functions and other shell code |
 | `fileset` | Config files that vib installs in your home directory |
+| `forgeworkspace` | Forge workspaces that vib clones when their directory is missing |
 | `profile` | The sets that one type of machine uses |
 | `repository` | Git repositories that vib clones when their directory is missing |
 | `resolver` | A template that turns a name and a value into shell code |
 | `scriptset` | Scripts that vib installs in `~/.local/bin` |
-| `workspace` | Forge workspaces that vib clones when their directory is missing |
 
 `vib get` prints a table by default. Use `--output` to get `json`, `yaml` or `name`
 instead. If you give exactly one name, `json` and `yaml` print a single object.
@@ -345,14 +345,14 @@ directory.
 - vib does not check the signatures of a cloned repository, because vib installs nothing
   from it.
 
-## Workspaces
+## Forge workspaces
 
 A forge workspace is a directory with several repositories that the build tool forge creates
-from one repository. A `Workspace` has the same keys as a `Repository`:
+from one repository. A `ForgeWorkspace` has the same keys as a `Repository`:
 
 ```yaml
 apiVersion: vib.amahdha.com/v1alpha1
-kind: Workspace
+kind: ForgeWorkspace
 metadata:
   name: team-tools
 spec:
@@ -361,7 +361,7 @@ spec:
 ```
 
 If nothing exists at `path`, `vib sync` runs `forge clone` after all other changes. The rules
-of a cloned repository also apply to a workspace. On a machine without forge, `vib sync` makes
+of a cloned repository also apply to a forge workspace. On a machine without forge, `vib sync` makes
 all other changes and ends with exit code 1.
 
 forge can stop before its end, for example when the network fails. The directory then exists,
@@ -378,8 +378,8 @@ so vib does not start forge again. Run the command that `vib sync` printed befor
 - the program `~/.local/bin/vib`
 - `~/.local/state/vib`, unless it contains a file that vib did not write
 
-Your repositories in `~/.local/share/vib` stay. The cloned repositories and the workspaces
-stay too. `vib uninstall` makes no commit and uses no network. An open shell keeps its
+Your repositories in `~/.local/share/vib` stay. The cloned repositories and the forge
+workspaces stay too. `vib uninstall` makes no commit and uses no network. An open shell keeps its
 aliases until you close it.
 
 `vib uninstall` also removes a file that you had before vib, if the file had the same content

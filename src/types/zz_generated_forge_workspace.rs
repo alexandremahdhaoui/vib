@@ -15,7 +15,7 @@
 // limitations under the License.
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Workspace {
+pub struct ForgeWorkspace {
     pub api_version: String,
     pub kind: String,
     pub metadata: super::metadata::Metadata,

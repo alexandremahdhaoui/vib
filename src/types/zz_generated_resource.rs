@@ -21,9 +21,9 @@ pub enum Resource {
     DocSet(super::doc_set::DocSet),
     ExpressionSet(super::expression_set::ExpressionSet),
     FileSet(super::file_set::FileSet),
+    ForgeWorkspace(super::forge_workspace::ForgeWorkspace),
     Profile(super::profile::Profile),
     Repository(super::cloned_repository::ClonedRepository),
     Resolver(super::resolver::Resolver),
     ScriptSet(super::script_set::ScriptSet),
-    Workspace(super::workspace::Workspace),
 }

@@ -76,7 +76,7 @@ const CHECKED_OUT: &str = "HEAD";
 pub(super) const CONFIG_FILE: &str = ".config/vib/config.yaml";
 
 const KINDS_OF_DESCRIBE: &str =
-    "cronjob, docset, expressionset, fileset, profile, repository, resolver, scriptset or workspace";
+    "cronjob, docset, expressionset, fileset, forgeworkspace, profile, repository, resolver or scriptset";
 
 const PRINT_MISSING_PATHS: &str = r#"for path; do
   [ -e "$HOME/$path" ] || [ -L "$HOME/$path" ] || printf '%s\n' "$path"
@@ -274,14 +274,18 @@ impl MachineMethods for MachineControllerImpl {
                 }
                 ("expressionset" | "resolver", _) => may_change_shell_code = true,
                 (_, Some(directory)) => directories.push(format!("{namespace}/{directory}/")),
-                (kind @ ("repository" | "workspace"), _) if !is_used(name) => {
+                (kind @ ("forgeworkspace" | "repository"), _) if !is_used(name) => {
                     changes.announce(format!(
-                        "info: the profile {} does not use {name}, so vib does not clone this {kind}",
-                        repository.profile
+                        "info: the profile {} does not use {name}, so vib does not clone this {}",
+                        repository.profile,
+                        readable(kind)
                     ));
                 }
-                (kind @ ("repository" | "workspace"), _) => {
-                    changes.announce(format!("info: run vib sync to clone the {kind} {name}"));
+                (kind @ ("forgeworkspace" | "repository"), _) => {
+                    changes.announce(format!(
+                        "info: run vib sync to clone the {} {name}",
+                        readable(kind)
+                    ));
                 }
                 ("cronjob", _) if is_used(name) => {
                     changes.announce(format!("info: run vib sync to install the cron job {name}"));
@@ -560,7 +564,7 @@ impl MachineMethods for MachineControllerImpl {
             missing_clones(ports, &selected, &parts)?
                 .into_iter()
                 .filter(|clone| is_ready_to_clone(ports, clone, changes))
-                .partition(|clone| clone.kind == ClonedKind::Workspace);
+                .partition(|clone| clone.kind == ClonedKind::ForgeWorkspace);
 
         for clone in repositories {
             let (title, address) = (clone.title(), &clone.address);
@@ -1723,7 +1727,7 @@ fn is_ready_to_clone(
     };
     let found_forge = match clone.kind {
         ClonedKind::Repository => Ok(()),
-        ClonedKind::Workspace => ports
+        ClonedKind::ForgeWorkspace => ports
             .reads
             .read_output_of_forge_program(request(&["version"]))
             .map(drop),
@@ -2736,7 +2740,7 @@ fn files_of(
             | Resource::Profile(_)
             | Resource::Repository(_)
             | Resource::Resolver(_)
-            | Resource::Workspace(_) => continue,
+            | Resource::ForgeWorkspace(_) => continue,
         };
         let installed = installed.map_err(|mistake| {
             ControllerError::invalid_file(format!("{}: {mistake}", document.path))

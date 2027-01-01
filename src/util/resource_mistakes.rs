@@ -29,7 +29,7 @@ pub const SYSTEM_NAMESPACE: &str = "vib-system";
 
 const SIGNS_IN_COMMAND_NAMES: &str = "_ - . , + : @ % ^ ! ~";
 
-const KINDS_IN_PROFILES: [&str; 4] = ["CronJob", "Repository", "Set", "Workspace"];
+const KINDS_IN_PROFILES: [&str; 4] = ["CronJob", "ForgeWorkspace", "Repository", "Set"];
 
 const MISSING_NAME: &str = "missing name, expected NAME: VALUE";
 

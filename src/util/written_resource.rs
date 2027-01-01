@@ -39,11 +39,11 @@ pub const KINDS: [&str; 9] = [
     "docset",
     "expressionset",
     "fileset",
+    "forgeworkspace",
     "profile",
     "repository",
     "resolver",
     "scriptset",
-    "workspace",
 ];
 
 pub fn doc_set_in_a_profile(name: &str) -> String {
@@ -51,7 +51,7 @@ pub fn doc_set_in_a_profile(name: &str) -> String {
 }
 
 pub fn group_of(kind: &str) -> &str {
-    if kind.ends_with("set") || matches!(kind, "cronjob" | "repository" | "workspace") {
+    if kind.ends_with("set") || matches!(kind, "cronjob" | "forgeworkspace" | "repository") {
         "set"
     } else {
         kind
@@ -64,6 +64,7 @@ pub fn readable(kind: &str) -> &str {
         "docset" => "doc set",
         "expressionset" => "expression set",
         "fileset" => "file set",
+        "forgeworkspace" => "forge workspace",
         "scriptset" => "script set",
         _ => kind,
     }

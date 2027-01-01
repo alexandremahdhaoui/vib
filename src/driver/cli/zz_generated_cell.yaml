@@ -291,15 +291,15 @@ provides:
         default: ""
         description: |
           Kind of the resource. vib get also accepts all, and vib render accepts only expressionset and profile
-          cronjob        Scripts that cron starts at fixed times
-          docset         Your notes. vib never copies them to your home directory
-          expressionset  Aliases, functions and other shell code
-          fileset        Config files that vib installs in your home directory
-          profile        The sets that one type of machine uses
-          repository     Git repositories that vib clones when their directory is missing
-          resolver       A template that turns a name and a value into shell code
-          scriptset      Scripts that vib installs in ~/.local/bin
-          workspace      Forge workspaces that vib clones when their directory is missing
+          cronjob         Scripts that cron starts at fixed times
+          docset          Your notes. vib never copies them to your home directory
+          expressionset   Aliases, functions and other shell code
+          fileset         Config files that vib installs in your home directory
+          forgeworkspace  Forge workspaces that vib clones when their directory is missing
+          profile         The sets that one type of machine uses
+          repository      Git repositories that vib clones when their directory is missing
+          resolver        A template that turns a name and a value into shell code
+          scriptset       Scripts that vib installs in ~/.local/bin
         type: string
       localOnly:
         default: false

@@ -27,6 +27,7 @@ use crate::types::cron_job_spec::CronJobSpec;
 use crate::types::edited_resource::EditedResource;
 use crate::types::expression_set::ExpressionSet;
 use crate::types::failures::Failures;
+use crate::types::forge_workspace::ForgeWorkspace;
 use crate::types::found_line::FoundLine;
 use crate::types::profile::Profile;
 use crate::types::query::Query;
@@ -42,7 +43,6 @@ use crate::types::run::{
 use crate::types::search::Search;
 use crate::types::selection::Selection;
 use crate::types::text::Text;
-use crate::types::workspace::Workspace;
 use crate::util::bash_mistakes::turns_on_extglob;
 use crate::util::cloned_directory::{ClonedDirectory, ClonedKind};
 use crate::util::config_text::is_a_namespace;
@@ -64,7 +64,7 @@ const BINARY_MATCH: &str = "binary file matches";
 const EVERY_KIND: &str = "all";
 
 const KINDS_OF_GET: &str =
-    "all, cronjob, docset, expressionset, fileset, profile, repository, resolver, scriptset or workspace";
+    "all, cronjob, docset, expressionset, fileset, forgeworkspace, profile, repository, resolver or scriptset";
 
 const KINDS_OF_RENDER: &str = "expressionset or profile";
 
@@ -271,8 +271,8 @@ impl ResourceMethods for ResourceControllerImpl {
                 return Err(ControllerError::missing_name(kind));
             }
             "expressionset" | "profile" => {}
-            "cronjob" | "docset" | "fileset" | "repository" | "resolver" | "scriptset"
-            | "workspace" => {
+            "cronjob" | "docset" | "fileset" | "forgeworkspace" | "repository" | "resolver"
+            | "scriptset" => {
                 return Err(ControllerError::no_shell_code(readable(&kind)));
             }
             _ => {
@@ -425,7 +425,7 @@ fn in_namespace(mut resource: Resource, namespace: &str) -> Resource {
     let metadata = match &mut resource {
         Resource::CronJob(job) => &mut job.metadata,
         Resource::Repository(repository) => &mut repository.metadata,
-        Resource::Workspace(workspace) => &mut workspace.metadata,
+        Resource::ForgeWorkspace(workspace) => &mut workspace.metadata,
         Resource::DocSet(set) => &mut set.metadata,
         Resource::ExpressionSet(set) => &mut set.metadata,
         Resource::FileSet(set) => &mut set.metadata,
@@ -1093,7 +1093,7 @@ fn sources_in<'a>(
                 | Resource::Profile(_)
                 | Resource::Repository(_)
                 | Resource::Resolver(_)
-                | Resource::Workspace(_) => continue,
+                | Resource::ForgeWorkspace(_) => continue,
             };
             let directory = format!("{namespace}/{directory}");
             let files = ports.reads.read_files_in_data_dir(ReadFiles {
@@ -1209,7 +1209,7 @@ fn identity(resource: &Resource) -> (&'static str, &str) {
     match resource {
         Resource::CronJob(job) => ("cronjob", &job.metadata.name),
         Resource::Repository(repository) => ("repository", &repository.metadata.name),
-        Resource::Workspace(workspace) => ("workspace", &workspace.metadata.name),
+        Resource::ForgeWorkspace(workspace) => ("forgeworkspace", &workspace.metadata.name),
         Resource::DocSet(set) => ("docset", &set.metadata.name),
         Resource::ExpressionSet(set) => ("expressionset", &set.metadata.name),
         Resource::FileSet(set) => ("fileset", &set.metadata.name),
@@ -1224,8 +1224,8 @@ pub(super) fn cloned_directory_of(document: &TypedDocument<Resource>) -> Option<
         Resource::Repository(ClonedRepository { metadata, spec, .. }) => {
             (ClonedKind::Repository, &metadata.name, spec)
         }
-        Resource::Workspace(Workspace { metadata, spec, .. }) => {
-            (ClonedKind::Workspace, &metadata.name, spec)
+        Resource::ForgeWorkspace(ForgeWorkspace { metadata, spec, .. }) => {
+            (ClonedKind::ForgeWorkspace, &metadata.name, spec)
         }
         _ => return None,
     };
@@ -1267,11 +1267,11 @@ fn facts_about(resource: &Resource) -> (&'static str, String, Option<String>) {
 
             return ("Repository", description, None);
         }
-        Resource::Workspace(workspace) => {
+        Resource::ForgeWorkspace(workspace) => {
             let CloneSpec { address, path } = &workspace.spec;
             let description = format!("Clones {address} into ~/{path} with forge clone");
 
-            return ("Workspace", description, None);
+            return ("ForgeWorkspace", description, None);
         }
         Resource::DocSet(_) => (
             "DocSet",

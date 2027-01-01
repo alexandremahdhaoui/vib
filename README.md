@@ -78,10 +78,10 @@ There are nine kinds of resources.
 | `ExpressionSet` | A list of names and values, for example aliases |
 | `ScriptSet` | Scripts for `~/.local/bin`. The files are in `scripts/NAME` |
 | `FileSet` | Files for your home directory. The files are in `files/NAME` |
+| `ForgeWorkspace` | A workspace of the build tool forge that vib clones into your home directory |
 | `Profile` | The sets for one type of machine |
 | `Repository` | A Git repository that vib clones into your home directory |
 | `Resolver` | A template that turns a name and a value into shell code |
-| `Workspace` | A workspace of the build tool forge that vib clones into your home directory |
 
 `NAME` is the name of the set.
 

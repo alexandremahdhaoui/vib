@@ -230,7 +230,7 @@ impl ControllerError {
     pub fn missing_kind() -> Self {
         Self(Reason::Refused {
             error_type: "missingKind",
-            message: "missing kind, expected all, cronjob, docset, expressionset, fileset, profile, repository, resolver, scriptset or workspace".to_string(),
+            message: "missing kind, expected all, cronjob, docset, expressionset, fileset, forgeworkspace, profile, repository, resolver or scriptset".to_string(),
         })
     }
 
