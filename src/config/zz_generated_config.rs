@@ -15,8 +15,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Source: spec.yaml
-
 //! Config loaders generated from spec.yaml.
 //!
 //! Precedence is flag then env then config file then default. Durations are integer milliseconds.
